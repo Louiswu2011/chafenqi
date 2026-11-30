@@ -32,11 +32,10 @@ final class TunnelManagerService: ObservableObject {
             
             self.manager = managers?.first
             if let error = error {
-                NSLog("Error loaading profile:", String(describing: error))
+                NSLog("Error loading profile:", String(describing: error))
                 completion(.failure(error))
             } else {
-                self.isStarted = true
-                self.manager?.isEnabled = true
+                self.isStarted = self.manager != nil
                 print("Loaded preference from settings.")
                 completion(.success(()))
             }

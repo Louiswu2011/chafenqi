@@ -48,27 +48,25 @@ struct chafenqiApp: App {
                 }
                 .onContinueUserActivity("StartProxyIntent", perform: { activity in
                     print("Starting proxy in main app")
-                    guard let manager = loadProxyManager() else {
-                        return
-                    }
-                    manager.loadFromPreferences { _ in
-                        manager.isEnabled = true
-                        manager.saveToPreferences { _ in
-                            do {
-                                try manager.connection.startVPNTunnel()
-                            } catch {
-                                print("Failed to start proxy.")
-                                print(error)
+                    withProxyManager { manager in
+                        manager.loadFromPreferences { _ in
+                            manager.isEnabled = true
+                            manager.saveToPreferences { _ in
+                                do {
+                                    try manager.connection.startVPNTunnel()
+                                } catch {
+                                    print("Failed to start proxy.")
+                                    print(error)
+                                }
                             }
                         }
                     }
                 })
                 .onContinueUserActivity("StopProxyIntent", perform: { activity in
                     print("Stopping proxy in main app")
-                    guard let manager = loadProxyManager() else {
-                        return
+                    withProxyManager { manager in
+                        manager.connection.stopVPNTunnel()
                     }
-                    manager.connection.stopVPNTunnel()
                     // Prepare for refresh action
                     currentTab = .home
                 })
@@ -85,20 +83,21 @@ struct chafenqiApp: App {
         }
     }
     
-    func loadProxyManager() -> NETunnelProviderManager? {
-        var failToLoad = false
+    func withProxyManager(_ body: @escaping (NETunnelProviderManager) -> Void) {
         service.loadProfile { result in
             switch result {
-            case .success(_):
-                failToLoad = false
-            case .failure(_):
-                failToLoad = true
+            case .success:
+                guard let manager = service.manager else {
+                    print("Proxy manager is missing after loading profile.")
+                    return
+                }
+                DispatchQueue.main.async {
+                    body(manager)
+                }
+            case .failure(let error):
+                print("Failed to load proxy profile: \(error)")
             }
         }
-        guard !failToLoad, let manager = service.manager else {
-            return nil
-        }
-        return manager
     }
     
     func performActionIfNeeded() {

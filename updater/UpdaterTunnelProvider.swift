@@ -8,7 +8,7 @@
 import NetworkExtension
 
 class UpdaterTunnelProvider: NEPacketTunnelProvider {
-    var connection = NWTCPConnection()
+    private static let proxiedDomains = ["tgk-wcaime.wahlap.com"]
     
     override init() {
         NSLog("PTP init.")
@@ -25,14 +25,8 @@ class UpdaterTunnelProvider: NEPacketTunnelProvider {
                 NSLog(e.localizedDescription)
                 completionHandler(e)
             } else {
-                NSLog("Setting endpoint...")
-                // let endpoint = NWHostEndpoint(hostname: "127.0.0.1", port: String(self.port))
-                // NSLog("Connecting to local server...")
-                let endpoint = NWHostEndpoint(hostname: SharedValues.serverAddress, port: String(SharedValues.proxyServerPort))
-                self.connection = self.createTCPConnection(to: endpoint, enableTLS: false, tlsParameters: nil, delegate: nil)
-                NSLog("Connected to NLTV server.")
+                NSLog("Tunnel network settings applied; proxying \(UpdaterTunnelProvider.proxiedDomains) only.")
                 completionHandler(nil)
-                self.sendPackets()
             }
         }
     }
@@ -59,26 +53,8 @@ class UpdaterTunnelProvider: NEPacketTunnelProvider {
         // Add code here to wake up.
     }
     
-    private func sendPackets() {
-        packetFlow.readPackets { [weak self] (packets, protocols) in
-            guard let strongSelf = self else { return }
-            
-            for packet in packets {
-                strongSelf.connection.write(packet, completionHandler: { error in
-                    if error != nil {
-                        NSLog("Sent failed.")
-                        NSLog(error!.localizedDescription)
-                    } else {
-                        // NSLog("Sent packet.")
-                    }
-                })
-            }
-            strongSelf.sendPackets()
-        }
-    }
-    
     private func initUpdaterSettings(host: String, port: Int) -> NEPacketTunnelNetworkSettings {
-        let settings = NEPacketTunnelNetworkSettings(tunnelRemoteAddress: SharedValues.serverAddress)
+        let settings = NEPacketTunnelNetworkSettings(tunnelRemoteAddress: host)
         
         let proxySettings = NEProxySettings()
         proxySettings.httpServer = NEProxyServer(address: host, port: port)
@@ -87,23 +63,13 @@ class UpdaterTunnelProvider: NEPacketTunnelProvider {
         proxySettings.httpEnabled = true
         proxySettings.httpsEnabled = true
         proxySettings.excludeSimpleHostnames = true
-        proxySettings.exceptionList = [
-            "192.168.0.0/16",
-            "10.0.0.1/8",
-            "172.16.0.0./12",
-            "127.0.0.1",
-            "localhost",
-            "*.local"
-        ]
+        proxySettings.matchDomains = UpdaterTunnelProvider.proxiedDomains
         settings.proxySettings = proxySettings
         
-        let ipv4Settings = NEIPv4Settings(addresses: [settings.tunnelRemoteAddress], subnetMasks: ["255.255.255.255"])
-        ipv4Settings.includedRoutes = [NEIPv4Route.default()]
-        ipv4Settings.excludedRoutes = [
-            NEIPv4Route(destinationAddress: "192.168.0.0", subnetMask: "255.255.0.0"),
-            NEIPv4Route(destinationAddress: "10.0.0.0", subnetMask: "255.0.0.0"),
-            NEIPv4Route(destinationAddress: "172.16.0.0", subnetMask: "255.240.0.0")
-        ]
+        // Do not take over the default route: all other traffic connects directly,
+        // and the proxy only applies to matchDomains.
+        let ipv4Settings = NEIPv4Settings(addresses: ["198.18.0.1"], subnetMasks: ["255.255.255.255"])
+        ipv4Settings.includedRoutes = []
         settings.ipv4Settings = ipv4Settings
         
         settings.mtu = 1500
