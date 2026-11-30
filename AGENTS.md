@@ -28,7 +28,7 @@ xcodebuild -project chafenqi.xcodeproj -scheme chafenqi -destination 'platform=i
 
 ## Target
 
-- `updater`：NetworkExtension packet tunnel（`UpdaterTunnelProvider`），把微信成绩页流量转发到查分器代理服务器，由服务器抓取并上传分数。主 App 通过 `TunnelManagerService` 和 `StartProxyIntent`/`StopProxyIntent` 控制它。`updater/LocalServer`、`updater/Server`、`ChafenqiTunnelProvider.swift` 不参与编译。
+- `updater`：NetworkExtension packet tunnel（`UpdaterTunnelProvider`），只对 `tgk-wcaime.wahlap.com` 设置系统 HTTP 代理（`matchDomains`）指向查分器代理服务器，由服务器拦截微信 OAuth 回调并上传分数，不接管其他流量。主 App 通过 `TunnelManagerService` 和 `StartProxyIntent`/`StopProxyIntent` 控制它。
 - `chafenqiMini`：Siri Intents，为「一键传分」快捷指令生成上传 URL。
 - `chafenqiNotifier`：OneSignal 推送扩展。
 - `infoWidgetExtension`：小组件，数据通过 App Group `group.com.nltv.chafenqi.shared` 和 `WidgetData`（由 `CFQNUser.makeWidgetData()` 生成）传递。
