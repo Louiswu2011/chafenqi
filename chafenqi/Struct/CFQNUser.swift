@@ -83,6 +83,34 @@ class CFQNUser: ObservableObject {
 
             init() {}
 
+            /// Picks the "recommended" recent entries (MAX/AP/FC/HS/RO/NR) out of the latest 30 plays.
+            static func recommendations(from recent: UserMaimaiRecentScores) -> [UserMaimaiRecentScoreEntry: String] {
+                var recommended: [UserMaimaiRecentScoreEntry: String] = [:]
+                var r = Array(recent.prefix(30))
+                if let max = r.first(where: { $0.judgeStatus == "applus" }) {
+                    recommended[max] = "MAX"
+                    r.removeAll { $0.timestamp == max.timestamp }
+                }
+                if let ap = r.first(where: { $0.judgeStatus == "ap" }) {
+                    recommended[ap] = "AP"
+                    r.removeAll { $0.timestamp == ap.timestamp }
+                }
+                if let fc = r.first(where: { $0.judgeStatus.hasPrefix("fc") || $0.syncStatus.hasPrefix("fs") }) {
+                    recommended[fc] = "FC"
+                    r.removeAll { $0.timestamp == fc.timestamp }
+                }
+                if let hs = r.max(by: { $0.achievements < $1.achievements }) {
+                    recommended[hs] = "HS"
+                }
+                if let ro = r.max(by: { $0.timestamp < $1.timestamp }) {
+                    recommended[ro] = "RO"
+                }
+                if let nr = r.filter({ $0.newRecord }).max(by: { $0.timestamp < $1.timestamp }) {
+                    recommended[nr] = "NR"
+                }
+                return recommended
+            }
+
             // MARK: Maimai Custom Init
             init(
                 orig: UserMaimaiBestScores, recent: UserMaimaiRecentScores,
@@ -106,47 +134,7 @@ class CFQNUser: ObservableObject {
                 }
                 self.rawRating = self.pastRating + self.currentRating
 
-                var r = recent.prefix(30)
-                if let max =
-                    (r.filter {
-                        $0.judgeStatus == "applus"
-                    }.first)
-                {
-                    recommended[max] = "MAX"
-                    r.removeAll { $0.timestamp == max.timestamp }
-                }
-
-                if let ap =
-                    (r.filter {
-                        $0.judgeStatus == "ap"
-                    }.first)
-                {
-                    recommended[ap] = "AP"
-                    r.removeAll { $0.timestamp == ap.timestamp }
-                }
-                if let fc =
-                    (r.filter {
-                        $0.judgeStatus.hasPrefix("fc") || $0.syncStatus.hasPrefix("fs")
-                    }.first)
-                {
-                    recommended[fc] = "FC"
-                    r.removeAll { $0.timestamp == fc.timestamp }
-                }
-                let hs = r.sorted {
-                    $0.achievements > $1.achievements
-                }.first!
-                recommended[hs] = "HS"
-                let ro = r.sorted {
-                    $0.timestamp > $1.timestamp
-                }.first!
-                recommended[ro] = "RO"
-                if let nr =
-                    (r.filter {
-                        $0.newRecord
-                    }.sorted { $0.timestamp > $1.timestamp }.first)
-                {
-                    recommended[nr] = "NR"
-                }
+                self.recommended = Self.recommendations(from: recent)
 
                 for entry in orig {
                     switch entry.achievements {
@@ -253,6 +241,34 @@ class CFQNUser: ObservableObject {
 
             init() {}
 
+            /// Picks the "recommended" recent entries (MAX/AJ/FC/HS/RO/NR) out of the latest 30 plays.
+            static func recommendations(from recent: UserChunithmRecentScores) -> [UserChunithmRecentScoreEntry: String] {
+                var recommended: [UserChunithmRecentScoreEntry: String] = [:]
+                var r = Array(recent.prefix(30))
+                if let max = r.first(where: { $0.score == 1_010_000 }) {
+                    recommended[max] = "MAX"
+                    r.removeAll { $0.timestamp == max.timestamp }
+                }
+                if let ap = r.first(where: { $0.judgeStatus == "alljustice" }) {
+                    recommended[ap] = "AJ"
+                    r.removeAll { $0.timestamp == ap.timestamp }
+                }
+                if let fc = r.first(where: { $0.judgeStatus.contains("fullcombo") || $0.chainStatus.contains("fullchain") }) {
+                    recommended[fc] = "FC"
+                    r.removeAll { $0.timestamp == fc.timestamp }
+                }
+                if let hs = r.max(by: { $0.score < $1.score }) {
+                    recommended[hs] = "HS"
+                }
+                if let ro = r.max(by: { $0.timestamp < $1.timestamp }) {
+                    recommended[ro] = "RO"
+                }
+                if let nr = r.filter({ $0.newRecord }).max(by: { $0.timestamp < $1.timestamp }) {
+                    recommended[nr] = "NR"
+                }
+                return recommended
+            }
+
             // MARK: Chunithm Custom Init
             init(
                 rating: UserChunithmRatingList, recent: UserChunithmRecentScores,
@@ -275,47 +291,7 @@ class CFQNUser: ObservableObject {
                     $0.rating > $1.rating
                 }.first!
 
-                var r = recent.prefix(30)
-                if let max =
-                    (r.filter {
-                        $0.score == 1_010_000
-                    }.first)
-                {
-                    recommended[max] = "MAX"
-                    r.removeAll { $0.timestamp == max.timestamp }
-                }
-
-                if let ap =
-                    (r.filter {
-                        $0.judgeStatus == "alljustice"
-                    }.first)
-                {
-                    recommended[ap] = "AJ"
-                    r.removeAll { $0.timestamp == ap.timestamp }
-                }
-                if let fc =
-                    (r.filter {
-                        $0.judgeStatus.contains("fullcombo") || $0.chainStatus.contains("fullchain")
-                    }.first)
-                {
-                    recommended[fc] = "FC"
-                    r.removeAll { $0.timestamp == fc.timestamp }
-                }
-                let hs = r.sorted {
-                    $0.score > $1.score
-                }.first!
-                recommended[hs] = "HS"
-                let ro = r.sorted {
-                    $0.timestamp > $1.timestamp
-                }.first!
-                recommended[ro] = "RO"
-                if let nr =
-                    (r.filter {
-                        $0.newRecord
-                    }.sorted { $0.timestamp > $1.timestamp }.first)
-                {
-                    recommended[nr] = "NR"
-                }
+                self.recommended = Self.recommendations(from: recent)
 
                 levelRecords = CFQChunithmLevelRecords(songs: list, best: best)
                 dayRecords = CFQChunithmDayRecords(recents: recent, deltas: delta)
