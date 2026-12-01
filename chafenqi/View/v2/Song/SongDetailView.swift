@@ -241,6 +241,12 @@ struct SongDetailView: View {
                         Button("取消", role: .cancel) {}
                     }
                     
+                    #if DEBUG
+                    if let song = maiSong {
+                        MaimaiChartPreviewEntry(song: song)
+                    }
+                    #endif
+                    
                     HStack {
                         Text("游玩记录")
                             .font(.system(size: 20))

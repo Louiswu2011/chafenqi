@@ -7,6 +7,10 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		CF0A00012D00000100AAAA04 /* MaimaiChartPreviewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF0A00012D00000100AAAA03 /* MaimaiChartPreviewModel.swift */; };
+		CF0A00012D00000100AAAA06 /* MaimaiChartPreviewView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF0A00012D00000100AAAA05 /* MaimaiChartPreviewView.swift */; };
+		CF0A00012D00000100AAAA08 /* ChartPlayer in Resources */ = {isa = PBXBuildFile; fileRef = CF0A00012D00000100AAAA07 /* ChartPlayer */; };
+		CF0A00012D00000100AAAA02 /* MaimaiChartPreviewTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF0A00012D00000100AAAA01 /* MaimaiChartPreviewTests.swift */; };
 		670269AD2A57B1BA00F4BA4A /* NotPremiumView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 670269AC2A57B1BA00F4BA4A /* NotPremiumView.swift */; };
 		670EBC1B2A3022DB00D32723 /* InfoChunithmCharacterList.swift in Sources */ = {isa = PBXBuildFile; fileRef = 670EBC1A2A3022DB00D32723 /* InfoChunithmCharacterList.swift */; };
 		670EBC1D2A3026B000D32723 /* InfoChunithmSkillList.swift in Sources */ = {isa = PBXBuildFile; fileRef = 670EBC1C2A3026B000D32723 /* InfoChunithmSkillList.swift */; };
@@ -319,6 +323,10 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		CF0A00012D00000100AAAA03 /* MaimaiChartPreviewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MaimaiChartPreviewModel.swift; sourceTree = "<group>"; };
+		CF0A00012D00000100AAAA05 /* MaimaiChartPreviewView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MaimaiChartPreviewView.swift; sourceTree = "<group>"; };
+		CF0A00012D00000100AAAA07 /* ChartPlayer */ = {isa = PBXFileReference; lastKnownFileType = folder; path = Resources/ChartPlayer; sourceTree = "<group>"; };
+		CF0A00012D00000100AAAA01 /* MaimaiChartPreviewTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MaimaiChartPreviewTests.swift; sourceTree = "<group>"; };
 		670269AC2A57B1BA00F4BA4A /* NotPremiumView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotPremiumView.swift; sourceTree = "<group>"; };
 		670EBC1A2A3022DB00D32723 /* InfoChunithmCharacterList.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InfoChunithmCharacterList.swift; sourceTree = "<group>"; };
 		670EBC1C2A3026B000D32723 /* InfoChunithmSkillList.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InfoChunithmSkillList.swift; sourceTree = "<group>"; };
@@ -1048,6 +1056,8 @@
 				6786F0AA2A3C629F00CE90C2 /* SongCoverView.swift */,
 				BFFEEB1A2A081FCA001B15B7 /* SongItemView.swift */,
 				BF426D2F2A08DE5400606799 /* SongDetailView.swift */,
+				CF0A00012D00000100AAAA03 /* MaimaiChartPreviewModel.swift */,
+				CF0A00012D00000100AAAA05 /* MaimaiChartPreviewView.swift */,
 				BF57F3772A3EB0CB00E9BE6A /* SongEntryListView.swift */,
 			);
 			path = Song;
@@ -1163,6 +1173,7 @@
 				BF068F6A2991855D008665E3 /* chafenqi.entitlements */,
 				BF0A0BA2298C372F008F9700 /* Info.plist */,
 				BF0CFD5F297B26D6003763E2 /* Resource */,
+				CF0A00012D00000100AAAA07 /* ChartPlayer */,
 				BF7E2520296AACE200169B57 /* Helper */,
 				BF7E251D296AAAB200169B57 /* Struct */,
 				BFF353EB2968324B001392E5 /* App */,
@@ -1186,6 +1197,7 @@
 			isa = PBXGroup;
 			children = (
 				BFF353D129681F8E001392E5 /* chafenqiTests.swift */,
+				CF0A00012D00000100AAAA01 /* MaimaiChartPreviewTests.swift */,
 			);
 			path = chafenqiTests;
 			sourceTree = "<group>";
@@ -1536,6 +1548,7 @@
 				BF0A0BAD298C3E97008F9700 /* searchScreen.png in Resources */,
 				BF0A0BAA298C3E97008F9700 /* randomScreen.png in Resources */,
 				BFFF753E2A0A844200BB905D /* dlc.json in Resources */,
+				CF0A00012D00000100AAAA08 /* ChartPlayer in Resources */,
 				BFF353C829681F8E001392E5 /* Preview Assets.xcassets in Resources */,
 				BF0A0BAC298C3E97008F9700 /* detailScreen.png in Resources */,
 				BF0CFD61297B26E5003763E2 /* IdMap.json in Resources */,
@@ -1670,6 +1683,8 @@
 				671F3B0D2A413E7B002D6C8F /* UpdaterQRCodeView.swift in Sources */,
 				BFE0759D2A0781E9005248A6 /* HomeView.swift in Sources */,
 				BF426D302A08DE5400606799 /* SongDetailView.swift in Sources */,
+				CF0A00012D00000100AAAA04 /* MaimaiChartPreviewModel.swift in Sources */,
+				CF0A00012D00000100AAAA06 /* MaimaiChartPreviewView.swift in Sources */,
 				BFCA383229770851008E30F1 /* CFQError.swift in Sources */,
 				BFEF66EB2D22CF2A00E6D263 /* TeamSettingsPage.swift in Sources */,
 				67E95F812A4ACCAC004134C8 /* infoWidget.intentdefinition in Sources */,
@@ -1837,6 +1852,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				BFF353D229681F8E001392E5 /* chafenqiTests.swift in Sources */,
+				CF0A00012D00000100AAAA02 /* MaimaiChartPreviewTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
