@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		CF7B981FB63D7CA76E92D2F2 /* ServerErrorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF7A981FB63D7CA76E92D2F2 /* ServerErrorTests.swift */; };
 		CF7BB882AACEA682021213F7 /* LogoutTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF7AB882AACEA682021213F7 /* LogoutTests.swift */; };
 		CF7BD51CECC81C99B7942686 /* WidgetDataControllerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF7AD51CECC81C99B7942686 /* WidgetDataControllerTests.swift */; };
 		CF7BECBF8BD46EE872E05F9D /* FishTokenTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF7AECBF8BD46EE872E05F9D /* FishTokenTests.swift */; };
@@ -323,6 +324,7 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		CF7A981FB63D7CA76E92D2F2 /* ServerErrorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServerErrorTests.swift; sourceTree = "<group>"; };
 		CF7AB882AACEA682021213F7 /* LogoutTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LogoutTests.swift; sourceTree = "<group>"; };
 		CF7AD51CECC81C99B7942686 /* WidgetDataControllerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetDataControllerTests.swift; sourceTree = "<group>"; };
 		CF7AECBF8BD46EE872E05F9D /* FishTokenTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FishTokenTests.swift; sourceTree = "<group>"; };
@@ -1194,6 +1196,7 @@
 			isa = PBXGroup;
 			children = (
 				BFF353D129681F8E001392E5 /* chafenqiTests.swift */,
+				CF7A981FB63D7CA76E92D2F2 /* ServerErrorTests.swift */,
 				CF7AB882AACEA682021213F7 /* LogoutTests.swift */,
 				CF7AD51CECC81C99B7942686 /* WidgetDataControllerTests.swift */,
 				CF7AECBF8BD46EE872E05F9D /* FishTokenTests.swift */,
@@ -1849,6 +1852,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				BFF353D229681F8E001392E5 /* chafenqiTests.swift in Sources */,
+				CF7B981FB63D7CA76E92D2F2 /* ServerErrorTests.swift in Sources */,
 				CF7BB882AACEA682021213F7 /* LogoutTests.swift in Sources */,
 				CF7BD51CECC81C99B7942686 /* WidgetDataControllerTests.swift in Sources */,
 				CF7BECBF8BD46EE872E05F9D /* FishTokenTests.swift in Sources */,
