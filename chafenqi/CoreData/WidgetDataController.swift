@@ -11,20 +11,34 @@ import CoreData
 class WidgetDataController {
     static let shared = WidgetDataController()
     
+    /// Loaded only once: a second `NSPersistentContainer(name:)` would declare `WidgetUser` again.
+    static let managedObjectModel: NSManagedObjectModel = {
+        let bundle = Bundle(for: WidgetDataController.self)
+        guard let url = bundle.url(forResource: "WidgetData", withExtension: "momd"),
+              let model = NSManagedObjectModel(contentsOf: url)
+        else {
+            fatalError("[WidgetDataController] Failed to load WidgetData model")
+        }
+        return model
+    }()
+    
     let encoder = JSONEncoder()
     
-    var container = NSPersistentContainer(name: "WidgetData")
+    let container: NSPersistentContainer
     
-    init() {
+    /// - Parameter storeURL: location of the sqlite store; `nil` uses the App Group container.
+    init(storeURL: URL? = nil) {
         print("[WidgetDataController] Initializing persistent stores...")
-        let containerURL = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: "group.com.nltv.chafenqi.shared")
-        let storeURL = containerURL?.appendingPathComponent("WidgetData.sqlite")
-        let description = NSPersistentStoreDescription(url: storeURL!)
-        
-        description.shouldMigrateStoreAutomatically = true
-        description.shouldInferMappingModelAutomatically = true
-        
-        container.persistentStoreDescriptions = [description]
+        container = NSPersistentContainer(name: "WidgetData", managedObjectModel: Self.managedObjectModel)
+        let resolvedURL = storeURL ?? FileManager.default
+            .containerURL(forSecurityApplicationGroupIdentifier: "group.com.nltv.chafenqi.shared")?
+            .appendingPathComponent("WidgetData.sqlite")
+        if let resolvedURL {
+            let description = NSPersistentStoreDescription(url: resolvedURL)
+            description.shouldMigrateStoreAutomatically = true
+            description.shouldInferMappingModelAutomatically = true
+            container.persistentStoreDescriptions = [description]
+        }
         container.viewContext.mergePolicy = NSMergeByPropertyObjectTrumpMergePolicy
         container.loadPersistentStores { (storeDescription, error) in
             if let error = error as NSError? {
@@ -34,10 +48,14 @@ class WidgetDataController {
         }
     }
     
-    func save(data: WidgetData, context: NSManagedObjectContext) throws {
+    func save(data: WidgetData) throws {
         let backgroundContext = container.newBackgroundContext()
+        backgroundContext.mergePolicy = NSMergeByPropertyObjectTrumpMergePolicy
         try backgroundContext.performAndWait {
-            let widgetData = WidgetUser(context: self.container.viewContext)
+            let request = WidgetUser.fetchRequest()
+            request.predicate = NSPredicate(format: "username == %@", data.username)
+            request.fetchLimit = 1
+            let widgetData = try backgroundContext.fetch(request).first ?? WidgetUser(context: backgroundContext)
             widgetData.username = data.username
             widgetData.isPremium = data.isPremium
             widgetData.maimai = nil
@@ -73,7 +91,7 @@ class WidgetDataController {
             
             if backgroundContext.hasChanges {
                 print("[WidgetDataController] Saving widget data of", widgetData.username ?? "unknown user")
-                try self.container.viewContext.save()
+                try backgroundContext.save()
             }
         }
     }

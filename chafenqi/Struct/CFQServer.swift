@@ -254,15 +254,16 @@ struct CFQServer {
             return [decoded.chunithm, decoded.maimai]
         }
         
-        static func checkSongListVersion(tag: String) async -> String {
+        /// Returns `nil` when the version cannot be determined (request failed or empty result).
+        static func checkSongListVersion(tag: String) async -> String? {
             do {
                 let query = [URLQueryItem(name: "tag", value: tag)]
-                let (data, _) = try await CFQServer.fetchFromServer(method: "GET", path: "api/stat/version/resource", query: query, shouldThrowByCode: false)
+                let (data, _) = try await CFQServer.fetchFromServer(method: "GET", path: "api/stat/version/resource", query: query)
                 let result = String(decoding: data, as: UTF8.self)
-                return result
+                return result.isEmpty ? nil : result
             } catch {
-                print("[CFQStatsServer] Failed to fetch song list version, defaulting to 0.")
-                return ""
+                print("[CFQStatsServer] Failed to fetch song list version, skipping update check.")
+                return nil
             }
         }
         
@@ -483,12 +484,12 @@ struct CFQServer {
     static func throwByCode(data: Data, response: URLResponse) throws -> String {
         guard response.statusCode() != 200 else { return "" }
         let serverCode = String(decoding: data, as: UTF8.self)
-        for error in CFQServerError.allCases {
+        for error in CFQServerError.knownServerErrors {
             if error.serverCode == serverCode {
                 throw error
             }
         }
-        return serverCode
+        throw CFQServerError.unexpectedStatus(code: response.statusCode(), message: serverCode)
     }
     
     static func fetchGameData<T: Decodable>(_ type: T.Type, path: String, authToken: String) async throws -> T {
@@ -504,7 +505,7 @@ struct CFQServer {
     }
 }
 
-enum CFQServerError: Error, CaseIterable {
+enum CFQServerError: Error {
     case InvalidParameterError
     case InvalidTokenError
     case UsernameOccupiedError
@@ -513,6 +514,20 @@ enum CFQServerError: Error, CaseIterable {
     case EntryNotFoundError
     case ServerDatabaseError
     case CredentialsMismatchError
+    /// A non-200 response whose body is not one of the known server codes (e.g. a proxy's HTML error page).
+    case unexpectedStatus(code: Int, message: String)
+    
+    /// Errors the server reports through a fixed body text (see `serverCode`).
+    static let knownServerErrors: [CFQServerError] = [
+        .InvalidParameterError,
+        .InvalidTokenError,
+        .UsernameOccupiedError,
+        .UserNotFoundError,
+        .UserNotPremiumError,
+        .EntryNotFoundError,
+        .ServerDatabaseError,
+        .CredentialsMismatchError
+    ]
 }
 
 extension CFQServerError: CustomStringConvertible {
@@ -534,6 +549,12 @@ extension CFQServerError: CustomStringConvertible {
             return "用户名已存在"
         case .CredentialsMismatchError:
             return "用户名或密码错误"
+        case .unexpectedStatus(let code, let message):
+            let trimmed = message.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !trimmed.isEmpty && !trimmed.hasPrefix("<") && trimmed.count <= 100 {
+                return trimmed
+            }
+            return "服务器错误（HTTP \(code)）"
         }
     }
 }
@@ -556,6 +577,9 @@ extension CFQServerError {
             return "NOT UNIQUE"
         case .CredentialsMismatchError:
             return "MISMATCH"
+        case .unexpectedStatus:
+            // Never matched against a response body.
+            return "UNEXPECTED STATUS"
         }
     }
 }
@@ -571,6 +595,24 @@ extension String {
             .compactMap { String(format: "%02x", $0) }.joined()
     }
 }
+
+protocol MaimaiDataFetching {
+    func fetchUserInfo() async throws -> UserMaimaiPlayerInfos
+    func fetchBestEntries() async throws -> UserMaimaiBestScores
+    func fetchRecentEntries() async throws -> UserMaimaiRecentScores
+    func fetchExtraEntry() async throws -> UserMaimaiExtra
+}
+
+protocol ChunithmDataFetching {
+    func fetchUserInfo() async throws -> UserChunithmPlayerInfos
+    func fetchBestEntries() async throws -> UserChunithmBestScores
+    func fetchRecentEntries() async throws -> UserChunithmRecentScores
+    func fetchRatingEntries() async throws -> UserChunithmRatingList
+    func fetchExtraEntries() async throws -> UserChunithmExtra
+}
+
+extension CFQServer.Maimai: MaimaiDataFetching {}
+extension CFQServer.Chunithm: ChunithmDataFetching {}
 
 typealias CFQUserServer = CFQServer.User
 typealias CFQMaimaiServer = CFQServer.Maimai

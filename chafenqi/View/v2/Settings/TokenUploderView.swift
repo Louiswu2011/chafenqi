@@ -106,13 +106,35 @@ struct TokenUploderView: View {
         }
     }
     
+    /// Extracts the `jwt_token` cookie value from a (possibly merged) Set-Cookie header.
+    static func parseFishToken(setCookie: String?) -> String? {
+        guard let setCookie else { return nil }
+        let prefix = "jwt_token="
+        for part in setCookie.split(whereSeparator: { $0 == "," || $0 == ";" }) {
+            let trimmed = part.trimmingCharacters(in: .whitespacesAndNewlines)
+            if trimmed.hasPrefix(prefix) {
+                let value = String(trimmed.dropFirst(prefix.count))
+                return value.isEmpty ? nil : value
+            }
+        }
+        return nil
+    }
+    
+    func showFetchError(_ title: String, subTitle: String? = nil) {
+        alertToast.toast = AlertToast(displayMode: .hud, type: .error(.red), title: title, subTitle: subTitle)
+    }
+    
     func fetchToken() async {
         fetching = true
+        defer { fetching = false }
         do {
             let body = ["username": username, "password": password]
-            let bodyData = try! JSONSerialization.data(withJSONObject: body)
+            let bodyData = try JSONSerialization.data(withJSONObject: body)
             
-            let url = URL(string: "https://www.diving-fish.com/api/maimaidxprober/login")!
+            guard let url = URL(string: "https://www.diving-fish.com/api/maimaidxprober/login") else {
+                showFetchError("获取 Token 失败")
+                return
+            }
             var request = URLRequest(url: url)
             
             request.httpMethod = "POST"
@@ -122,15 +144,22 @@ struct TokenUploderView: View {
             request.setValue("application/json", forHTTPHeaderField: "Accept")
             let (_, response) = try await URLSession.shared.data(for: request)
             
-            let httpResponse = response as! HTTPURLResponse
-            let rawCookie = httpResponse.value(forHTTPHeaderField: "Set-Cookie")
-            
-            if (httpResponse.statusCode == 401) {
-                throw CFQServerError.CredentialsMismatchError
+            guard let httpResponse = response as? HTTPURLResponse else {
+                showFetchError("获取 Token 失败", subTitle: "服务器响应异常")
+                return
             }
             
-            let tokenComponent = rawCookie!.components(separatedBy: ";")[0]
-            let token = String(tokenComponent[tokenComponent.index(after: tokenComponent.firstIndex(of: "=")!)...])
+            if httpResponse.statusCode == 401 {
+                throw CFQServerError.CredentialsMismatchError
+            }
+            guard httpResponse.statusCode == 200 else {
+                showFetchError("获取 Token 失败（HTTP \(httpResponse.statusCode)）")
+                return
+            }
+            guard let token = Self.parseFishToken(setCookie: httpResponse.value(forHTTPHeaderField: "Set-Cookie")) else {
+                showFetchError("获取 Token 失败", subTitle: "响应中没有 Token")
+                return
+            }
             
             user.remoteOptions.fishToken = token
             if !(try await CFQUserServer.uploadUserOption(authToken: user.jwtToken, param: "fish_token", value: token)) {
@@ -145,7 +174,6 @@ struct TokenUploderView: View {
             let unknownToast = AlertToast(displayMode: .hud, type: .error(.red), title: "未知错误", subTitle: error.localizedDescription)
             alertToast.toast = unknownToast
         }
-        fetching = false
     }
 }
 

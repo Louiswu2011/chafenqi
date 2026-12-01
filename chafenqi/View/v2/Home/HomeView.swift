@@ -152,7 +152,7 @@ struct HomeView: View {
     func syncToWidget() {
         Task {
             do {
-                try await WidgetDataController.shared.save(data: user.makeWidgetData(), context: WidgetDataController.shared.container.viewContext)
+                try await WidgetDataController.shared.save(data: user.makeWidgetData())
             } catch {
                 alertToast.toast = AlertToast(displayMode: .hud, type: .error(.red), title: "同步小组件失败", subTitle: error.localizedDescription)
                 print(error)
@@ -183,15 +183,16 @@ struct HomeView: View {
         }
     }
     
+    /// Days since the most recent play across the games that actually have records.
+    static func daysSinceLastPlayed(maiLatest: Int?, chuLatest: Int?, now: Int) -> Int? {
+        let days = [maiLatest, chuLatest].compactMap { $0 }.map { (now - $0) / 86400 }
+        return days.min()
+    }
+    
     func loadDays() {
-        var maiDay = 0
-        var chuDay = 0
-        if let recentOne = user.maimai.recent.sorted(by: { $0.timestamp > $1.timestamp }).first {
-            maiDay = (Int(Date().timeIntervalSince1970) - recentOne.timestamp) / 86400
-        }
-        if let recentOne = user.chunithm.recent.sorted(by: { $0.timestamp > $1.timestamp }).first {
-            chuDay = (Int(Date().timeIntervalSince1970) - recentOne.timestamp) / 86400
-        }
-        daysSinceLastPlayed = min(maiDay, chuDay)
+        let maiLatest = user.maimai.recent.map { $0.timestamp }.max()
+        let chuLatest = user.chunithm.recent.map { $0.timestamp }.max()
+        daysSinceLastPlayed = Self.daysSinceLastPlayed(
+            maiLatest: maiLatest, chuLatest: chuLatest, now: Int(Date().timeIntervalSince1970)) ?? 0
     }
 }

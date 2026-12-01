@@ -169,7 +169,7 @@ struct SettingsWidgetConfig: View {
                     Task {
                         do {
                             try user.widgetCustom = JSONEncoder().encode(currentWidgetSettings)
-                            try await WidgetDataController.shared.save(data: user.makeWidgetData(), context: WidgetDataController.shared.container.viewContext)
+                            try await WidgetDataController.shared.save(data: user.makeWidgetData())
                         } catch {
                             print(error)
                         }

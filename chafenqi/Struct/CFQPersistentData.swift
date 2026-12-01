@@ -108,6 +108,12 @@ class CFQPersistentData: ObservableObject {
         try await update()
     }
     
+    /// A `nil` remote version means the check failed: keep using the cache.
+    static func shouldRefresh(localVersion: String, remoteVersion: String?) -> Bool {
+        guard let remoteVersion else { return false }
+        return localVersion != remoteVersion
+    }
+    
     static func loadFromCacheOrRefresh(user: CFQNUser) async throws -> CFQPersistentData {
         let data = CFQPersistentData()
         
@@ -116,12 +122,14 @@ class CFQPersistentData: ObservableObject {
             let latestMai = await CFQStatsServer.checkSongListVersion(tag: "maimai_song_list")
             let latestChu = await CFQStatsServer.checkSongListVersion(tag: "chunithm_song_list")
             
-            if user.maimaiSongListVersion != latestMai || user.chunithmSongListVersion != latestChu {
+            let maiChanged = shouldRefresh(localVersion: user.maimaiSongListVersion, remoteVersion: latestMai)
+            let chuChanged = shouldRefresh(localVersion: user.chunithmSongListVersion, remoteVersion: latestChu)
+            if maiChanged || chuChanged {
                 print("[CFQPersistentData] New data found, downloading...")
                 try await data.update()
                 DispatchQueue.main.async {
-                    user.maimaiSongListVersion = latestMai
-                    user.chunithmSongListVersion = latestChu
+                    if let latestMai { user.maimaiSongListVersion = latestMai }
+                    if let latestChu { user.chunithmSongListVersion = latestChu }
                 }
                 return data
             }
