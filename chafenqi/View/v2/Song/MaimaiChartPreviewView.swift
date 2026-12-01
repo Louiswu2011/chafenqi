@@ -146,10 +146,14 @@ struct MaimaiChartPreviewView: View {
             }
         }
         .navigationBarHidden(true)
-        .onAppear { controller.activateAudioSession() }
+        .onAppear {
+            controller.activateAudioSession()
+            if params.bench { UIApplication.shared.isIdleTimerDisabled = true }
+        }
         .onDisappear {
             controller.pause()
             controller.restoreAudioSession()
+            if params.bench { UIApplication.shared.isIdleTimerDisabled = false }
         }
         .onChange(of: scenePhase) { phase in
             if phase != .active { controller.pause() }
@@ -164,7 +168,20 @@ struct MaimaiChartPreviewView: View {
             errorText = text
         case .close:
             presentationMode.wrappedValue.dismiss()
+        case .bench(let json):
+            ChartBenchOutput.emit(json)
         }
+    }
+}
+
+/// 自动测速结果的输出：控制台（print + NSLog）和 Documents/chart-bench-<时间戳>.json。
+enum ChartBenchOutput {
+    static func emit(_ json: String) {
+        print("CHART_BENCH " + json)
+        NSLog("CHART_BENCH %@", json)
+        guard let dir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first else { return }
+        let stamp = Int(Date().timeIntervalSince1970)
+        try? json.write(to: dir.appendingPathComponent("chart-bench-\(stamp).json"), atomically: true, encoding: .utf8)
     }
 }
 

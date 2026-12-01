@@ -39,7 +39,7 @@ struct chafenqiApp: App {
     
     var body: some Scene {
         WindowGroup {
-            RootView(user: newUser)
+            rootContent
                 .environment(\.managedObjectContext, cacheController.container.viewContext)
                 .onOpenURL { url in
                     if let identifier = url.tabIdentifier {
@@ -83,6 +83,32 @@ struct chafenqiApp: App {
         }
     }
     
+    @ViewBuilder
+    private var rootContent: some View {
+        #if DEBUG
+        if let params = Self.chartPreviewBenchParams() {
+            NavigationView { MaimaiChartPreviewView(params: params) }
+                .navigationViewStyle(.stack)
+        } else {
+            RootView(user: newUser)
+        }
+        #else
+        RootView(user: newUser)
+        #endif
+    }
+
+    #if DEBUG
+    /// 启动参数 `-chartPreviewBench [-chartPreviewScale n]`：直接进入谱面预览自动测速，不经过登录。
+    static func chartPreviewBenchParams(arguments: [String] = ProcessInfo.processInfo.arguments) -> MaimaiChartPreviewParams? {
+        guard arguments.contains("-chartPreviewBench") else { return nil }
+        var scale: Double? = nil
+        if let i = arguments.firstIndex(of: "-chartPreviewScale"), i + 1 < arguments.count {
+            scale = Double(arguments[i + 1])
+        }
+        return MaimaiChartPreviewParams(musicId: 900002, type: "DX", levelIndex: 3, debug: true, bench: true, scale: scale)
+    }
+    #endif
+
     func withProxyManager(_ body: @escaping (NETunnelProviderManager) -> Void) {
         service.loadProfile { result in
             switch result {

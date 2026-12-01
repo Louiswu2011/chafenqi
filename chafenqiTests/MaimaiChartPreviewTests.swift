@@ -52,7 +52,54 @@ final class MaimaiChartPreviewTests: XCTestCase {
         XCTAssertEqual(items.first { $0.name == "type" }?.value, "DX")
     }
 
+    func testURLBenchAddsBenchAndDebug() throws {
+        let dir = URL(fileURLWithPath: "/tmp/ChartPlayer", isDirectory: true)
+        let params = MaimaiChartPreviewParams(musicId: 900002, type: "DX", levelIndex: 3, bench: true)
+        let url = try XCTUnwrap(params.makeURL(playerDirectory: dir))
+        let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        XCTAssertEqual(items.first { $0.name == "bench" }?.value, "1")
+        XCTAssertEqual(items.first { $0.name == "debug" }?.value, "1")
+    }
+
+    func testURLBenchOffOmitsBench() throws {
+        let dir = URL(fileURLWithPath: "/tmp/ChartPlayer", isDirectory: true)
+        let params = MaimaiChartPreviewParams(musicId: 8, type: "DX", levelIndex: 4)
+        let items = URLComponents(url: try XCTUnwrap(params.makeURL(playerDirectory: dir)), resolvingAgainstBaseURL: false)?.queryItems ?? []
+        XCTAssertNil(items.first { $0.name == "bench" })
+        XCTAssertNil(items.first { $0.name == "scale" })
+    }
+
+    func testURLScalePassedThrough() throws {
+        let dir = URL(fileURLWithPath: "/tmp/ChartPlayer", isDirectory: true)
+        let params = MaimaiChartPreviewParams(musicId: 8, type: "DX", levelIndex: 4, scale: 1.5)
+        let items = URLComponents(url: try XCTUnwrap(params.makeURL(playerDirectory: dir)), resolvingAgainstBaseURL: false)?.queryItems ?? []
+        XCTAssertEqual(items.first { $0.name == "scale" }?.value, "1.5")
+    }
+
+    // MARK: launch arguments
+
+    func testLaunchArgumentsAbsentMeansNormalLaunch() {
+        XCTAssertNil(chafenqiApp.chartPreviewBenchParams(arguments: ["app"]))
+    }
+
+    func testLaunchArgumentsBenchWithScale() {
+        let p = chafenqiApp.chartPreviewBenchParams(arguments: ["app", "-chartPreviewBench", "-chartPreviewScale", "1.5"])
+        XCTAssertEqual(p, MaimaiChartPreviewParams(musicId: 900002, type: "DX", levelIndex: 3, debug: true, bench: true, scale: 1.5))
+        XCTAssertNil(chafenqiApp.chartPreviewBenchParams(arguments: ["-chartPreviewBench"])?.scale)
+    }
+
     // MARK: messages
+
+    func testParseBenchSerializesReportAsSortedJSONLine() {
+        let body: [String: Any] = ["type": "bench", "report": ["b": 2, "a": ["z": 1.5, "y": [1, 2]], "pass": ["seekP95": true]]]
+        XCTAssertEqual(ChartPlayerMessage.parse(body),
+                       .bench("{\"a\":{\"y\":[1,2],\"z\":1.5},\"b\":2,\"pass\":{\"seekP95\":true}}"))
+    }
+
+    func testParseBenchWithoutReportIsInvalid() {
+        XCTAssertNil(ChartPlayerMessage.parse(["type": "bench"]))
+        XCTAssertNil(ChartPlayerMessage.parse(["type": "bench", "report": "text"]))
+    }
 
     func testParseReady() {
         XCTAssertEqual(ChartPlayerMessage.parse(["type": "ready"]), .ready)

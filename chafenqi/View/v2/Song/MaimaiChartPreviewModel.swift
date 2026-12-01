@@ -13,6 +13,10 @@ struct MaimaiChartPreviewParams: Equatable {
     var type: String
     var levelIndex: Int
     var debug: Bool = false
+    /// 自动测速模式：URL 加 `bench=1`（播放器只在 debug=1 时认，所以同时带 debug=1）。
+    var bench: Bool = false
+    /// 渲染倍率上限，nil 时用播放器默认值。
+    var scale: Double? = nil
 
     /// 播放器只认 "SD" 或 "DX"。除 DX 之外的写法都按 SD 处理。
     static func playerType(from raw: String) -> String {
@@ -29,7 +33,9 @@ struct MaimaiChartPreviewParams: Equatable {
             URLQueryItem(name: "levelIndex", value: String(levelIndex)),
             URLQueryItem(name: "fallback", value: "sample"),
         ]
-        if debug { items.append(URLQueryItem(name: "debug", value: "1")) }
+        if debug || bench { items.append(URLQueryItem(name: "debug", value: "1")) }
+        if bench { items.append(URLQueryItem(name: "bench", value: "1")) }
+        if let scale { items.append(URLQueryItem(name: "scale", value: String(scale))) }
         components.queryItems = items
         return components.url
     }
@@ -40,6 +46,8 @@ enum ChartPlayerMessage: Equatable {
     case ready
     case error(String)
     case close
+    /// 自动测速报告，已序列化成一行 JSON（键排序）。
+    case bench(String)
 
     static func parse(_ body: Any) -> ChartPlayerMessage? {
         guard let dict = body as? [String: Any], let type = dict["type"] as? String else { return nil }
@@ -48,6 +56,11 @@ enum ChartPlayerMessage: Equatable {
             return .ready
         case "close":
             return .close
+        case "bench":
+            guard let report = dict["report"], JSONSerialization.isValidJSONObject(report),
+                  let data = try? JSONSerialization.data(withJSONObject: report, options: [.sortedKeys]),
+                  let json = String(data: data, encoding: .utf8) else { return nil }
+            return .bench(json)
         case "error":
             let message = dict["message"] as? String ?? ""
             return .error(message.isEmpty ? "预览加载失败" : message)
