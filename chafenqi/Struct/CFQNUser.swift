@@ -10,6 +10,7 @@ import FirebasePerformance
 import Foundation
 import OneSignal
 import SwiftUI
+import WidgetKit
 
 class CFQNUser: ObservableObject {
     @Published var didLogin = false
@@ -467,15 +468,18 @@ class CFQNUser: ObservableObject {
         loginTrace?.stop()
     }
 
-    func logout() {
+    func logout(sharedDefaults: UserDefaults = sharedContainer) {
         self.maimaiCache = Data()
         self.chunithmCache = Data()
         self.jwtToken = ""
         self.username = ""
         self.userId = -1
         self.isPremium = false
+        sharedDefaults.removeObject(forKey: "JWT")
+        sharedDefaults.removeObject(forKey: "currentUser")
+        WidgetCenter.shared.reloadAllTimelines()
         withAnimation {
-            self.didLogin.toggle()
+            self.didLogin = false
         }
 
         OneSignal.removeExternalUserId()
