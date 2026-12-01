@@ -186,7 +186,10 @@ class CFQNUser: ObservableObject {
         var isNotEmpty: Bool = false
 
         init(token: String) async throws {
-            let server = CFQMaimaiServer(authToken: token)
+            try await self.init(fetcher: CFQMaimaiServer(authToken: token))
+        }
+
+        init(fetcher server: some MaimaiDataFetching) async throws {
             do {
 
                 async let info = try server.fetchUserInfo()
@@ -201,9 +204,8 @@ class CFQNUser: ObservableObject {
                     $0.timestamp > $1.timestamp
                 }
                 isNotEmpty = true
-            } catch {
+            } catch CFQServerError.EntryNotFoundError {
                 print("[CFQNUser] No maimai data from server.")
-                print(String(describing: error))
             }
             do {
                 self.extra = try await server.fetchExtraEntry()
@@ -325,7 +327,10 @@ class CFQNUser: ObservableObject {
         var custom: Custom = Custom()
 
         init(token: String) async throws {
-            let server = CFQChunithmServer(authToken: token)
+            try await self.init(fetcher: CFQChunithmServer(authToken: token))
+        }
+
+        init(fetcher server: some ChunithmDataFetching) async throws {
             do {
                 async let info = try server.fetchUserInfo()
                 async let best = try server.fetchBestEntries()
@@ -344,9 +349,8 @@ class CFQNUser: ObservableObject {
                 hideWorldsEnd()
 
                 isNotEmpty = true
-            } catch {
+            } catch CFQServerError.EntryNotFoundError {
                 print("[CFQNUser] No chunithm game data from server.")
-                print(String(describing: error))
             }
             do {
                 async let extra = try server.fetchExtraEntries()
@@ -386,11 +390,14 @@ class CFQNUser: ObservableObject {
             self.premiumUntil = try await CFQUserServer.checkPremiumExpireTime(authToken: token)
         }
 
+        // Fetch both before touching the current data, so a failed refresh keeps what is on screen.
         publishLoadStatus("获取舞萌DX数据...")
-        self.maimai = try await Maimai(token: token)
+        let newMaimai = try await Maimai(token: token)
 
         publishLoadStatus("获取中二节奏数据...")
-        self.chunithm = try await Chunithm(token: token)
+        let newChunithm = try await Chunithm(token: token)
+        self.maimai = newMaimai
+        self.chunithm = newChunithm
         print("[CFQNUser] Fetched User Data.")
 
         try await addAdditionalData(username: username)

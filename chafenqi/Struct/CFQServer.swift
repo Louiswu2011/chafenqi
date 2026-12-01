@@ -596,6 +596,24 @@ extension String {
     }
 }
 
+protocol MaimaiDataFetching {
+    func fetchUserInfo() async throws -> UserMaimaiPlayerInfos
+    func fetchBestEntries() async throws -> UserMaimaiBestScores
+    func fetchRecentEntries() async throws -> UserMaimaiRecentScores
+    func fetchExtraEntry() async throws -> UserMaimaiExtra
+}
+
+protocol ChunithmDataFetching {
+    func fetchUserInfo() async throws -> UserChunithmPlayerInfos
+    func fetchBestEntries() async throws -> UserChunithmBestScores
+    func fetchRecentEntries() async throws -> UserChunithmRecentScores
+    func fetchRatingEntries() async throws -> UserChunithmRatingList
+    func fetchExtraEntries() async throws -> UserChunithmExtra
+}
+
+extension CFQServer.Maimai: MaimaiDataFetching {}
+extension CFQServer.Chunithm: ChunithmDataFetching {}
+
 typealias CFQUserServer = CFQServer.User
 typealias CFQMaimaiServer = CFQServer.Maimai
 typealias CFQChunithmServer = CFQServer.Chunithm
