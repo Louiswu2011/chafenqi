@@ -1,0 +1,14 @@
+{
+  "version": "0.1.0",
+  "sha256": "1bc79b6af0294a250d909ba99e6c13527f623ed070a492ebe2f0792976d09bea",
+  "files": {
+    "audio/900001-SD-3.wav": "2164fb39e221fbf82a9aa2ad0abdee4a09a7afb747f5c29d055b9d2dcc3ed686",
+    "audio/900002-DX-3.wav": "dce4297abe3af8be947337296546488dc16ab458505fec40f20202efabfc709a",
+    "charts/900001-SD-3.js": "b2368de9cc3fbcebcd7c35ed695b3cd16c05af4af293ec72cf622f2cfe493bf1",
+    "charts/900002-DX-3.js": "b705698d2aeec3d772943f4894cf411f0422236be178a2d25f5f64e87919c13a",
+    "charts/index.js": "5b677473571c2f6bca951cfe49fa7f659da14461a2deb6f971fc767e70c6bad2",
+    "index.html": "12e4130c843f09beace863007c8c920c435bfa861f3256de7719ec60d691a74c",
+    "player.js": "3ed76f89109abd2f55768ffb30c3c3a10154741539d0d236f759dbcef8f616be",
+    "style.css": "8edd81a162cbae060f71071de2bd590ad064abaa596d4b03a3829b207e3aa1c1"
+  }
+}
