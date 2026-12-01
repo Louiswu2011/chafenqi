@@ -4,6 +4,7 @@
 //
 
 import XCTest
+import WebKit
 @testable import chafenqi
 
 final class MaimaiChartPreviewTests: XCTestCase {
@@ -77,5 +78,65 @@ final class MaimaiChartPreviewTests: XCTestCase {
         XCTAssertNil(ChartPlayerMessage.parse("close"))
         XCTAssertNil(ChartPlayerMessage.parse(["foo": "bar"]))
         XCTAssertNil(ChartPlayerMessage.parse(NSNull()))
+    }
+}
+
+// MARK: bundled player in a real WKWebView (file:// loading, chart scripts, WAV metadata)
+
+
+private final class MessageCollector: NSObject, WKScriptMessageHandler {
+    var onMessage: ((ChartPlayerMessage) -> Void)?
+    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+        if let msg = ChartPlayerMessage.parse(message.body) { onMessage?(msg) }
+    }
+}
+
+final class MaimaiChartPlayerWebViewTests: XCTestCase {
+    private var window: UIWindow?
+
+    private func load(_ url: URL, dir: URL) -> ChartPlayerMessage? {
+        let collector = MessageCollector()
+        let config = WKWebViewConfiguration()
+        config.allowsInlineMediaPlayback = true
+        config.userContentController.add(collector, name: "chartPlayer")
+        let webView = WKWebView(frame: CGRect(x: 0, y: 0, width: 390, height: 700), configuration: config)
+        let window = UIWindow(frame: webView.frame)
+        window.addSubview(webView)
+        window.isHidden = false
+        self.window = window
+
+        let done = expectation(description: "player message")
+        var received: ChartPlayerMessage?
+        collector.onMessage = { msg in
+            if received == nil { received = msg; done.fulfill() }
+        }
+        webView.loadFileURL(url, allowingReadAccessTo: dir)
+        wait(for: [done], timeout: 20)
+        webView.evaluateJavaScript("window.chartPlayer && window.chartPlayer.destroy()", completionHandler: nil)
+        config.userContentController.removeScriptMessageHandler(forName: "chartPlayer")
+        return received
+    }
+
+    private var playerDir: URL {
+        Bundle.main.resourceURL!.appendingPathComponent("ChartPlayer", isDirectory: true)
+    }
+
+    func testBundledPlayerBecomesReadyWithSampleFallback() throws {
+        // Real song id with no bundled chart: the debug entry falls back to the DX sample.
+        let params = MaimaiChartPreviewParams(musicId: 11451, type: "DX", levelIndex: 2)
+        let url = try XCTUnwrap(params.makeURL(playerDirectory: playerDir))
+        XCTAssertEqual(load(url, dir: playerDir), .ready)
+    }
+
+    func testBundledPlayerReportsErrorWhenNoChartMatches() throws {
+        var components = URLComponents(url: playerDir.appendingPathComponent("index.html"), resolvingAgainstBaseURL: false)!
+        components.queryItems = [URLQueryItem(name: "musicId", value: "11451"),
+                                 URLQueryItem(name: "type", value: "DX"),
+                                 URLQueryItem(name: "levelIndex", value: "3")]
+        let url = try XCTUnwrap(components.url)
+        guard case .error(let text)? = load(url, dir: playerDir) else {
+            return XCTFail("expected an error message")
+        }
+        XCTAssertEqual(text, "暂无该谱面的预览")
     }
 }
