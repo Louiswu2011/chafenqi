@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		CF7BD51CECC81C99B7942686 /* WidgetDataControllerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF7AD51CECC81C99B7942686 /* WidgetDataControllerTests.swift */; };
 		CF7BECBF8BD46EE872E05F9D /* FishTokenTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF7AECBF8BD46EE872E05F9D /* FishTokenTests.swift */; };
 		CF7BE33EC03303DCCF358EE6 /* RecommendationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF7AE33EC03303DCCF358EE6 /* RecommendationTests.swift */; };
 		670269AD2A57B1BA00F4BA4A /* NotPremiumView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 670269AC2A57B1BA00F4BA4A /* NotPremiumView.swift */; };
@@ -321,6 +322,7 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		CF7AD51CECC81C99B7942686 /* WidgetDataControllerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetDataControllerTests.swift; sourceTree = "<group>"; };
 		CF7AECBF8BD46EE872E05F9D /* FishTokenTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FishTokenTests.swift; sourceTree = "<group>"; };
 		CF7AE33EC03303DCCF358EE6 /* RecommendationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecommendationTests.swift; sourceTree = "<group>"; };
 		670269AC2A57B1BA00F4BA4A /* NotPremiumView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotPremiumView.swift; sourceTree = "<group>"; };
@@ -1190,6 +1192,7 @@
 			isa = PBXGroup;
 			children = (
 				BFF353D129681F8E001392E5 /* chafenqiTests.swift */,
+				CF7AD51CECC81C99B7942686 /* WidgetDataControllerTests.swift */,
 				CF7AECBF8BD46EE872E05F9D /* FishTokenTests.swift */,
 				CF7AE33EC03303DCCF358EE6 /* RecommendationTests.swift */,
 			);
@@ -1843,6 +1846,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				BFF353D229681F8E001392E5 /* chafenqiTests.swift in Sources */,
+				CF7BD51CECC81C99B7942686 /* WidgetDataControllerTests.swift in Sources */,
 				CF7BECBF8BD46EE872E05F9D /* FishTokenTests.swift in Sources */,
 				CF7BE33EC03303DCCF358EE6 /* RecommendationTests.swift in Sources */,
 			);

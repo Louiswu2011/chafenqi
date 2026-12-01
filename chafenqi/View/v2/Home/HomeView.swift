@@ -152,7 +152,7 @@ struct HomeView: View {
     func syncToWidget() {
         Task {
             do {
-                try await WidgetDataController.shared.save(data: user.makeWidgetData(), context: WidgetDataController.shared.container.viewContext)
+                try await WidgetDataController.shared.save(data: user.makeWidgetData())
             } catch {
                 alertToast.toast = AlertToast(displayMode: .hud, type: .error(.red), title: "同步小组件失败", subTitle: error.localizedDescription)
                 print(error)
