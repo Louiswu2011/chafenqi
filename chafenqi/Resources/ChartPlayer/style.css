@@ -13,3 +13,6 @@ button:disabled { opacity: .4; }
 footer { display: flex; align-items: center; gap: 12px; padding: 12px 16px 16px; }
 #slider { flex: 1; min-width: 0; height: 32px; touch-action: none; }
 #time { font-variant-numeric: tabular-nums; font-size: 13px; opacity: .85; white-space: nowrap; }
+#debug-tools { position: absolute; left: 8px; bottom: 4px; display: flex; gap: 8px; }
+#debug-tools button { min-width: 0; padding: 4px 10px; font-size: 12px; }
+#debug { white-space: pre-wrap; right: 8px; }
