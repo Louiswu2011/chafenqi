@@ -28,8 +28,8 @@ struct chafenqiApp: App {
     // @StateObject var user = CFQUser.loadFromCache()
     @StateObject var newUser = CFQNUser()
     
-    @State var currentTab: TabIdentifier = .home
-    @State var shouldRefresh = false 
+    @State var currentTab: RootTab = .home
+    @State var refreshToken = 0
     
     @ObservedObject var service = TunnelManagerService.shared
     
@@ -42,8 +42,11 @@ struct chafenqiApp: App {
             rootContent
                 .environment(\.managedObjectContext, cacheController.container.viewContext)
                 .onOpenURL { url in
-                    if let identifier = url.tabIdentifier {
-                        currentTab = identifier
+                    if url.action == .refresh {
+                        currentTab = .home
+                        refreshToken += 1
+                    } else if let identifier = url.tabIdentifier {
+                        currentTab = identifier.rootTab
                     }
                 }
                 .onContinueUserActivity("StartProxyIntent", perform: { activity in
@@ -90,10 +93,10 @@ struct chafenqiApp: App {
             NavigationView { MaimaiChartPreviewView(params: params) }
                 .navigationViewStyle(.stack)
         } else {
-            RootView(user: newUser)
+            RootView(user: newUser, currentTab: $currentTab, refreshToken: refreshToken)
         }
         #else
-        RootView(user: newUser)
+        RootView(user: newUser, currentTab: $currentTab, refreshToken: refreshToken)
         #endif
     }
 
@@ -143,6 +146,20 @@ struct chafenqiApp: App {
 
 enum TabIdentifier: Hashable {
     case home, recent, list, tool, upload
+}
+
+enum RootTab: Hashable {
+    case home, updater, songs
+}
+
+extension TabIdentifier {
+    var rootTab: RootTab {
+        switch self {
+        case .home, .recent: return .home
+        case .upload, .tool: return .updater
+        case .list: return .songs
+        }
+    }
 }
 
 enum UrlAction: Hashable {

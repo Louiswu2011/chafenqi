@@ -265,6 +265,8 @@
 		BFFEEB1F2A0825B3001B15B7 /* ImageCache.xcdatamodeld in Sources */ = {isa = PBXBuildFile; fileRef = BFFEEB1D2A0825B3001B15B7 /* ImageCache.xcdatamodeld */; };
 		BFFEEB212A0826A3001B15B7 /* CacheController.swift in Sources */ = {isa = PBXBuildFile; fileRef = BFFEEB202A0826A3001B15B7 /* CacheController.swift */; };
 		BFFF753E2A0A844200BB905D /* dlc.json in Resources */ = {isa = PBXBuildFile; fileRef = BFFF753D2A0A844200BB905D /* dlc.json */; };
+		AA0000000000000000000B01 /* DeeplinkTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000F01 /* DeeplinkTests.swift */; };
+		AA0000000000000000000B02 /* ProxyToggleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000F02 /* ProxyToggleTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -547,6 +549,8 @@
 		BFFEEB1E2A0825B3001B15B7 /* ImageCache.xcdatamodel */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcdatamodel; path = ImageCache.xcdatamodel; sourceTree = "<group>"; };
 		BFFEEB202A0826A3001B15B7 /* CacheController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CacheController.swift; sourceTree = "<group>"; };
 		BFFF753D2A0A844200BB905D /* dlc.json */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.json; path = dlc.json; sourceTree = "<group>"; };
+		AA0000000000000000000F01 /* DeeplinkTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeeplinkTests.swift; sourceTree = "<group>"; };
+		AA0000000000000000000F02 /* ProxyToggleTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProxyToggleTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -1219,6 +1223,8 @@
 				CF7AD51CECC81C99B7942686 /* WidgetDataControllerTests.swift */,
 				CF7AECBF8BD46EE872E05F9D /* FishTokenTests.swift */,
 				CF7AE33EC03303DCCF358EE6 /* RecommendationTests.swift */,
+				AA0000000000000000000F02 /* ProxyToggleTests.swift */,
+				AA0000000000000000000F01 /* DeeplinkTests.swift */,
 			);
 			path = chafenqiTests;
 			sourceTree = "<group>";
@@ -1881,6 +1887,8 @@
 				CF7BD51CECC81C99B7942686 /* WidgetDataControllerTests.swift in Sources */,
 				CF7BECBF8BD46EE872E05F9D /* FishTokenTests.swift in Sources */,
 				CF7BE33EC03303DCCF358EE6 /* RecommendationTests.swift in Sources */,
+				AA0000000000000000000B02 /* ProxyToggleTests.swift in Sources */,
+				AA0000000000000000000B01 /* DeeplinkTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

@@ -16,6 +16,7 @@ struct HomeView: View {
     @Environment(\.managedObjectContext) var context
     @ObserveInjection var inject
     @ObservedObject var user: CFQNUser
+    var refreshToken: Int = 0
     @ObservedObject var alertToast = AlertToastModel.shared
     
     @StateObject var team = CFQTeam()
@@ -115,6 +116,9 @@ struct HomeView: View {
                     homeArrangement = "最近动态|Rating分析|出勤记录|排行榜"
                 }
             }
+        }
+        .onChange(of: refreshToken) { _ in
+            refresh()
         }
         .toast(isPresenting: $alertToast.show, duration: 1, tapToDismiss: true) {
             alertToast.toast
