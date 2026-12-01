@@ -12,6 +12,9 @@ struct RootView: View {
     @ObservedObject var user: CFQNUser
     @ObservedObject var alertToast = AlertToastModel.shared
     
+    @Binding var currentTab: RootTab
+    var refreshToken: Int = 0
+    
     @State var loadingCache = false
     
     var body: some View {
@@ -28,15 +31,15 @@ struct RootView: View {
                     ProgressView(user.loadPrompt)
                 }
             } else if (user.didLogin) {
-                TabView() {
+                TabView(selection: $currentTab) {
                     NavigationView {
-                        HomeView(user: user)
+                        HomeView(user: user, refreshToken: refreshToken)
                     }
                     .tabItem {
                         Image(systemName: "house.fill")
                         Text("主页")
                     }
-                    .tag(TabIdentifier.home)
+                    .tag(RootTab.home)
                     .navigationViewStyle(.stack)
                     
                     NavigationView {
@@ -46,6 +49,7 @@ struct RootView: View {
                         Image(systemName: "paperplane")
                         Text("传分")
                     }
+                    .tag(RootTab.updater)
                     .navigationViewStyle(.stack)
                     
                     NavigationView {
@@ -55,6 +59,7 @@ struct RootView: View {
                         Image(systemName: "music.note.list")
                         Text("歌曲")
                     }
+                    .tag(RootTab.songs)
                 }
                 .toast(isPresenting: $alertToast.show, duration: 5, tapToDismiss: true) {
                     alertToast.toast
@@ -87,6 +92,6 @@ struct RootView: View {
 
 struct RootView_Previews: PreviewProvider {
     static var previews: some View {
-        RootView(user: CFQNUser())
+        RootView(user: CFQNUser(), currentTab: .constant(.home))
     }
 }

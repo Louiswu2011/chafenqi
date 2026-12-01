@@ -254,6 +254,7 @@
 		BFFEEB1F2A0825B3001B15B7 /* ImageCache.xcdatamodeld in Sources */ = {isa = PBXBuildFile; fileRef = BFFEEB1D2A0825B3001B15B7 /* ImageCache.xcdatamodeld */; };
 		BFFEEB212A0826A3001B15B7 /* CacheController.swift in Sources */ = {isa = PBXBuildFile; fileRef = BFFEEB202A0826A3001B15B7 /* CacheController.swift */; };
 		BFFF753E2A0A844200BB905D /* dlc.json in Resources */ = {isa = PBXBuildFile; fileRef = BFFF753D2A0A844200BB905D /* dlc.json */; };
+		AA0000000000000000000B01 /* DeeplinkTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000F01 /* DeeplinkTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -525,6 +526,7 @@
 		BFFEEB1E2A0825B3001B15B7 /* ImageCache.xcdatamodel */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcdatamodel; path = ImageCache.xcdatamodel; sourceTree = "<group>"; };
 		BFFEEB202A0826A3001B15B7 /* CacheController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CacheController.swift; sourceTree = "<group>"; };
 		BFFF753D2A0A844200BB905D /* dlc.json */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.json; path = dlc.json; sourceTree = "<group>"; };
+		AA0000000000000000000F01 /* DeeplinkTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeeplinkTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -1186,6 +1188,7 @@
 			isa = PBXGroup;
 			children = (
 				BFF353D129681F8E001392E5 /* chafenqiTests.swift */,
+				AA0000000000000000000F01 /* DeeplinkTests.swift */,
 			);
 			path = chafenqiTests;
 			sourceTree = "<group>";
@@ -1837,6 +1840,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				BFF353D229681F8E001392E5 /* chafenqiTests.swift in Sources */,
+				AA0000000000000000000B01 /* DeeplinkTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
