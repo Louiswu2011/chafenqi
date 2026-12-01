@@ -4,7 +4,7 @@
 
 ## iOS 特有规则
 
-- 只涉及 iOS 的工作登记在本仓库根目录的 `PROGRESS.md`（已 gitignore），跨仓库的登记在 `../PROGRESS.md`。worktree 放 `.worktrees/<分支名>`（已 gitignore）。
+- 进度统一登记在 `../PROGRESS.md`（含只涉及 iOS 的工作）。worktree 放 `.worktrees/<分支名>`（已 gitignore）。
 - push `main` 会触发 Xcode Cloud 构建（只改 `.md` 不构建），push 前必须经过用户确认。
 
 ## 构建
