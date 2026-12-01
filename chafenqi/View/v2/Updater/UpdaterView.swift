@@ -9,6 +9,8 @@ import SwiftUI
 import AlertToast
 import CoreImage.CIFilterBuiltins
 import FirebaseAnalytics
+import NetworkExtension
+import Combine
 
 struct UpdaterView: View {
     @ObservedObject var user: CFQNUser
@@ -28,13 +30,11 @@ struct UpdaterView: View {
     @State private var shouldShowExpiredTokenAlert = false
     @State private var shouldShowiOS17Alert = false
     
-    @State private var isProxyOn = false
     @State private var proxyStatus = ""
+    @State private var lastProxyStatus: NEVPNStatus? = nil
     
     @State private var chuniAvg = "加载中..."
     @State private var maiAvg = "加载中..."
-    
-    @State private var observers = [AnyObject]()
     
     @State private var startProxyActivity = "StartProxyIntent"
     @State private var stopProxyActivity = "StopProxyIntent"
@@ -52,19 +52,10 @@ struct UpdaterView: View {
                 HStack {
                     Text("开关")
                     Spacer()
-                    Toggle(isOn: $isProxyOn) {
+                    Toggle(isOn: proxyToggleBinding) {
                         Text(proxyStatus)
                             .frame(maxWidth: .infinity, alignment: .trailing)
                             .foregroundColor(.gray)
-                    }
-                    .onChange(of: isProxyOn) { value in
-                        Analytics.logEvent("proxy_clicked", parameters: [
-                            "game": value ? "start" : "stop" as NSObject])
-                        if value {
-                            startProxyByUser()
-                        } else {
-                            stopProxyByUser()
-                        }
                     }
                 }
                 HStack {
@@ -215,13 +206,18 @@ struct UpdaterView: View {
         }
         .onAppear {
             refreshStatus()
-            registerObserver()
             loadVar()
             showAlerts()
             statusCheckTimer = Timer.publish(every: 5, tolerance: 1, on: .main, in: .common).autoconnect()
         }
         .onDisappear {
             statusCheckTimer.upstream.connect().cancel()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .NEVPNStatusDidChange).receive(on: DispatchQueue.main)) { _ in
+            refreshStatus()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .NEVPNConfigurationChange).receive(on: DispatchQueue.main)) { _ in
+            refreshStatus()
         }
         .sheet(isPresented: $isShowingQRCode) {
             UpdaterQRCodeView(maiStr: makeUrl(mode: 1), chuStr: makeUrl(mode: 0))
@@ -380,16 +376,37 @@ struct UpdaterView: View {
         // print("[Updater] Fetched average update time:", chuni, mai)
     }
     
-    func registerObserver() {
-        observers.append(NotificationCenter.default.addObserver(forName: .NEVPNStatusDidChange, object: service.manager?.connection, queue: .main) { _ in
-            self.refreshStatus()
-        })
-        
-        observers.append(NotificationCenter.default.addObserver(forName: .NEVPNConfigurationChange, object: service.manager, queue: .main) { _ in
-            self.refreshStatus()
-        })
-        
-        
+    var proxyToggleBinding: Binding<Bool> {
+        Binding(
+            get: {
+                guard let status = lastProxyStatus else { return false }
+                return Self.isProxyDisplayedOn(status)
+            },
+            set: { value in
+                Analytics.logEvent("proxy_clicked", parameters: [
+                    "game": value ? "start" : "stop" as NSObject])
+                if value {
+                    startProxyByUser()
+                } else {
+                    stopProxyByUser()
+                }
+            }
+        )
+    }
+    
+    static func isProxyDisplayedOn(_ status: NEVPNStatus) -> Bool {
+        switch status {
+        case .connected, .connecting, .reasserting:
+            return true
+        case .disconnected, .disconnecting, .invalid:
+            return false
+        @unknown default:
+            return false
+        }
+    }
+    
+    static func shouldAutoJump(previous: NEVPNStatus?, current: NEVPNStatus, autoJump: Bool) -> Bool {
+        autoJump && current == .connected && previous != .connected
     }
     
     func startProxyByUser() {
@@ -413,9 +430,11 @@ struct UpdaterView: View {
     }
     
     func refreshStatus() {
-        self.proxyStatus = service.manager?.connection.status.description ?? "未知状态"
-        self.isProxyOn = service.manager?.connection.status != .disconnected && service.manager?.connection.status != .invalid
-        if self.service.manager?.connection.status == .connected && user.proxyAutoJump {
+        let status = service.manager?.connection.status
+        self.proxyStatus = status?.description ?? "未知状态"
+        let previous = lastProxyStatus
+        self.lastProxyStatus = status
+        if let status, Self.shouldAutoJump(previous: previous, current: status, autoJump: user.proxyAutoJump) {
             openURL.callAsFunction(URL(string: "weixin://scanqrcode")!)
         }
     }
