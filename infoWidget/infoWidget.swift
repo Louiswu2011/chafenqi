@@ -15,42 +15,12 @@ struct Provider: IntentTimelineProvider {
     }
 
     func getSnapshot(for configuration: ConfigurationIntent, in context: Context, completion: @escaping (SimpleEntry) -> ()) {
-        let entry = SimpleEntry(date: Date(), configuration: configuration, maimai: UserInfoFetcher.maimai, chunithm: UserInfoFetcher.chunithm, error: "")
-        completion(entry)
+        completion(SimpleEntry(date: Date(), configuration: configuration, snapshot: UserInfoFetcher.loadSnapshot()))
     }
 
     func getTimeline(for configuration: ConfigurationIntent, in context: Context, completion: @escaping (Timeline<SimpleEntry>) -> ()) {
-        // Generate a timeline consisting of five entries an hour apart, starting from the current date.
-        let currentDate = Date()
-        
-        Task {
-            do {
-                try await UserInfoFetcher.refreshData()
-                let entry = SimpleEntry(
-                    date: currentDate,
-                    configuration: configuration,
-                    isPremium: UserInfoFetcher.isPremium,
-                    maimai: UserInfoFetcher.maimai,
-                    chunithm: UserInfoFetcher.chunithm,
-                    maiRecentOne: UserInfoFetcher.maiRecentOne,
-                    chuRecentOne: UserInfoFetcher.chuRecentOne,
-                    maiCover: UserInfoFetcher.cachedMaiCover,
-                    chuCover: UserInfoFetcher.cachedChuCover,
-                    maiBg: UserInfoFetcher.cachedMaiBg,
-                    chuBg: UserInfoFetcher.cachedChuBg,
-                    maiChar: UserInfoFetcher.cachedMaiChar,
-                    chuChar: UserInfoFetcher.cachedChuChar,
-                    custom: UserInfoFetcher.custom,
-                    error: "no error")
-                let timeline = Timeline(entries: [entry], policy: .atEnd)
-                completion(timeline)
-            } catch {
-                let timeline = Timeline(entries: [SimpleEntry(date: currentDate, configuration: configuration, error: error.localizedDescription)], policy: .atEnd)
-                NSLog("[InfoWidget] Error: " + String(describing: error))
-                completion(timeline)
-                
-            }
-        }
+        let entry = SimpleEntry(date: Date(), configuration: configuration, snapshot: UserInfoFetcher.loadSnapshot())
+        completion(Timeline(entries: [entry], policy: .atEnd))
     }
 }
 
@@ -70,6 +40,19 @@ struct SimpleEntry: TimelineEntry {
     var chuChar: Data = Data()
     var custom: WidgetData.Customization? = nil
     var error: String
+}
+
+extension SimpleEntry {
+    init(date: Date, configuration: ConfigurationIntent, snapshot: WidgetSnapshot) {
+        self.init(
+            date: date, configuration: configuration, isPremium: snapshot.isPremium,
+            maimai: snapshot.maimai, chunithm: snapshot.chunithm,
+            maiRecentOne: snapshot.maiRecentOne, chuRecentOne: snapshot.chuRecentOne,
+            maiCover: snapshot.maiCover, chuCover: snapshot.chuCover,
+            maiBg: snapshot.maiBg, chuBg: snapshot.chuBg,
+            maiChar: snapshot.maiChar, chuChar: snapshot.chuChar,
+            custom: snapshot.custom, error: "")
+    }
 }
 
 
