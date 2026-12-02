@@ -30,6 +30,7 @@ struct SongCoverView: View {
                         .resizable()
                 })
                 // .scaledToFill()
+                .id(coverURL)
                 .frame(width: size, height: size)
                 .cornerRadius(cornerRadius)
                 .shadow(color: switchShadowColor ? (colorScheme == .dark ? Color.white.opacity(0.33) : Color.black.opacity(0.33)) : Color.black.opacity(0.33), radius: 5)
@@ -41,6 +42,7 @@ struct SongCoverView: View {
                         .resizable()
                 })
                 // .scaledToFill()
+                .id(coverURL)
                 .frame(width: size, height: size)
                 .cornerRadius(cornerRadius)
             }
@@ -56,6 +58,5 @@ struct SongCoverView: View {
                     .frame(width: size, height: size)
             }
         }
-        .id(UUID())
     }
 }
