@@ -140,6 +140,8 @@ struct HomeView: View {
                 try await user.refresh()
                 team.refresh(user: user)
                 syncToWidget()
+            } catch CFQNUserError.StaleRequest {
+                print("[HomeView] Refresh superseded, ignoring.")
             } catch {
                 print("[HomeView] Error refreshing record for", user.username, error)
                 let errToast = AlertToast(displayMode: .hud, type: .error(.red), title: "加载出错", subTitle: error.localizedDescription)
@@ -156,7 +158,7 @@ struct HomeView: View {
     func syncToWidget() {
         Task {
             do {
-                try await WidgetDataController.shared.save(data: user.makeWidgetData())
+                try await user.syncWidget()
             } catch {
                 alertToast.toast = AlertToast(displayMode: .hud, type: .error(.red), title: "同步小组件失败", subTitle: error.localizedDescription)
                 print(error)

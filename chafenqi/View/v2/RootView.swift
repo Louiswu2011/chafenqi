@@ -79,6 +79,9 @@ struct RootView: View {
                             user.didLogin = true
                             loadingCache = false
                         }
+                    } catch CFQNUserError.StaleRequest {
+                        // Logged out or re-logged in meanwhile; whoever did that owns the UI state.
+                        loadingCache = false
                     } catch {
                         print("[LoginView] Cannot load cache for", user.username, error)
                         loadingCache = false

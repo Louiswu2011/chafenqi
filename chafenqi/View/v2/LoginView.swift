@@ -204,6 +204,10 @@ struct LoginView: View {
             }
         } catch {
             switch error {
+            case CFQNUserError.StaleRequest:
+                // Superseded by a logout or newer login; nothing to report.
+                state = .loginPending
+                return
             case CFQNUserError.LoadingError(cause: let cause, _):
                 alertToast.toast = AlertToast(displayMode: .hud, type: .error(.red), title: "网络连接错误", subTitle: cause)
             case CFQNUserError.AssociationError(in: let list):
