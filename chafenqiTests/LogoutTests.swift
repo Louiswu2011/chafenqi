@@ -6,6 +6,7 @@
 import XCTest
 @testable import chafenqi
 
+@MainActor
 final class LogoutTests: XCTestCase {
     func testLogoutClearsSharedCredentials() {
         let suite = "test-\(UUID().uuidString)"

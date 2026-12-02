@@ -7,6 +7,9 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		CF7BA1000000000000000003 /* CFQNUserServices.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF7AA1000000000000000003 /* CFQNUserServices.swift */; };
+		CF7BA1000000000000000002 /* WidgetSnapshotTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF7AA1000000000000000002 /* WidgetSnapshotTests.swift */; };
+		CF7BA1000000000000000001 /* SessionRefreshTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF7AA1000000000000000001 /* SessionRefreshTests.swift */; };
 		CF0A00012D00000100AAAA04 /* MaimaiChartPreviewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF0A00012D00000100AAAA03 /* MaimaiChartPreviewModel.swift */; };
 		CF0A00012D00000100AAAA06 /* MaimaiChartPreviewView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF0A00012D00000100AAAA05 /* MaimaiChartPreviewView.swift */; };
 		CF0A00012D00000100AAAA08 /* ChartPlayer in Resources */ = {isa = PBXBuildFile; fileRef = CF0A00012D00000100AAAA07 /* ChartPlayer */; };
@@ -332,6 +335,9 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		CF7AA1000000000000000003 /* CFQNUserServices.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CFQNUserServices.swift; sourceTree = "<group>"; };
+		CF7AA1000000000000000002 /* WidgetSnapshotTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetSnapshotTests.swift; sourceTree = "<group>"; };
+		CF7AA1000000000000000001 /* SessionRefreshTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionRefreshTests.swift; sourceTree = "<group>"; };
 		CF0A00012D00000100AAAA03 /* MaimaiChartPreviewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MaimaiChartPreviewModel.swift; sourceTree = "<group>"; };
 		CF0A00012D00000100AAAA05 /* MaimaiChartPreviewView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MaimaiChartPreviewView.swift; sourceTree = "<group>"; };
 		CF0A00012D00000100AAAA07 /* ChartPlayer */ = {isa = PBXFileReference; lastKnownFileType = folder; path = Resources/ChartPlayer; sourceTree = "<group>"; };
@@ -897,6 +903,7 @@
 				BFA3190B2A02ED140042B5FB /* CFQData.swift */,
 				BFCF130A2A0390D1000B2E0D /* CFQServer.swift */,
 				BFCF130C2A03A1C3000B2E0D /* CFQNUser.swift */,
+				CF7AA1000000000000000003 /* CFQNUserServices.swift */,
 				67BA854E2A2D82DA00C0B0EA /* CFQAuxData.swift */,
 				BF268D202C804D7F00486762 /* CFQRemoteOptions.swift */,
 				BFF936AE2D1AC1B600679F8A /* CFQTeamServer.swift */,
@@ -1221,6 +1228,8 @@
 				CF7A981FB63D7CA76E92D2F2 /* ServerErrorTests.swift */,
 				CF7AB882AACEA682021213F7 /* LogoutTests.swift */,
 				CF7AD51CECC81C99B7942686 /* WidgetDataControllerTests.swift */,
+				CF7AA1000000000000000002 /* WidgetSnapshotTests.swift */,
+				CF7AA1000000000000000001 /* SessionRefreshTests.swift */,
 				CF7AECBF8BD46EE872E05F9D /* FishTokenTests.swift */,
 				CF7AE33EC03303DCCF358EE6 /* RecommendationTests.swift */,
 				AA0000000000000000000F02 /* ProxyToggleTests.swift */,
@@ -1723,6 +1732,7 @@
 				BFF58B1F2D1BD54600AD1BE1 /* CFQTeam.swift in Sources */,
 				BFF58B192D1BCF5700AD1BE1 /* TeamActivityView.swift in Sources */,
 				BFCF130D2A03A1C3000B2E0D /* CFQNUser.swift in Sources */,
+				CF7BA1000000000000000003 /* CFQNUserServices.swift in Sources */,
 				67B202C12A260110005FD147 /* ChunithmMusicData.swift in Sources */,
 				BFFEEB152A081CC5001B15B7 /* UpdaterView.swift in Sources */,
 				BF45B1D52A096DC00076E437 /* RatingListView.swift in Sources */,
@@ -1885,6 +1895,8 @@
 				CF7B981FB63D7CA76E92D2F2 /* ServerErrorTests.swift in Sources */,
 				CF7BB882AACEA682021213F7 /* LogoutTests.swift in Sources */,
 				CF7BD51CECC81C99B7942686 /* WidgetDataControllerTests.swift in Sources */,
+				CF7BA1000000000000000002 /* WidgetSnapshotTests.swift in Sources */,
+				CF7BA1000000000000000001 /* SessionRefreshTests.swift in Sources */,
 				CF7BECBF8BD46EE872E05F9D /* FishTokenTests.swift in Sources */,
 				CF7BE33EC03303DCCF358EE6 /* RecommendationTests.swift in Sources */,
 				AA0000000000000000000B02 /* ProxyToggleTests.swift in Sources */,

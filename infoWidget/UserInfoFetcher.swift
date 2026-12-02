@@ -9,89 +9,85 @@ import Foundation
 import UIKit
 import CoreData
 
-struct UserInfoFetcher {
-    static let decoder = JSONDecoder()
-    static let session = URLSession.shared
-    
-    static var isPremium = false
-    static var maimai: UserMaimaiPlayerInfoEntry?
-    static var chunithm: UserChunithmPlayerInfo?
-    static var maiRecentOne: UserMaimaiRecentScoreEntry?
-    static var chuRecentOne: UserChunithmRecentScoreEntry?
-    
-    static var cachedMaiCover = Data()
-    static var cachedChuCover = Data()
-    static var cachedMaiBg = Data()
-    static var cachedChuBg = Data()
-    static var cachedMaiChar = Data()
-    static var cachedChuChar = Data()
-    
-    static var custom: WidgetData.Customization?
+/// Everything the widget shows, copied out of the store in one read.
+struct WidgetSnapshot {
+    var isPremium = false
+    var maimai: UserMaimaiPlayerInfoEntry?
+    var chunithm: UserChunithmPlayerInfo?
+    var maiRecentOne: UserMaimaiRecentScoreEntry?
+    var chuRecentOne: UserChunithmRecentScoreEntry?
 
+    var maiCover = Data()
+    var chuCover = Data()
+    var maiBg = Data()
+    var chuBg = Data()
+    var maiChar = Data()
+    var chuChar = Data()
 
-    static func refreshData() async throws {
-        if let currentUser = UserDefaults(suiteName: "group.com.nltv.chafenqi.shared")?.string(forKey: "currentUser") {
-            NSLog("[CFQWidget] Current user: " + currentUser)
-            let info = try self.fetchBy(username: currentUser)
-            if let info = info {
-                self.isPremium = info.isPremium
-                NSLog("[CFQWidget] Premium: " + (isPremium ? "true" : "false"))
-                if let maiData = info.maimai {
-                    do {
-                        self.maimai = try decoder.decode(UserMaimaiPlayerInfoEntry.self, from: maiData)
-                    } catch {
-                        self.maimai = nil
-                    }
-                }
-                if let chuData = info.chunithm {
-                    do {
-                        self.chunithm = try decoder.decode(UserChunithmPlayerInfo.self, from: chuData)
-                    } catch {
-                        self.chunithm = nil
-                    }
-                }
-                if let maiRecentOne = info.maiRecentOne {
-                    do {
-                        self.maiRecentOne = try decoder.decode(UserMaimaiRecentScoreEntry.self, from: maiRecentOne)
-                        NSLog("[CFQWidget] Found maimai recent data")
-                    } catch {
-                        self.maiRecentOne = nil
-                    }
-                }
-                if let chuRecentOne = info.chuRecentOne {
-                    do {
-                        self.chuRecentOne = try decoder.decode(UserChunithmRecentScoreEntry.self, from: chuRecentOne)
-                        NSLog("[CFQWidget] Found chunithm recent data")
-                    } catch {
-                        self.chuRecentOne = nil
-                    }
-                }
-                if let custom = info.custom, isPremium {
-                    do {
-                        self.custom = try decoder.decode(WidgetData.Customization.self, from: custom)
-                        NSLog("[CFQWidget] Found customization data")
-                    } catch {
-                        self.custom = nil
-                        NSLog("[CFQWidget] Customization data not found or parse error: \(error)")
-                    }
-                }
-                self.cachedMaiCover = info.maiCover ?? Data()
-                self.cachedChuCover = info.chuCover ?? Data()
-                self.cachedMaiBg = info.maiBg ?? Data()
-                self.cachedChuBg = info.chuBg ?? Data()
-                self.cachedMaiChar = info.maiChar ?? Data()
-                self.cachedChuChar = info.chuChar ?? Data()
-            }
-        }
-    }
-    
-    static func fetchBy(username: String) throws -> WidgetUser? {
-        let predicate = NSPredicate(format: "username == %@", username)
-        let request = WidgetUser.fetchRequest()
-        request.predicate = predicate
-        let entries = try WidgetDataController.shared.container.viewContext.fetch(request)
-        return entries.first
-    }
+    var custom: WidgetData.Customization?
+
+    static let empty = WidgetSnapshot()
 }
 
+struct UserInfoFetcher {
+    private struct RawRow {
+        var isPremium = false
+        var maimai: Data?
+        var chunithm: Data?
+        var maiRecentOne: Data?
+        var chuRecentOne: Data?
+        var custom: Data?
+        var maiCover: Data?
+        var chuCover: Data?
+        var maiBg: Data?
+        var chuBg: Data?
+        var maiChar: Data?
+        var chuChar: Data?
+    }
 
+    /// Reads the current user's row into a value. Holds no state between calls, so a logout or account switch
+    /// can never leave the previous user's data behind.
+    static func loadSnapshot(
+        defaults: UserDefaults? = UserDefaults(suiteName: "group.com.nltv.chafenqi.shared"),
+        controller: WidgetDataController = .shared
+    ) -> WidgetSnapshot {
+        guard let currentUser = defaults?.string(forKey: "currentUser"), !currentUser.isEmpty else {
+            return .empty
+        }
+        NSLog("[CFQWidget] Current user: " + currentUser)
+
+        let context = controller.container.newBackgroundContext()
+        var raw: RawRow?
+        context.performAndWait {
+            let request = WidgetUser.fetchRequest()
+            request.predicate = NSPredicate(format: "username == %@", currentUser)
+            request.fetchLimit = 1
+            guard let row = (try? context.fetch(request))?.first else { return }
+            // Copy every attribute while still on the context's queue.
+            raw = RawRow(
+                isPremium: row.isPremium, maimai: row.maimai, chunithm: row.chunithm,
+                maiRecentOne: row.maiRecentOne, chuRecentOne: row.chuRecentOne, custom: row.custom,
+                maiCover: row.maiCover, chuCover: row.chuCover, maiBg: row.maiBg, chuBg: row.chuBg,
+                maiChar: row.maiChar, chuChar: row.chuChar)
+        }
+        guard let raw else { return .empty }
+
+        let decoder = JSONDecoder()
+        var snapshot = WidgetSnapshot()
+        snapshot.isPremium = raw.isPremium
+        snapshot.maimai = raw.maimai.flatMap { try? decoder.decode(UserMaimaiPlayerInfoEntry.self, from: $0) }
+        snapshot.chunithm = raw.chunithm.flatMap { try? decoder.decode(UserChunithmPlayerInfo.self, from: $0) }
+        snapshot.maiRecentOne = raw.maiRecentOne.flatMap { try? decoder.decode(UserMaimaiRecentScoreEntry.self, from: $0) }
+        snapshot.chuRecentOne = raw.chuRecentOne.flatMap { try? decoder.decode(UserChunithmRecentScoreEntry.self, from: $0) }
+        if raw.isPremium {
+            snapshot.custom = raw.custom.flatMap { try? decoder.decode(WidgetData.Customization.self, from: $0) }
+        }
+        snapshot.maiCover = raw.maiCover ?? Data()
+        snapshot.chuCover = raw.chuCover ?? Data()
+        snapshot.maiBg = raw.maiBg ?? Data()
+        snapshot.chuBg = raw.chuBg ?? Data()
+        snapshot.maiChar = raw.maiChar ?? Data()
+        snapshot.chuChar = raw.chuChar ?? Data()
+        return snapshot
+    }
+}

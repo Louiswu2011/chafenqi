@@ -21,7 +21,7 @@ xcodebuild -project chafenqi.xcodeproj -scheme chafenqi -destination 'platform=i
 - `updater`：NetworkExtension packet tunnel（`UpdaterTunnelProvider`），只对 `tgk-wcaime.wahlap.com` 设置系统 HTTP 代理（`matchDomains`）指向代理服务器，不接管其他流量。主 App 通过 `TunnelManagerService` 和 `StartProxyIntent`/`StopProxyIntent` 控制它。
 - `chafenqiMini`：Siri Intents，为「一键传分」快捷指令生成上传 URL。
 - `chafenqiNotifier`：OneSignal 推送扩展。
-- `infoWidgetExtension`：小组件，数据通过 App Group `group.com.nltv.chafenqi.shared` 和 `WidgetData`（由 `CFQNUser.makeWidgetData()` 生成）传递。
+- `infoWidgetExtension`：小组件，数据通过 App Group `group.com.nltv.chafenqi.shared` 和 `WidgetData`（由 `CFQNUser.syncWidget()` 生成并写入，登出或换号后不会写入）传递；小组件每次读取都从数据库生成完整快照（`UserInfoFetcher.loadSnapshot`）。
 - 部分文件属于多个 target（如 `CFQSharedValue.swift`、`WidgetData.swift`）。扩展要用到的新类型，要在 pbxproj 里加上对应的 target membership。
 
 ## 主 App 架构
