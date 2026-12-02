@@ -14,22 +14,29 @@ struct CFQData: Codable {
     }
     
     struct Maimai: Codable {
+        private struct SongKey: Hashable {
+            let musicId: Int
+            let type: String
+        }
+        
+        private static func index(_ songs: [MaimaiSongData]) -> [SongKey: MaimaiSongData] {
+            Dictionary(songs.map { (SongKey(musicId: $0.musicId, type: $0.type), $0) }, uniquingKeysWith: { first, _ in first })
+        }
+        
         static func assignAssociated(songs: [MaimaiSongData], bests: [UserMaimaiBestScoreEntry]) -> [UserMaimaiBestScoreEntry] {
+            let lookup = index(songs)
             var b = bests
-            for (i,entry) in b.enumerated() {
-                var e = entry
-                e.associatedSong = songs.first { $0.musicId == entry.musicId && $0.type == entry.type }
-                b[i] = e
+            for i in b.indices {
+                b[i].associatedSong = lookup[SongKey(musicId: b[i].musicId, type: b[i].type)]
             }
             return b
         }
         
         static func assignAssociated(songs: [MaimaiSongData], recents: [UserMaimaiRecentScoreEntry]) -> [UserMaimaiRecentScoreEntry] {
+            let lookup = index(songs)
             var r = recents
-            for (i,entry) in r.enumerated() {
-                var e = entry
-                e.associatedSong = songs.first { $0.musicId == entry.musicId && $0.type == entry.type }
-                r[i] = e
+            for i in r.indices {
+                r[i].associatedSong = lookup[SongKey(musicId: r[i].musicId, type: r[i].type)]
             }
             return r
         }
@@ -47,67 +54,53 @@ struct CFQData: Codable {
     }
     
     struct Chunithm: Codable {
+        private static func index(_ songs: [ChunithmMusicData]) -> [Int: ChunithmMusicData] {
+            Dictionary(songs.map { ($0.musicID, $0) }, uniquingKeysWith: { first, _ in first })
+        }
+        
         static func assignAssociated(songs: [ChunithmMusicData], bests: UserChunithmBestScores) -> UserChunithmBestScores {
+            let lookup = index(songs)
             var b = bests
-            for (i,entry) in b.enumerated() {
-                let searched = songs.first {
-                    $0.musicID == entry.musicId
-                }
-                if let song = searched {
-                    var e = entry
-                    e.associatedSong = song
-                    b[i] = e
+            for i in b.indices {
+                if let song = lookup[b[i].musicId] {
+                    b[i].associatedSong = song
                 }
             }
             return b
         }
         
         static func assignAssociated(songs: [ChunithmMusicData], recents: UserChunithmRecentScores) -> UserChunithmRecentScores {
+            let lookup = index(songs)
             var r = recents
-            for (i,entry) in r.enumerated() {
-                if entry.difficulty == "worldsend" {
-                    let filtered = songs.filter {
-                        $0.musicID >= 8000
-                    }
-                    let searched = filtered.first {
-                        $0.musicID == entry.musicId
-                    }
-                    if let song = searched {
-                        var e = entry
-                        e.associatedSong = song
-                        r[i] = e
-                    }
-                } else {
-                    let searched = songs.first {
-                        $0.musicID == entry.musicId
-                    }
-                    if let song = searched {
-                        var e = entry
-                        e.associatedSong = song
-                        r[i] = e
-                    }
+            for i in r.indices {
+                let id = r[i].musicId
+                // World's End charts only match song ids from 8000.
+                if r[i].difficulty == "worldsend" && id < 8000 { continue }
+                if let song = lookup[id] {
+                    r[i].associatedSong = song
                 }
             }
             return r
         }
         
         static func assignAssociated(bests: UserChunithmBestScores, ratings: UserChunithmRatingList) -> UserChunithmRatingList {
-            func assign(bests: UserChunithmBestScores, ratings: [UserChunithmRatingListEntry]) -> [UserChunithmRatingListEntry] {
+            struct BestKey: Hashable {
+                let musicId: Int
+                let levelIndex: Int
+            }
+            let lookup = Dictionary(bests.map { (BestKey(musicId: $0.musicId, levelIndex: $0.levelIndex), $0) }, uniquingKeysWith: { first, _ in first })
+            
+            func assign(_ ratings: [UserChunithmRatingListEntry]) -> [UserChunithmRatingListEntry] {
                 var r = ratings
-                for (i, entry) in r.enumerated() {
-                    let searched = bests.first {
-                        $0.musicId == entry.musicId && $0.levelIndex == entry.levelIndex
-                    }
-                    if let song = searched {
-                        var e = entry
-                        e.associatedBestEntry = song
-                        r[i] = e
+                for i in r.indices {
+                    if let best = lookup[BestKey(musicId: r[i].musicId, levelIndex: r[i].levelIndex)] {
+                        r[i].associatedBestEntry = best
                     }
                 }
                 return r
             }
             
-            return UserChunithmRatingList(best: assign(bests: bests, ratings: ratings.best), new: assign(bests: bests, ratings: ratings.new), candidate: assign(bests: bests, ratings: ratings.candidate))
+            return UserChunithmRatingList(best: assign(ratings.best), new: assign(ratings.new), candidate: assign(ratings.candidate))
         }
         
         struct MusicStatEntry: Codable {
