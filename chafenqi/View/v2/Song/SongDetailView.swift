@@ -101,6 +101,7 @@ struct SongDetailView: View {
                                         .tint(loved ? .red : .blue)
                                 }
                                 .disabled(isSyncing)
+                                .accessibilityIdentifier("songDetail.favorite")
                             }
                             .padding(.trailing, 5)
                             Spacer()
@@ -176,6 +177,7 @@ struct SongDetailView: View {
                                     }
                                 }
                                 .pickerStyle(.menu)
+                                .accessibilityIdentifier("songDetail.chartDifficulty")
                             }
                         }
                         .padding(.top)
@@ -206,6 +208,7 @@ struct SongDetailView: View {
                                 } label: {
                                     Image(systemName: "plus.magnifyingglass")
                                 }
+                                .accessibilityIdentifier("songDetail.expandChart")
                                 .sheet(isPresented: $showingChart) {
                                     SongChartView(chartImage: chartImage)
                                 }
@@ -508,6 +511,7 @@ struct ScoreCardView: View {
                         } label: {
                             Image(systemName: "ellipsis.circle")
                         }
+                        .accessibilityIdentifier("songDetail.stats.\(levelIndex)")
                     }
                 }
                 .padding()
@@ -541,6 +545,7 @@ struct ScoreCardView: View {
                         } label: {
                             Image(systemName: "ellipsis.circle")
                         }
+                        .accessibilityIdentifier("songDetail.stats.\(levelIndex)")
                     }
                 }
                 .padding()

@@ -22,12 +22,15 @@ final class chafenqiUITests: XCTestCase {
         // Put teardown code here. This method is called after the invocation of each test method in the class.
     }
 
-    func testExample() throws {
-        // UI tests must launch the application that they test.
+    func testLoginControlsHaveAccessibilityIdentifiers() {
         let app = XCUIApplication()
+        // Override the saved session for this launch without modifying the persistent defaults.
+        app.launchArguments = ["-JWT", ""]
         app.launch()
 
-        // Use XCTAssert and related functions to verify your tests produce the correct results.
+        XCTAssertTrue(app.textFields["login.username"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.secureTextFields["login.password"].exists)
+        XCTAssertTrue(app.buttons["login.submit"].exists)
     }
 
     func testLaunchPerformance() throws {

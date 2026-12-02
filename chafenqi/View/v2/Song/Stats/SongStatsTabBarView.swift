@@ -18,16 +18,22 @@ struct TabBarView: View {
     @Binding var currentIndex: Int
     @Namespace var namespace
     
-    var items = [
-        TabBarItem(title: "排行榜", unselectedIcon: "chart.bar", selectedIcon: "chart.bar.fill"),
-        TabBarItem(title: "统计信息", unselectedIcon: "chart.pie", selectedIcon: "chart.pie.fill"),
-        TabBarItem(title: "游玩记录", unselectedIcon: "clock", selectedIcon: "clock.fill")
+    private let items: [(identifier: String, item: TabBarItem)] = [
+        ("songStats.leaderboard", TabBarItem(title: "排行榜", unselectedIcon: "chart.bar", selectedIcon: "chart.bar.fill")),
+        ("songStats.statistics", TabBarItem(title: "统计信息", unselectedIcon: "chart.pie", selectedIcon: "chart.pie.fill")),
+        ("songStats.records", TabBarItem(title: "游玩记录", unselectedIcon: "clock", selectedIcon: "clock.fill"))
     ]
     
     var body: some View {
         HStack {
-            ForEach(Array(zip(items.indices, items)), id: \.0) { index, item in
-                TabBarComponent(currentIndex: $currentIndex, namespace: namespace.self, index: index, title: item.title, unselectedIcon: item.unselectedIcon, selectedIcon: item.selectedIcon)
+            ForEach(Array(zip(items.indices, items)), id: \.0) { index, tab in
+                TabBarComponent(
+                    currentIndex: $currentIndex,
+                    namespace: namespace,
+                    index: index,
+                    item: tab.item,
+                    accessibilityID: tab.identifier
+                )
             }
         }
         .padding(.horizontal)
@@ -42,9 +48,8 @@ struct TabBarComponent: View {
     let namespace: Namespace.ID
     
     var index: Int
-    var title: String
-    var unselectedIcon: String
-    var selectedIcon: String
+    var item: TabBarItem
+    var accessibilityID: String
     
     var body: some View {
         Button {
@@ -55,8 +60,8 @@ struct TabBarComponent: View {
             VStack {
                 Spacer()
                 HStack {
-                    Image(systemName: currentIndex == index ? selectedIcon : unselectedIcon)
-                    Text(title)
+                    Image(systemName: currentIndex == index ? item.selectedIcon : item.unselectedIcon)
+                    Text(item.title)
                 }
                 if currentIndex == index {
                     (colorScheme == .light ? Color.black : Color.white)
@@ -70,5 +75,6 @@ struct TabBarComponent: View {
             .animation(.spring, value: currentIndex)
         }
         .buttonStyle(.plain)
+        .accessibilityIdentifier(accessibilityID)
     }
 }

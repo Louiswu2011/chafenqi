@@ -57,6 +57,7 @@ struct UpdaterView: View {
                             .frame(maxWidth: .infinity, alignment: .trailing)
                             .foregroundColor(.gray)
                     }
+                    .accessibilityIdentifier("updater.proxy")
                 }
                 HStack {
                     Text("状态")
@@ -150,6 +151,7 @@ struct UpdaterView: View {
                 } label: {
                     Text("生成二维码")
                 }
+                .accessibilityIdentifier("updater.qrCode")
                 
             } footer: {
                 Text("为了保证您的数据安全，请勿将上传链接或二维码分享给任何人")
@@ -238,6 +240,7 @@ struct UpdaterView: View {
             } label: {
                 Image(systemName: "questionmark.circle")
             }
+            .accessibilityIdentifier("updater.help")
         }
         .analyticsScreen(name: "updater_screen")
         

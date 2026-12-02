@@ -42,6 +42,7 @@ struct HomeLeaderboard: View {
                     Text("显示全部")
                         .font(.system(size: 18))
                 }
+                .accessibilityIdentifier("home.leaderboard")
             }
             .padding(.bottom, 5)
             

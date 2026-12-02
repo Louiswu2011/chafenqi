@@ -75,6 +75,7 @@ struct HomeView: View {
                         } label: {
                             Image(systemName: "arrow.left.arrow.right")
                         }
+                        .accessibilityIdentifier("home.switchGame")
                     }
                     ToolbarItem(placement: .navigationBarLeading) {
                         Button {
@@ -85,6 +86,7 @@ struct HomeView: View {
                             }
                         }
                         .disabled(!user.shouldShowRefreshButton)
+                        .accessibilityIdentifier("home.refresh")
                     }
                     ToolbarItem(placement: .navigationBarTrailing) {
                         NavigationLink {
@@ -92,6 +94,7 @@ struct HomeView: View {
                         } label: {
                             Image(systemName: "gear")
                         }
+                        .accessibilityIdentifier("home.settings")
                     }
                 }
                 .refreshable {

@@ -24,6 +24,7 @@ struct HomeRating: View {
                     Text("显示全部")
                         .font(.system(size: 18))
                 }
+                .accessibilityIdentifier("home.rating")
             }
             
             if user.currentMode == 0 && user.chunithm.rating.best.count > 0 {

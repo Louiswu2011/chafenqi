@@ -27,6 +27,7 @@ struct UpdaterWelcomeView: View {
                 } label: {
                     Text("安装")
                 }
+                .accessibilityIdentifier("updater.installProfile")
                 .buttonStyle(.automatic)
             }
         }
