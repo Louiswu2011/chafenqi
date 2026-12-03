@@ -19,6 +19,7 @@ struct TeamIntroductionPage: View {
     
     @State private var searchText: String = ""
     @State private var searchTeam: TeamBasicInfo? = nil
+    @State private var isSearching: Bool = false
     
     @State private var showCreateSheet: Bool = false
     @State private var showConfirmApplyAlert: Bool = false
@@ -33,7 +34,7 @@ struct TeamIntroductionPage: View {
                 } label: {
                     Text("加入")
                 }
-                .disabled(searchText.count != 8)
+                .disabled(isSearching || searchText.trimmingCharacters(in: .whitespacesAndNewlines).count != 8)
             }
             .padding([.top, .horizontal])
             List {
@@ -81,13 +82,25 @@ struct TeamIntroductionPage: View {
     }
     
     func search() {
-        searchTeam = team.list.filter { $0.teamCode == searchText }.first
-        if searchTeam != nil {
-            showConfirmApplyAlert = true
-        } else {
-            alertToastModel.toast = AlertToast(displayMode: .hud, type: .error(.red), title: "未找到团队")
+        let code = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !isSearching, code.count == 8 else { return }
+        isSearching = true
+        Task {
+            let result = await CFQTeamServer.searchTeam(authToken: user.jwtToken, game: user.currentMode, teamCode: code)
+            await MainActor.run {
+                switch result {
+                case .found(let info):
+                    searchTeam = info
+                    showConfirmApplyAlert = true
+                case .notFound:
+                    alertToastModel.toast = AlertToast(displayMode: .hud, type: .error(.red), title: "未找到团队")
+                case .failure(let reason):
+                    alertToastModel.toast = AlertToast(displayMode: .hud, type: .error(.red), title: "搜索失败", subTitle: reason)
+                }
+                searchText = ""
+                isSearching = false
+            }
         }
-        searchText = ""
     }
     
     func onApply(teamId: Int, message: String) {
