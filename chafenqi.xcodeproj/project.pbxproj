@@ -17,6 +17,8 @@
 		CF7BF8BD273CA68DEE879F27 /* DaysSinceLastPlayedTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF7AF8BD273CA68DEE879F27 /* DaysSinceLastPlayedTests.swift */; };
 		CF7B1F7A8CD12A0377536011 /* GameDataFetchTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF7A1F7A8CD12A0377536011 /* GameDataFetchTests.swift */; };
 		CF7B981FB63D7CA76E92D2F2 /* ServerErrorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF7A981FB63D7CA76E92D2F2 /* ServerErrorTests.swift */; };
+		CF7B9A22B63D7CA76E92D2F2 /* CFQTeamTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF7A9A22B63D7CA76E92D2F2 /* CFQTeamTests.swift */; };
+		CF7B9A33B63D7CA76E92D2F2 /* MainActorIsolationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF7A9A33B63D7CA76E92D2F2 /* MainActorIsolationTests.swift */; };
 		CF7B9A11B63D7CA76E92D2F2 /* TeamSearchTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF7A9A11B63D7CA76E92D2F2 /* TeamSearchTests.swift */; };
 		CF7BB882AACEA682021213F7 /* LogoutTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF7AB882AACEA682021213F7 /* LogoutTests.swift */; };
 		CF7BD51CECC81C99B7942686 /* WidgetDataControllerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF7AD51CECC81C99B7942686 /* WidgetDataControllerTests.swift */; };
@@ -352,6 +354,8 @@
 		CF7AF8BD273CA68DEE879F27 /* DaysSinceLastPlayedTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DaysSinceLastPlayedTests.swift; sourceTree = "<group>"; };
 		CF7A1F7A8CD12A0377536011 /* GameDataFetchTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GameDataFetchTests.swift; sourceTree = "<group>"; };
 		CF7A981FB63D7CA76E92D2F2 /* ServerErrorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServerErrorTests.swift; sourceTree = "<group>"; };
+		CF7A9A22B63D7CA76E92D2F2 /* CFQTeamTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CFQTeamTests.swift; sourceTree = "<group>"; };
+		CF7A9A33B63D7CA76E92D2F2 /* MainActorIsolationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainActorIsolationTests.swift; sourceTree = "<group>"; };
 		CF7A9A11B63D7CA76E92D2F2 /* TeamSearchTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TeamSearchTests.swift; sourceTree = "<group>"; };
 		CF7AB882AACEA682021213F7 /* LogoutTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LogoutTests.swift; sourceTree = "<group>"; };
 		CF7AD51CECC81C99B7942686 /* WidgetDataControllerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetDataControllerTests.swift; sourceTree = "<group>"; };
@@ -1243,6 +1247,8 @@
 				CF7A1F7A8CD12A0377536011 /* GameDataFetchTests.swift */,
 				CF7A981FB63D7CA76E92D2F2 /* ServerErrorTests.swift */,
 				CF7A9A11B63D7CA76E92D2F2 /* TeamSearchTests.swift */,
+				CF7A9A33B63D7CA76E92D2F2 /* MainActorIsolationTests.swift */,
+				CF7A9A22B63D7CA76E92D2F2 /* CFQTeamTests.swift */,
 				CF7AB882AACEA682021213F7 /* LogoutTests.swift */,
 				CF7AD51CECC81C99B7942686 /* WidgetDataControllerTests.swift */,
 				CF7AA1000000000000000002 /* WidgetSnapshotTests.swift */,
@@ -1917,6 +1923,8 @@
 				CF7B1F7A8CD12A0377536011 /* GameDataFetchTests.swift in Sources */,
 				CF7B981FB63D7CA76E92D2F2 /* ServerErrorTests.swift in Sources */,
 				CF7B9A11B63D7CA76E92D2F2 /* TeamSearchTests.swift in Sources */,
+				CF7B9A33B63D7CA76E92D2F2 /* MainActorIsolationTests.swift in Sources */,
+				CF7B9A22B63D7CA76E92D2F2 /* CFQTeamTests.swift in Sources */,
 				CF7BB882AACEA682021213F7 /* LogoutTests.swift in Sources */,
 				CF7BD51CECC81C99B7942686 /* WidgetDataControllerTests.swift in Sources */,
 				CF7BA1000000000000000002 /* WidgetSnapshotTests.swift in Sources */,
@@ -2363,6 +2371,7 @@
 				SUPPORTS_MACCATALYST = NO;
 				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
 				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_STRICT_CONCURRENCY = targeted;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
 			};
@@ -2406,6 +2415,7 @@
 				SUPPORTS_MACCATALYST = NO;
 				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
 				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_STRICT_CONCURRENCY = targeted;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
 			};

@@ -9,13 +9,12 @@ import Foundation
 import SwiftUI
 import FirebasePerformance
 
+@MainActor
 class CFQPersistentData: ObservableObject {
     @Published var chunithm: Chunithm = Chunithm()
     @Published var maimai: Maimai = Maimai()
     
     var shouldReload = true
-    
-    static let decoder = JSONDecoder()
     
     struct Chunithm {
         @AppStorage("loadedChunithmMusics") var loadedMusics: Data = Data()
@@ -47,44 +46,71 @@ class CFQPersistentData: ObservableObject {
         }
     }
     
-    private func loadChunithm() async throws {
-        self.chunithm.musics = try JSONDecoder().decode(Array<ChunithmMusicData>.self, from: self.chunithm.loadedMusics)
-        
-        let path = Bundle.main.url(forResource: "IdMap", withExtension: "json")
-        self.chunithm.mapData = try Data(contentsOf: path!)
+    // MARK: Decoding (off the main actor)
+
+    nonisolated static func decodeChunithm(_ data: Data) async throws -> [ChunithmMusicData] {
+        try JSONDecoder().decode(Array<ChunithmMusicData>.self, from: data)
     }
-    
-    private func reloadChunithm() async throws {
-        try await self.chunithm.loadedMusics = CFQChunithmServer.fetchMusicData()
-        
-        self.chunithm.musics = try JSONDecoder().decode(Array<ChunithmMusicData>.self, from: self.chunithm.loadedMusics)
-        
-        let path = Bundle.main.url(forResource: "IdMap", withExtension: "json")
-        self.chunithm.mapData = try Data(contentsOf: path!)
+
+    nonisolated static func decodeMaimai(songs: Data, versions: Data, genres: Data) async throws
+        -> (songs: [MaimaiSongData], versions: [MaimaiVersionData], genres: [MaimaiGenreData], levels: [String])
+    {
+        let decoder = JSONDecoder()
+        let songlist = try decoder.decode(Array<MaimaiSongData>.self, from: songs)
+        let versionList = try decoder.decode(Array<MaimaiVersionData>.self, from: versions)
+        let genreList = try decoder.decode(Array<MaimaiGenreData>.self, from: genres)
+        return (songlist, versionList, genreList, levelList(of: songlist))
     }
-    
-    private func loadMaimai() async throws {
-        self.maimai.songlist = try CFQPersistentData.decoder.decode(Array<MaimaiSongData>.self, from: self.maimai.loadedSongs)
-        self.maimai.versionList = try CFQPersistentData.decoder.decode(Array<MaimaiVersionData>.self, from: self.maimai.loadedVersions)
-        self.maimai.genreList = try CFQPersistentData.decoder.decode(Array<MaimaiGenreData>.self, from: self.maimai.loadedGenres)
-        
-        self.maimai.levelList = self.maimai.songlist.filter { song in song.basicInfo.genre != "宴会場" }.flatMap { song in song.level }.unique.sorted { a, b in
+
+    nonisolated static func levelList(of songlist: [MaimaiSongData]) -> [String] {
+        songlist.filter { song in song.basicInfo.genre != "宴会場" }.flatMap { song in song.level }.unique.sorted { a, b in
             Double(a.replacingOccurrences(of: "+", with: ".5")) ?? 0.0 < Double(b.replacingOccurrences(of: "+", with: ".5")) ?? 0.0
         }
     }
-    
+
+    private func applyChunithm(musics: [ChunithmMusicData]) throws {
+        var value = self.chunithm
+        value.musics = musics
+        let path = Bundle.main.url(forResource: "IdMap", withExtension: "json")
+        value.mapData = try Data(contentsOf: path!)
+        self.chunithm = value
+    }
+
+    private func applyMaimai(decoded: (songs: [MaimaiSongData], versions: [MaimaiVersionData], genres: [MaimaiGenreData], levels: [String])) {
+        var value = self.maimai
+        value.songlist = decoded.songs
+        value.versionList = decoded.versions
+        value.genreList = decoded.genres
+        value.levelList = decoded.levels
+        self.maimai = value
+    }
+
+    private func loadChunithm() async throws {
+        let musics = try await Self.decodeChunithm(self.chunithm.loadedMusics)
+        try applyChunithm(musics: musics)
+    }
+
+    private func reloadChunithm() async throws {
+        try await self.chunithm.loadedMusics = CFQChunithmServer.fetchMusicData()
+
+        let musics = try await Self.decodeChunithm(self.chunithm.loadedMusics)
+        try applyChunithm(musics: musics)
+    }
+
+    private func loadMaimai() async throws {
+        let decoded = try await Self.decodeMaimai(
+            songs: maimai.loadedSongs, versions: maimai.loadedVersions, genres: maimai.loadedGenres)
+        applyMaimai(decoded: decoded)
+    }
+
     private func reloadMaimai() async throws {
         self.maimai.loadedSongs = try await CFQMaimaiServer.fetchMusicData()
         self.maimai.loadedVersions = try await CFQMaimaiServer.fetchVersionData()
         self.maimai.loadedGenres = try await CFQMaimaiServer.fetchGenreData()
-        
-        self.maimai.songlist = try JSONDecoder().decode(Array<MaimaiSongData>.self, from: self.maimai.loadedSongs)
-        self.maimai.versionList = try JSONDecoder().decode(Array<MaimaiVersionData>.self, from: self.maimai.loadedVersions)
-        self.maimai.genreList = try JSONDecoder().decode(Array<MaimaiGenreData>.self, from: self.maimai.loadedGenres)
-        
-        self.maimai.levelList = self.maimai.songlist.filter { song in song.basicInfo.genre != "宴会場" }.flatMap { song in song.level }.unique.sorted { a, b in
-            Double(a.replacingOccurrences(of: "+", with: ".5")) ?? 0.0 < Double(b.replacingOccurrences(of: "+", with: ".5")) ?? 0.0
-        }
+
+        let decoded = try await Self.decodeMaimai(
+            songs: maimai.loadedSongs, versions: maimai.loadedVersions, genres: maimai.loadedGenres)
+        applyMaimai(decoded: decoded)
     }
     
     func update() async throws {
@@ -109,7 +135,7 @@ class CFQPersistentData: ObservableObject {
     }
     
     /// A `nil` remote version means the check failed: keep using the cache.
-    static func shouldRefresh(localVersion: String, remoteVersion: String?) -> Bool {
+    nonisolated static func shouldRefresh(localVersion: String, remoteVersion: String?) -> Bool {
         guard let remoteVersion else { return false }
         return localVersion != remoteVersion
     }
@@ -127,10 +153,8 @@ class CFQPersistentData: ObservableObject {
             if maiChanged || chuChanged {
                 print("[CFQPersistentData] New data found, downloading...")
                 try await data.update()
-                DispatchQueue.main.async {
-                    if let latestMai { user.maimaiSongListVersion = latestMai }
-                    if let latestChu { user.chunithmSongListVersion = latestChu }
-                }
+                if let latestMai { user.maimaiSongListVersion = latestMai }
+                if let latestChu { user.chunithmSongListVersion = latestChu }
                 return data
             }
             print("[CFQPersistentData] Music data is up to date.")
