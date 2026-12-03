@@ -7,6 +7,12 @@
 
 import Foundation
 
+enum TeamSearchResult {
+    case found(TeamBasicInfo)
+    case notFound
+    case failure(String)
+}
+
 struct CFQTeamServer {
     static let session = URLSession(configuration: .default)
     static let encoder = JSONEncoder()
@@ -104,6 +110,48 @@ struct CFQTeamServer {
         } catch {
             print("Failed to fetch team info: \(error)")
             return nil
+        }
+    }
+    
+    /// Path (relative to `api/team/`) for the team-code lookup; nil when the code is empty after trimming.
+    static func searchPath(game: Int, teamCode: String) -> String? {
+        let code = teamCode.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !code.isEmpty,
+              let encoded = code.addingPercentEncoding(withAllowedCharacters: .alphanumerics) else {
+            return nil
+        }
+        return "\(game.gameString())/code/\(encoded)"
+    }
+    
+    static func parseSearchResponse(data: Data, response: URLResponse) -> TeamSearchResult {
+        let code = response.statusCode()
+        switch code {
+        case 200:
+            if let info = try? decoder.decode(TeamBasicInfo.self, from: data) {
+                return .found(info)
+            }
+            return .failure("服务器返回了无法解析的数据")
+        case 404:
+            return .notFound
+        default:
+            return .failure("服务器错误（HTTP \(code)）")
+        }
+    }
+    
+    static func searchTeam(
+        authToken: String,
+        game: Int,
+        teamCode: String
+    ) async -> TeamSearchResult {
+        guard let path = searchPath(game: game, teamCode: teamCode) else {
+            return .notFound
+        }
+        do {
+            let (data, response) = try await fetchFromServer(method: "GET", path: path, token: authToken)
+            return parseSearchResponse(data: data, response: response)
+        } catch {
+            print("Failed to search team: \(error)")
+            return .failure(error.localizedDescription)
         }
     }
     

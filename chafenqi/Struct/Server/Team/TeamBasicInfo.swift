@@ -91,3 +91,34 @@ extension TeamBasicInfo {
         return Int(interval / 86400)
     }
 }
+
+extension TeamBasicInfo {
+    /// `teamCode` may be absent or null (the list endpoint no longer returns it); it decodes to "" then.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            id: try c.decode(Int.self, forKey: .id),
+            displayName: try c.decode(String.self, forKey: .displayName),
+            nameLastModifiedAt: try c.decode(Int.self, forKey: .nameLastModifiedAt),
+            teamCode: try c.decodeIfPresent(String.self, forKey: .teamCode) ?? "",
+            leaderUserId: try c.decode(Int.self, forKey: .leaderUserId),
+            style: try c.decode(String.self, forKey: .style),
+            remarks: try c.decode(String.self, forKey: .remarks),
+            promotable: try c.decode(Bool.self, forKey: .promotable),
+            lastMonthActivityPoints: try c.decode(Int.self, forKey: .lastMonthActivityPoints),
+            currentActivityPoints: try c.decode(Int.self, forKey: .currentActivityPoints),
+            courseName: try c.decode(String.self, forKey: .courseName),
+            courseTrack1: try c.decode(String.self, forKey: .courseTrack1),
+            courseTrack2: try c.decode(String.self, forKey: .courseTrack2),
+            courseTrack3: try c.decode(String.self, forKey: .courseTrack3),
+            courseHealth: try c.decode(Int.self, forKey: .courseHealth),
+            coursePrimaryErrorPenalty: try c.decode(Int.self, forKey: .coursePrimaryErrorPenalty),
+            courseSecondaryErrorPenalty: try c.decode(Int.self, forKey: .courseSecondaryErrorPenalty),
+            courseTertiaryErrorPenalty: try c.decode(Int.self, forKey: .courseTertiaryErrorPenalty),
+            courseLastModifiedAt: try c.decode(Int.self, forKey: .courseLastModifiedAt),
+            pinnedMessageId: try c.decodeIfPresent(Int.self, forKey: .pinnedMessageId),
+            createdAt: try c.decode(Int.self, forKey: .createdAt),
+            lastActivityAt: try c.decode(Int.self, forKey: .lastActivityAt)
+        )
+    }
+}
