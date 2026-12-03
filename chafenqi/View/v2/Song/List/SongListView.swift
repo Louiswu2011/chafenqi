@@ -19,6 +19,8 @@ struct SongListView: View {
     
     @State private var chuPlayedId: [Int] = []
     @State private var maiPlayedId: [Int] = []
+    @State private var chuContext = SongListFilter.ChunithmContext(favList: "", playedIds: [])
+    @State private var maiDuplicateTitles: Set<String> = []
     
     @State private var chuOption: SongListFilterOptions = SongListFilterOptions()
     @State private var maiOption: SongListFilterOptions = SongListFilterOptions()
@@ -32,7 +34,7 @@ struct SongListView: View {
                     }
                 } else if user.currentMode == 1 && !maiSongList.isEmpty {
                     ForEach(maiSongList, id: \.musicId) { entry in
-                        SongItemView(user: user, maiSong: entry)
+                        SongItemView(user: user, maiSong: entry, duplicateTitles: maiDuplicateTitles)
                     }
                 }
             }
@@ -67,132 +69,22 @@ struct SongListView: View {
     func loadVar() {
         chuPlayedId = user.chunithm.best.map { entry in entry.associatedSong?.musicID ?? 0 }
         maiPlayedId = user.maimai.best.map { entry in entry.associatedSong?.musicId ?? 0 }
+        chuContext = SongListFilter.ChunithmContext(favList: user.remoteOptions.chunithmFavList, playedIds: chuPlayedId)
+        maiDuplicateTitles = SongListFilter.duplicateTitles(in: user.data.maimai.songlist)
         refresh()
     }
     
     func refresh() {
         if user.currentMode == 0 {
-            chuSongList = filterChunithm(option: chuOption)
+            chuSongList = SongListFilter.chunithm(songs: user.data.chunithm.musics, option: chuOption,
+                                                  searchText: searchText, context: chuContext)
         } else if user.currentMode == 1 {
-            maiSongList = filterMaimai(option: maiOption)
+            let context = SongListFilter.MaimaiContext(
+                option: maiOption, favList: user.remoteOptions.maimaiFavList, playedIds: maiPlayedId,
+                versionList: user.data.maimai.versionList, genreList: user.data.maimai.genreList)
+            maiSongList = SongListFilter.maimai(songs: user.data.maimai.songlist, option: maiOption,
+                                                searchText: searchText, context: context)
         }
-    }
-    
-    func filterChunithm(option: SongListFilterOptions) -> [ChunithmMusicData] {
-        var filteredList = user.data.chunithm.musics
-        if option.onlyShowLoved {
-            filteredList = filteredList.filter { entry in user.remoteOptions.chunithmFavList.components(separatedBy: ",").contains(String(entry.musicID)) }
-        }
-        if !searchText.isEmpty {
-            filteredList = filteredList.filterTitleAndArtist(keyword: searchText)
-        }
-        if option.hideNotPlayed {
-            filteredList = filteredList.filter { entry in chuPlayedId.contains(entry.musicID) }
-        }
-        if option.hideWorldsEnd {
-            filteredList = filteredList.filter { entry in entry.musicID < 8000 }
-        }
-        if !option.levelSelection.isEmpty {
-            filteredList = filteredList.filter { entry in anyCommonElements(lhs: entry.charts.levels, rhs: option.levelSelection) }
-        }
-        if !option.versionSelection.isEmpty {
-            filteredList = filteredList.filter { entry in option.versionSelection.contains(entry.from) }
-        }
-        if !option.genreSelection.isEmpty {
-            filteredList = filteredList.filter { entry in option.genreSelection.contains(entry.genre) }
-        }
-        
-        
-        if !option.sortEnabled { return filteredList }
-        switch option.sortBy {
-        case .level:
-            filteredList = filteredList.sorted { a, b in
-                if option.sortOrientation == .descent {
-                    return a.charts.enumerated[option.sortDifficulty].numericLevel > b.charts.enumerated[option.sortDifficulty].numericLevel
-                } else {
-                    return a.charts.enumerated[option.sortDifficulty].numericLevel < b.charts.enumerated[option.sortDifficulty].numericLevel
-                }
-            }
-        case .constant:
-            filteredList = filteredList.sorted { a, b in
-                if option.sortOrientation == .descent {
-                    return a.charts.enumerated[option.sortDifficulty].constant > b.charts.enumerated[option.sortDifficulty].constant
-                } else {
-                    return a.charts.enumerated[option.sortDifficulty].constant < b.charts.enumerated[option.sortDifficulty].constant
-                }
-            }
-        case .bpm:
-            filteredList = filteredList.sorted { a, b in
-                if option.sortOrientation == .descent {
-                    return a.bpm > b.bpm
-                } else {
-                    return a.bpm < b.bpm
-                }
-            }
-        }
-        return filteredList
-    }
-    
-    func filterMaimai(option: SongListFilterOptions) -> [MaimaiSongData] {
-        var filteredList = user.data.maimai.songlist
-        if option.onlyShowLoved {
-            filteredList = filteredList.filter { entry in user.remoteOptions.maimaiFavList.components(separatedBy: ",").contains(String(entry.musicId)) }
-        }
-        if !searchText.isEmpty {
-            filteredList = filteredList.filterTitleAndArtist(keyword: searchText)
-        }
-        if option.hideNotPlayed {
-            filteredList = filteredList.filter { entry in maiPlayedId.contains(entry.musicId) }
-        }
-        if option.hideUtage {
-            filteredList = filteredList.filter { entry in entry.basicInfo.genre != "宴会場" }
-        }
-        if !option.levelSelection.isEmpty {
-            filteredList = filteredList.filter { entry in anyCommonElements(lhs: entry.level, rhs: option.levelSelection) }
-        }
-        if !option.versionSelection.isEmpty {
-            filteredList = filteredList.filter { entry in
-                let versionIndexes = option.versionSelection.map { selection in (user.data.maimai.versionList.first { version in version.title == selection }?.version ?? 0) / 100 }
-                return versionIndexes.contains(entry.basicInfo.version / 100)
-            }
-        }
-        if !option.genreSelection.isEmpty {
-            filteredList = filteredList.filter { entry in
-                let genreOrigNames = option.genreSelection.map { selection in user.data.maimai.genreList.first { genre in genre.title == selection }?.genre ?? "" }
-                return genreOrigNames.contains(entry.basicInfo.genre)
-            }
-        }
-        
-        if !option.sortEnabled { return filteredList }
-        switch option.sortBy {
-        case .level:
-            filteredList = filteredList.sorted { a, b in
-                if a.basicInfo.genre == "宴会場" || b.basicInfo.genre == "宴会場" { return false }
-                if option.sortOrientation == .descent {
-                    return a.getNumericLevelByLevelIndex(option.sortDifficulty) > a.getNumericLevelByLevelIndex(option.sortDifficulty)
-                } else {
-                    return a.getNumericLevelByLevelIndex(option.sortDifficulty) < b.getNumericLevelByLevelIndex(option.sortDifficulty)
-                }
-            }
-        case .constant:
-            filteredList = filteredList.sorted { a, b in
-                if a.basicInfo.genre == "宴会場" || b.basicInfo.genre == "宴会場" { return false }
-                if option.sortOrientation == .descent {
-                    return a.constants.getOrNull(option.sortDifficulty) > a.constants.getOrNull(option.sortDifficulty)
-                } else {
-                    return a.constants.getOrNull(option.sortDifficulty) < a.constants.getOrNull(option.sortDifficulty)
-                }
-            }
-        case .bpm:
-            filteredList = filteredList.sorted { a, b in
-                if option.sortOrientation == .descent {
-                    return a.basicInfo.bpm > b.basicInfo.bpm
-                } else {
-                    return a.basicInfo.bpm < b.basicInfo.bpm
-                }
-            }
-        }
-        return filteredList
     }
     
     func searchChunithm(prompt: String) -> [ChunithmMusicData] {

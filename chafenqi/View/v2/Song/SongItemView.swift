@@ -22,6 +22,8 @@ struct SongItemView: View {
     @State var artist = ""
     @State var strip = LevelStripView(mode: 0, levels: ["1", "2", "3", "4"])
     @State var dx = false
+    /// Titles that appear more than once in the maimai song list; nil falls back to scanning the list.
+    var duplicateTitles: Set<String>? = nil
 
     
     var body: some View {
@@ -74,7 +76,11 @@ struct SongItemView: View {
             title = song.title
             artist = song.basicInfo.artist
             strip = LevelStripView(mode: 1, levels: song.level)
-            dx = song.type == "DX" && user.data.maimai.songlist.filter { $0.title == song.title }.count > 1
+            if let duplicateTitles {
+                dx = song.type == "DX" && duplicateTitles.contains(song.title)
+            } else {
+                dx = song.type == "DX" && user.data.maimai.songlist.filter { $0.title == song.title }.count > 1
+            }
         } else if let song = chuSong {
             requestURL = ChunithmDataGrabber.getSongCoverUrl(source: user.chunithmCoverSource, musicId: String(song.musicID))
             title = song.title
