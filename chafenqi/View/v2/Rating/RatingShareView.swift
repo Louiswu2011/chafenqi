@@ -38,32 +38,26 @@ struct RatingShareView: View {
         .navigationTitle(type == "b30" ? "B30分表" : "B50分表")
         .navigationBarTitleDisplayMode(.inline)
         .padding()
-        .onAppear {
+        .task {
             image = nil
             if user.currentMode == 0 {
-                fetchB30Image()
+                await fetchB30Image()
             } else {
-                fetchB50Image()
+                await fetchB50Image()
             }
         }
     }
     
-    func fetchB30Image() {
-        Task {
-            image = await CFQImageServer.getChunithmB30Image(authToken: user.jwtToken)
-            if let b30Image = image {
-                image = b30Image
-            }
-        }
+    func fetchB30Image() async {
+        let result = await CFQImageServer.getChunithmB30Image(authToken: user.jwtToken)
+        guard !Task.isCancelled else { return }
+        image = result
     }
     
-    func fetchB50Image() {
-        Task {
-            image = await CFQImageServer.getMaimaiB50Image(authToken: user.jwtToken)
-            if let b50Image = image {
-                image = b50Image
-            }
-        }
+    func fetchB50Image() async {
+        let result = await CFQImageServer.getMaimaiB50Image(authToken: user.jwtToken)
+        guard !Task.isCancelled else { return }
+        image = result
     }
     
     func shareImage(image: UIImage) {

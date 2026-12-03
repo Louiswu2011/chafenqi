@@ -10,6 +10,7 @@
 		CF7BA1000000000000000003 /* CFQNUserServices.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF7AA1000000000000000003 /* CFQNUserServices.swift */; };
 		CF7BA1000000000000000002 /* WidgetSnapshotTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF7AA1000000000000000002 /* WidgetSnapshotTests.swift */; };
 		CF7BA1000000000000000001 /* SessionRefreshTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF7AA1000000000000000001 /* SessionRefreshTests.swift */; };
+		CF7BA2000000000000000001 /* CacheLoginTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF7AA2000000000000000001 /* CacheLoginTests.swift */; };
 		CF0A00012D00000100AAAA04 /* MaimaiChartPreviewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF0A00012D00000100AAAA03 /* MaimaiChartPreviewModel.swift */; };
 		CF0A00012D00000100AAAA06 /* MaimaiChartPreviewView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF0A00012D00000100AAAA05 /* MaimaiChartPreviewView.swift */; };
 		CF0A00012D00000100AAAA08 /* ChartPlayer in Resources */ = {isa = PBXBuildFile; fileRef = CF0A00012D00000100AAAA07 /* ChartPlayer */; };
@@ -17,6 +18,8 @@
 		CF7BF8BD273CA68DEE879F27 /* DaysSinceLastPlayedTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF7AF8BD273CA68DEE879F27 /* DaysSinceLastPlayedTests.swift */; };
 		CF7B1F7A8CD12A0377536011 /* GameDataFetchTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF7A1F7A8CD12A0377536011 /* GameDataFetchTests.swift */; };
 		CF7B981FB63D7CA76E92D2F2 /* ServerErrorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF7A981FB63D7CA76E92D2F2 /* ServerErrorTests.swift */; };
+		CF7B9A22B63D7CA76E92D2F2 /* CFQTeamTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF7A9A22B63D7CA76E92D2F2 /* CFQTeamTests.swift */; };
+		CF7B9A33B63D7CA76E92D2F2 /* MainActorIsolationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF7A9A33B63D7CA76E92D2F2 /* MainActorIsolationTests.swift */; };
 		CF7B9A11B63D7CA76E92D2F2 /* TeamSearchTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF7A9A11B63D7CA76E92D2F2 /* TeamSearchTests.swift */; };
 		CF7BB882AACEA682021213F7 /* LogoutTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF7AB882AACEA682021213F7 /* LogoutTests.swift */; };
 		CF7BD51CECC81C99B7942686 /* WidgetDataControllerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF7AD51CECC81C99B7942686 /* WidgetDataControllerTests.swift */; };
@@ -180,6 +183,7 @@
 		CF00B0000000000000000002 /* CoverImageStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF00B0000000000000000001 /* CoverImageStore.swift */; };
 		CF00B0000000000000000004 /* SongListFilter.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF00B0000000000000000003 /* SongListFilter.swift */; };
 		CF00B0000000000000000006 /* CoverImageStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF00B0000000000000000005 /* CoverImageStoreTests.swift */; };
+		CF00C0000000000000000002 /* ChartImageGrabberTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF00C0000000000000000001 /* ChartImageGrabberTests.swift */; };
 		CF00B0000000000000000008 /* SongListFilterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF00B0000000000000000007 /* SongListFilterTests.swift */; };
 		BFC256AB29A7E37E00B65CE7 /* ImageCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = BFC256AA29A7E37E00B65CE7 /* ImageCache.swift */; };
 		BFC256AD29A7E96100B65CE7 /* ModalView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BFC256AC29A7E96100B65CE7 /* ModalView.swift */; };
@@ -345,6 +349,7 @@
 		CF7AA1000000000000000003 /* CFQNUserServices.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CFQNUserServices.swift; sourceTree = "<group>"; };
 		CF7AA1000000000000000002 /* WidgetSnapshotTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetSnapshotTests.swift; sourceTree = "<group>"; };
 		CF7AA1000000000000000001 /* SessionRefreshTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionRefreshTests.swift; sourceTree = "<group>"; };
+		CF7AA2000000000000000001 /* CacheLoginTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CacheLoginTests.swift; sourceTree = "<group>"; };
 		CF0A00012D00000100AAAA03 /* MaimaiChartPreviewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MaimaiChartPreviewModel.swift; sourceTree = "<group>"; };
 		CF0A00012D00000100AAAA05 /* MaimaiChartPreviewView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MaimaiChartPreviewView.swift; sourceTree = "<group>"; };
 		CF0A00012D00000100AAAA07 /* ChartPlayer */ = {isa = PBXFileReference; lastKnownFileType = folder; path = Resources/ChartPlayer; sourceTree = "<group>"; };
@@ -352,6 +357,8 @@
 		CF7AF8BD273CA68DEE879F27 /* DaysSinceLastPlayedTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DaysSinceLastPlayedTests.swift; sourceTree = "<group>"; };
 		CF7A1F7A8CD12A0377536011 /* GameDataFetchTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GameDataFetchTests.swift; sourceTree = "<group>"; };
 		CF7A981FB63D7CA76E92D2F2 /* ServerErrorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServerErrorTests.swift; sourceTree = "<group>"; };
+		CF7A9A22B63D7CA76E92D2F2 /* CFQTeamTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CFQTeamTests.swift; sourceTree = "<group>"; };
+		CF7A9A33B63D7CA76E92D2F2 /* MainActorIsolationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainActorIsolationTests.swift; sourceTree = "<group>"; };
 		CF7A9A11B63D7CA76E92D2F2 /* TeamSearchTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TeamSearchTests.swift; sourceTree = "<group>"; };
 		CF7AB882AACEA682021213F7 /* LogoutTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LogoutTests.swift; sourceTree = "<group>"; };
 		CF7AD51CECC81C99B7942686 /* WidgetDataControllerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetDataControllerTests.swift; sourceTree = "<group>"; };
@@ -488,6 +495,7 @@
 		CF00B0000000000000000001 /* CoverImageStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoverImageStore.swift; sourceTree = "<group>"; };
 		CF00B0000000000000000003 /* SongListFilter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SongListFilter.swift; sourceTree = "<group>"; };
 		CF00B0000000000000000005 /* CoverImageStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoverImageStoreTests.swift; sourceTree = "<group>"; };
+		CF00C0000000000000000001 /* ChartImageGrabberTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChartImageGrabberTests.swift; sourceTree = "<group>"; };
 		CF00B0000000000000000007 /* SongListFilterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SongListFilterTests.swift; sourceTree = "<group>"; };
 		BFC256AA29A7E37E00B65CE7 /* ImageCache.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImageCache.swift; sourceTree = "<group>"; };
 		BFC256AC29A7E96100B65CE7 /* ModalView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModalView.swift; sourceTree = "<group>"; };
@@ -1243,10 +1251,13 @@
 				CF7A1F7A8CD12A0377536011 /* GameDataFetchTests.swift */,
 				CF7A981FB63D7CA76E92D2F2 /* ServerErrorTests.swift */,
 				CF7A9A11B63D7CA76E92D2F2 /* TeamSearchTests.swift */,
+				CF7A9A33B63D7CA76E92D2F2 /* MainActorIsolationTests.swift */,
+				CF7A9A22B63D7CA76E92D2F2 /* CFQTeamTests.swift */,
 				CF7AB882AACEA682021213F7 /* LogoutTests.swift */,
 				CF7AD51CECC81C99B7942686 /* WidgetDataControllerTests.swift */,
 				CF7AA1000000000000000002 /* WidgetSnapshotTests.swift */,
 				CF7AA1000000000000000001 /* SessionRefreshTests.swift */,
+				CF7AA2000000000000000001 /* CacheLoginTests.swift */,
 				CF7AECBF8BD46EE872E05F9D /* FishTokenTests.swift */,
 				CF7AE33EC03303DCCF358EE6 /* RecommendationTests.swift */,
 				AA0000000000000000000F12 /* DayRecordsTests.swift */,
@@ -1254,6 +1265,7 @@
 				AA0000000000000000000F02 /* ProxyToggleTests.swift */,
 				AA0000000000000000000F01 /* DeeplinkTests.swift */,
 				CF00B0000000000000000005 /* CoverImageStoreTests.swift */,
+				CF00C0000000000000000001 /* ChartImageGrabberTests.swift */,
 				CF00B0000000000000000007 /* SongListFilterTests.swift */,
 			);
 			path = chafenqiTests;
@@ -1917,15 +1929,19 @@
 				CF7B1F7A8CD12A0377536011 /* GameDataFetchTests.swift in Sources */,
 				CF7B981FB63D7CA76E92D2F2 /* ServerErrorTests.swift in Sources */,
 				CF7B9A11B63D7CA76E92D2F2 /* TeamSearchTests.swift in Sources */,
+				CF7B9A33B63D7CA76E92D2F2 /* MainActorIsolationTests.swift in Sources */,
+				CF7B9A22B63D7CA76E92D2F2 /* CFQTeamTests.swift in Sources */,
 				CF7BB882AACEA682021213F7 /* LogoutTests.swift in Sources */,
 				CF7BD51CECC81C99B7942686 /* WidgetDataControllerTests.swift in Sources */,
 				CF7BA1000000000000000002 /* WidgetSnapshotTests.swift in Sources */,
 				CF7BA1000000000000000001 /* SessionRefreshTests.swift in Sources */,
+				CF7BA2000000000000000001 /* CacheLoginTests.swift in Sources */,
 				CF7BECBF8BD46EE872E05F9D /* FishTokenTests.swift in Sources */,
 				CF7BE33EC03303DCCF358EE6 /* RecommendationTests.swift in Sources */,
 				AA0000000000000000000B12 /* DayRecordsTests.swift in Sources */,
 				AA0000000000000000000B11 /* ScoreAssociationTests.swift in Sources */,
 				CF00B0000000000000000006 /* CoverImageStoreTests.swift in Sources */,
+				CF00C0000000000000000002 /* ChartImageGrabberTests.swift in Sources */,
 				CF00B0000000000000000008 /* SongListFilterTests.swift in Sources */,
 				AA0000000000000000000B02 /* ProxyToggleTests.swift in Sources */,
 				AA0000000000000000000B01 /* DeeplinkTests.swift in Sources */,
@@ -2363,6 +2379,7 @@
 				SUPPORTS_MACCATALYST = NO;
 				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
 				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_STRICT_CONCURRENCY = targeted;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
 			};
@@ -2406,6 +2423,7 @@
 				SUPPORTS_MACCATALYST = NO;
 				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
 				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_STRICT_CONCURRENCY = targeted;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
 			};

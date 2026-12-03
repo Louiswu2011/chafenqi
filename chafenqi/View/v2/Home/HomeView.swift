@@ -110,21 +110,23 @@ struct HomeView: View {
         }
         .onAppear {
             if firstLaunch {
-                Task { 
-                    await checkVersion()
-                    syncToWidget()
-                    
-                    loadDays()
-                    team.refresh(user: user)
-                    OneSignal.setExternalUserId(user.username)
-                    firstLaunch = false
-                }
-                
                 // Prevent leaderboard missing
                 if homeArrangement.components(separatedBy: "|").count < 4 {
                     homeArrangement = "最近动态|Rating分析|出勤记录|排行榜"
                 }
             }
+        }
+        .task {
+            guard firstLaunch else { return }
+            await checkVersion()
+            // Cancelled (view went away): leave firstLaunch set so the next appearance retries.
+            guard !Task.isCancelled else { return }
+            syncToWidget()
+            
+            loadDays()
+            team.refresh(user: user)
+            OneSignal.setExternalUserId(user.username)
+            firstLaunch = false
         }
         .onChange(of: refreshToken) { _ in
             refresh()

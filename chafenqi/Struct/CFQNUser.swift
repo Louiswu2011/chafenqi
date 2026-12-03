@@ -12,18 +12,29 @@ import OneSignal
 import SwiftUI
 import WidgetKit
 
+@MainActor
 class CFQNUser: ObservableObject {
     @Published var didLogin = false
 
     var iOSMajorVersion = Int(UIDevice.current.systemVersion.split(separator: ".")[0])!
 
     @AppStorage("JWT") var jwtToken = ""
-    @AppStorage("MaimaiCache") var maimaiCache = Data()
-    @AppStorage("ChunithmCache") var chunithmCache = Data()
     @AppStorage("widgetCustomization") var widgetCustom = Data()
 
-    @AppStorage("maimaiSongListVersion") var maimaiSongListVersion = ""
-    @AppStorage("chunithmSongListVersion") var chunithmSongListVersion = ""
+    /// Stored in `cacheDefaults` (`.standard` in the app) so tests can use a throwaway suite.
+    var maimaiSongListVersion: String {
+        get { cacheDefaults.string(forKey: "maimaiSongListVersion") ?? "" }
+        set { cacheDefaults.set(newValue, forKey: "maimaiSongListVersion") }
+    }
+    var chunithmSongListVersion: String {
+        get { cacheDefaults.string(forKey: "chunithmSongListVersion") ?? "" }
+        set { cacheDefaults.set(newValue, forKey: "chunithmSongListVersion") }
+    }
+    /// Subscription expiry (seconds) from the last successful commit; 0 when unknown or not premium.
+    var cachedPremiumUntil: TimeInterval {
+        get { cacheDefaults.double(forKey: "cachedPremiumUntil") }
+        set { cacheDefaults.set(newValue, forKey: "cachedPremiumUntil") }
+    }
 
     @AppStorage("settingsRecentLogEntryCount") var entryCount = "30"
     @AppStorage("settingsChunithmCoverSource") var chunithmCoverSource = 1
@@ -44,18 +55,18 @@ class CFQNUser: ObservableObject {
     @AppStorage("settingsAutoUpdateSongList") var shouldAutoUpdateSongList = true
     @AppStorage("settingsHomeNameplateTheme") var homeUseCurrentVersionTheme = true
 
-    var maimai = Maimai()
-    var chunithm = Chunithm()
-    var data = CFQPersistentData()
-    var remoteOptions = CFQRemoteOptions()
+    @Published var maimai = Maimai()
+    @Published var chunithm = Chunithm()
+    @Published var data = CFQPersistentData()
+    @Published var remoteOptions = CFQRemoteOptions()
 
     var assertionFailedTried = false
 
     @AppStorage("CFQUsername") var username = ""
-    var userId = 0
+    @Published var userId = 0
 
-    var isPremium = false
-    var premiumUntil: TimeInterval = 0
+    @Published var isPremium = false
+    @Published var premiumUntil: TimeInterval = 0
 
     @Published var loadPrompt = ""
 
@@ -396,26 +407,33 @@ class CFQNUser: ObservableObject {
     var sharedDefaults: UserDefaults = sharedContainer
     /// Where `MaimaiCache`/`ChunithmCache` go.
     var cacheDefaults: UserDefaults = .standard
+    /// Loads the song list data on launch; tests replace it.
+    var persistentDataLoader: (CFQNUser) async throws -> CFQPersistentData = { user in
+        try await .loadFromCacheOrRefresh(user: user)
+    }
     /// Downloads widget images; tests replace it.
-    var imageLoader: (URL) async throws -> Data = { url in
+    var imageLoader: @Sendable (URL) async throws -> Data = { url in
         try await URLSession.shared.data(from: url).0
     }
 
-    @MainActor private(set) var sessionID = UUID()
-    @MainActor private var latestRequest = 0
+    /// Called on whichever thread runs `prepare`; tests use it to prove the heavy work is off the main thread.
+    var prepareObserver: (@Sendable () -> Void)?
+
+    private(set) var sessionID = UUID()
+    private var latestRequest = 0
 
     /// Snapshots credentials and claims the newest request slot; older requests become stale.
-    @MainActor func beginRequest(username: String) -> RequestTicket {
+    func beginRequest(username: String) -> RequestTicket {
         latestRequest += 1
         return RequestTicket(
             session: sessionID, request: latestRequest, token: jwtToken, username: username)
     }
 
-    @MainActor func isCurrent(_ ticket: RequestTicket) -> Bool {
+    func isCurrent(_ ticket: RequestTicket) -> Bool {
         ticket.session == sessionID && ticket.request == latestRequest
     }
 
-    @MainActor func invalidateSession() {
+    func invalidateSession() {
         sessionID = UUID()
     }
 
@@ -435,23 +453,28 @@ class CFQNUser: ObservableObject {
         print("[CFQNUser] Fetched User Data.")
 
         publishLoadStatus("关联歌曲信息...")
-        let (maimai, chunithm) = Self.prepare(
-            maimai: newMaimai, chunithm: newChunithm, data: self.data, username: ticket.username)
+        let (maimai, chunithm) = await Self.prepareDetached(
+            maimai: newMaimai, chunithm: newChunithm,
+            songs: self.data.maimai.songlist, musics: self.data.chunithm.musics,
+            username: ticket.username, observer: prepareObserver)
 
         publishLoadStatus("同步用户设置...")
         let options = await services.fetchRemoteOptions(token: token)
         let userId = await services.fetchUserId(token: token) ?? -1
 
         publishLoadStatus("同步本地存储...")
-        try await commit(
-            ticket: ticket, maimai: maimai, chunithm: chunithm, remoteOptions: options,
+        let encoded = await Self.encodeCaches(maimai: maimai, chunithm: chunithm)
+        try commit(
+            ticket: ticket, maimai: maimai, chunithm: chunithm, encodedCaches: encoded,
+            remoteOptions: options,
             userId: userId, isPremium: premium, premiumUntil: premiumUntil)
         publishLoadStatus("更新本地缓存...")
     }
 
     /// Applies a finished refresh. The only place where refreshed data reaches `self`, the App Group and the cache.
-    @MainActor func commit(
-        ticket: RequestTicket, maimai: Maimai, chunithm: Chunithm, remoteOptions: CFQRemoteOptions,
+    func commit(
+        ticket: RequestTicket, maimai: Maimai, chunithm: Chunithm, encodedCaches: (Data, Data)?,
+        remoteOptions: CFQRemoteOptions,
         userId: Int, isPremium: Bool, premiumUntil: TimeInterval
     ) throws {
         guard isCurrent(ticket) else { throw CFQNUserError.StaleRequest }
@@ -462,22 +485,32 @@ class CFQNUser: ObservableObject {
         self.userId = userId
         self.isPremium = isPremium
         self.premiumUntil = premiumUntil
+        self.cachedPremiumUntil = isPremium ? premiumUntil : 0
 
         sharedDefaults.set(ticket.token, forKey: "JWT")
         sharedDefaults.set(ticket.username, forKey: "currentUser")
         print("[CFQNUser] Set jwt token and username to \(ticket.username).")
 
-        do {
-            cacheDefaults.set(try JSONEncoder().encode(maimai), forKey: "MaimaiCache")
-            cacheDefaults.set(try JSONEncoder().encode(chunithm), forKey: "ChunithmCache")
+        if let (maiData, chuData) = encodedCaches {
+            cacheDefaults.set(maiData, forKey: "MaimaiCache")
+            cacheDefaults.set(chuData, forKey: "ChunithmCache")
             print("[CFQNUser] Saved data to cache.")
+        }
+    }
+
+    /// Encodes the user caches off the main actor. Returns nil (and logs) on failure.
+    nonisolated static func encodeCaches(maimai: Maimai, chunithm: Chunithm) async -> (Data, Data)? {
+        do {
+            let encoder = JSONEncoder()
+            return (try encoder.encode(maimai), try encoder.encode(chunithm))
         } catch {
             print("[CFQNUser] Failed to update cache: \(error.localizedDescription)")
+            return nil
         }
     }
 
     /// Removes entries without a matching song and reports what was removed.
-    static func filterAssociated(maimai: inout Maimai, chunithm: inout Chunithm) -> [String] {
+    nonisolated static func filterAssociated(maimai: inout Maimai, chunithm: inout Chunithm) -> [String] {
         let maiDeleted = maimai.best.filter {
             $0.associatedSong == nil
         }.map {
@@ -518,11 +551,11 @@ class CFQNUser: ObservableObject {
     func login(username: String, forceReload: Bool = false) async throws {
         let loginTrace = Performance.startTrace(name: "login")
         // Requests started before this login must not land on the new account.
-        await invalidateSession()
+        invalidateSession()
         publishLoadStatus("检查持久化数据...")
         self.data = try await forceReload ? .forceRefresh() : .loadFromCacheOrRefresh(user: self)
 
-        let ticket = await beginRequest(username: username)
+        let ticket = beginRequest(username: username)
         try await fetchUserData(ticket: ticket)
 
         OneSignal.setExternalUserId(username)
@@ -532,13 +565,14 @@ class CFQNUser: ObservableObject {
         loginTrace?.stop()
     }
 
-    @MainActor func logout(sharedDefaults: UserDefaults? = nil, cacheDefaults: UserDefaults? = nil) {
+    func logout(sharedDefaults: UserDefaults? = nil, cacheDefaults: UserDefaults? = nil) {
         // First step: in-flight refreshes must not commit after this point.
         invalidateSession()
         let shared = sharedDefaults ?? self.sharedDefaults
         let cache = cacheDefaults ?? self.cacheDefaults
         cache.set(Data(), forKey: "MaimaiCache")
         cache.set(Data(), forKey: "ChunithmCache")
+        cache.set(0.0, forKey: "cachedPremiumUntil")
         self.jwtToken = ""
         self.username = ""
         self.userId = -1
@@ -558,73 +592,129 @@ class CFQNUser: ObservableObject {
         Analytics.setUserID(nil)
     }
 
+    /// Set while a background subscription re-check is pending; tests await it.
+    private(set) var premiumRetryTask: Task<Void, Never>?
+
+    /// Only an invalid token aborts; anything else (offline, timeout, 5xx) keeps the cached session.
+    /// `usedCachedPremium` tells the caller the subscription state was inferred, not confirmed.
+    private func resolvePremium(token: String) async throws -> (premium: Bool, until: TimeInterval, inferred: Bool) {
+        do {
+            let premium = try await services.checkPremium(token: token)
+            let until = premium ? try await services.premiumExpireTime(token: token) : 0
+            return (premium, until, false)
+        } catch CFQServerError.InvalidTokenError {
+            throw CFQServerError.InvalidTokenError
+        } catch {
+            let until = cachedPremiumUntil
+            let premium = until >= Date().timeIntervalSince1970
+            print("[CFQNUser] Cannot check premium (\(error)), using cached expiry \(until): \(premium)")
+            return (premium, until, true)
+        }
+    }
+
     func loadFromCache() async throws {
         let start = Date().timeIntervalSince1970
-        let decoder = JSONDecoder()
-        let ticket = await beginRequest(username: self.username)
-        let maiCacheData = self.maimaiCache
-        let chuCacheData = self.chunithmCache
+        let ticket = beginRequest(username: self.username)
+        let maiCacheData = cacheDefaults.data(forKey: "MaimaiCache") ?? Data()
+        let chuCacheData = cacheDefaults.data(forKey: "ChunithmCache") ?? Data()
 
         publishLoadStatus("查询订阅状态...")
-        let premium = try await services.checkPremium(token: ticket.token)
+        let (premium, premiumUntil, inferred) = try await resolvePremium(token: ticket.token)
         print("[CFQNUser] Acquired premium status: \(premium.description)")
-        let premiumUntil = premium ? try await services.premiumExpireTime(token: ticket.token) : 0
 
         publishLoadStatus("加载歌曲列表...")
-        self.data = try await .loadFromCacheOrRefresh(user: self)
-        let cachedMaimai = try decoder.decode(Maimai.self, from: maiCacheData)
-        let cachedChunithm = try decoder.decode(Chunithm.self, from: chuCacheData)
+        self.data = try await persistentDataLoader(self)
+        let (cachedMaimai, cachedChunithm) = try await Self.decodeCaches(
+            maimai: maiCacheData, chunithm: chuCacheData)
         print("[CFQNUser] Loaded user cache.")
 
         publishLoadStatus("关联歌曲信息...")
-        let (maimai, chunithm) = Self.prepare(
-            maimai: cachedMaimai, chunithm: cachedChunithm, data: self.data,
-            username: ticket.username)
+        let (maimai, chunithm) = await Self.prepareDetached(
+            maimai: cachedMaimai, chunithm: cachedChunithm,
+            songs: self.data.maimai.songlist, musics: self.data.chunithm.musics,
+            username: ticket.username, observer: prepareObserver)
 
         publishLoadStatus("同步用户设置...")
         let options = await services.fetchRemoteOptions(token: ticket.token)
         let userId = await services.fetchUserId(token: ticket.token) ?? -1
 
-        try await commit(
-            ticket: ticket, maimai: maimai, chunithm: chunithm, remoteOptions: options,
+        let encoded = await Self.encodeCaches(maimai: maimai, chunithm: chunithm)
+        try commit(
+            ticket: ticket, maimai: maimai, chunithm: chunithm, encodedCaches: encoded,
+            remoteOptions: options,
             userId: userId, isPremium: premium, premiumUntil: premiumUntil)
+        if inferred {
+            // Not awaited: the app must open from the cache even while the server is unreachable.
+            premiumRetryTask = Task { await self.retryPremium(ticket: ticket) }
+        }
         let end = Date().timeIntervalSince1970
         print("[CFQNUser] Loaded cache in \(end - start)s.")
     }
 
+    /// One silent re-check of the subscription after an offline start.
+    /// Reuses the ticket from `loadFromCache` so it never makes a user-triggered refresh stale; it only
+    /// writes while that ticket is still current (no logout, re-login or newer refresh in between).
+    func retryPremium(ticket: RequestTicket) async {
+        guard let result = try? await resolvePremium(token: ticket.token), !result.inferred else { return }
+        guard isCurrent(ticket) else { return }
+        self.isPremium = result.premium
+        self.premiumUntil = result.until
+        self.cachedPremiumUntil = result.premium ? result.until : 0
+        print("[CFQNUser] Premium status refreshed in background: \(result.premium)")
+    }
+
     func refresh() async throws {
-        let ticket = await beginRequest(username: self.username)
+        let ticket = beginRequest(username: self.username)
         try await fetchUserData(ticket: ticket)
         print("[CFQNUser] Refreshed game data.")
     }
 
     // MARK: Post-Init
+    /// Decodes the cached game data off the main actor.
+    nonisolated static func decodeCaches(maimai: Data, chunithm: Data) async throws -> (Maimai, Chunithm) {
+        let decoder = JSONDecoder()
+        return (try decoder.decode(Maimai.self, from: maimai), try decoder.decode(Chunithm.self, from: chunithm))
+    }
+
+    /// Runs `prepare` on the global executor (a nonisolated async function never runs on the main actor).
+    /// Only value types go in, so the main-actor `CFQPersistentData` never leaves its isolation.
+    nonisolated static func prepareDetached(
+        maimai: Maimai, chunithm: Chunithm, songs: [MaimaiSongData], musics: [ChunithmMusicData],
+        username: String, skipCustomLoading: Bool = false, observer: (@Sendable () -> Void)? = nil
+    ) async -> (Maimai, Chunithm) {
+        observer?()
+        return prepare(
+            maimai: maimai, chunithm: chunithm, songs: songs, musics: musics,
+            username: username, skipCustomLoading: skipCustomLoading)
+    }
+
     /// Pure: associates songs, drops entries without a song and computes custom values, all on local copies.
-    static func prepare(
-        maimai inMaimai: Maimai, chunithm inChunithm: Chunithm, data: CFQPersistentData,
+    nonisolated static func prepare(
+        maimai inMaimai: Maimai, chunithm inChunithm: Chunithm,
+        songs: [MaimaiSongData], musics: [ChunithmMusicData],
         username: String, skipCustomLoading: Bool = false
     ) -> (Maimai, Chunithm) {
         var maimai = inMaimai
         var chunithm = inChunithm
 
-        if !data.maimai.songlist.isEmpty {
+        if !songs.isEmpty {
             if !maimai.best.isEmpty {
                 maimai.best = CFQMaimai.assignAssociated(
-                    songs: data.maimai.songlist, bests: maimai.best)
+                    songs: songs, bests: maimai.best)
             }
             if !maimai.recent.isEmpty {
                 maimai.recent = CFQMaimai.assignAssociated(
-                    songs: data.maimai.songlist, recents: maimai.recent)
+                    songs: songs, recents: maimai.recent)
             }
         }
-        if !data.chunithm.musics.isEmpty {
+        if !musics.isEmpty {
             if !chunithm.best.isEmpty {
                 chunithm.best = CFQChunithm.assignAssociated(
-                    songs: data.chunithm.musics, bests: chunithm.best)
+                    songs: musics, bests: chunithm.best)
             }
             if !chunithm.recent.isEmpty {
                 chunithm.recent = CFQChunithm.assignAssociated(
-                    songs: data.chunithm.musics, recents: chunithm.recent)
+                    songs: musics, recents: chunithm.recent)
             }
             if !chunithm.rating.best.isEmpty && !chunithm.rating.new.isEmpty
                 && !chunithm.rating.candidate.isEmpty
@@ -644,10 +734,10 @@ class CFQNUser: ObservableObject {
         if !skipCustomLoading {
             maimai.custom = Maimai.Custom(
                 orig: maimai.best, recent: maimai.recent, infos: maimai.info,
-                list: data.maimai.songlist)
+                list: songs)
             chunithm.custom = Chunithm.Custom(
                 rating: chunithm.rating, recent: chunithm.recent,
-                best: chunithm.best, list: data.chunithm.musics, delta: chunithm.info
+                best: chunithm.best, list: musics, delta: chunithm.info
             )
             if let lastInfo = maimai.info.last {
                 maimai.nickname = lastInfo.nickname.transformingHalfwidthFullwidth()
@@ -678,7 +768,7 @@ class CFQNUser: ObservableObject {
         let customData: Data
     }
 
-    @MainActor func beginWidgetSync() -> WidgetSyncSnapshot {
+    func beginWidgetSync() -> WidgetSyncSnapshot {
         WidgetSyncSnapshot(
             session: sessionID,
             username: username,
@@ -692,16 +782,16 @@ class CFQNUser: ObservableObject {
 
     /// Builds widget data from the current account and saves it, unless the account changed meanwhile.
     func syncWidget(controller: WidgetDataController = .shared) async throws {
-        let snapshot = await beginWidgetSync()
+        let snapshot = beginWidgetSync()
         guard !snapshot.username.isEmpty else { return }
-        let data = try await makeWidgetData(snapshot: snapshot)
-        try await MainActor.run {
-            guard sessionID == snapshot.session, !username.isEmpty else { return }
-            try controller.save(data: data)
-        }
+        let data = try await Self.makeWidgetData(snapshot: snapshot, imageLoader: imageLoader)
+        guard sessionID == snapshot.session, !username.isEmpty else { return }
+        try controller.save(data: data)
     }
 
-    func makeWidgetData(snapshot: WidgetSyncSnapshot) async throws -> WidgetData {
+    nonisolated static func makeWidgetData(
+        snapshot: WidgetSyncSnapshot, imageLoader: @Sendable (URL) async throws -> Data
+    ) async throws -> WidgetData {
         var maiCover = Data()
         var chuCover = Data()
 
@@ -764,9 +854,7 @@ class CFQNUser: ObservableObject {
     }
 
     func publishLoadStatus(_ string: String) {
-        DispatchQueue.main.async {
-            self.loadPrompt = string
-        }
+        loadPrompt = string
     }
 
     func testFishToken() async -> Bool {

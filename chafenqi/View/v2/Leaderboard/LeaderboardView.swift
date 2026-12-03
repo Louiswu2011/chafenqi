@@ -140,65 +140,92 @@ struct LeaderboardView: View {
         .navigationTitle("排行榜")
         .navigationBarTitleDisplayMode(.inline)
         .id(user.currentMode)
-        .onAppear {
-            loadVar()
+        .task(id: user.currentMode) {
+            await loadVar()
         }
     }
     
-    func loadVar() {
+    func loadVar() async {
         if user.currentMode == 0 {
             // Chunithm
-            Task {
-                if !doneLoadingChunithmRatingLeaderboard {
-                    await chuRatingLeaderboard = CFQStatsServer.fetchTotalLeaderboard(authToken: user.jwtToken, game: .Chunithm, type: ChunithmRatingLeaderboard.self) ?? []
-                    doneLoadingChunithmRatingLeaderboard = true
-                }
-            }
-            Task {
-                if !doneLoadingChunithmTotalScoreLeaderboard {
-                    await chuTotalScoreLeaderboard = CFQStatsServer.fetchTotalLeaderboard(authToken: user.jwtToken, game: .Chunithm, type: ChunithmTotalScoreLeaderboard.self) ?? []
-                    doneLoadingChunithmTotalScoreLeaderboard = true
-                }
-            }
-            Task {
-                if !doneLoadingChunithmTotalPlayedLeaderboard {
-                    await chuTotalPlayedLeaderboard = CFQStatsServer.fetchTotalLeaderboard(authToken: user.jwtToken, game: .Chunithm, type: ChunithmTotalPlayedLeaderboard.self) ?? []
-                    doneLoadingChunithmTotalPlayedLeaderboard = true
-                }
-            }
-            Task {
-                if !doneLoadingChunithmFirstLeaderboard {
-                    await chuFirstLeaderboard = CFQStatsServer.fetchTotalLeaderboard(authToken: user.jwtToken, game: .Chunithm, type: ChunithmFirstLeaderboard.self) ?? []
-                    doneLoadingChunithmFirstLeaderboard = true
-                }
-            }
+            async let rating: Void = loadChunithmRating()
+            async let totalScore: Void = loadChunithmTotalScore()
+            async let totalPlayed: Void = loadChunithmTotalPlayed()
+            async let first: Void = loadChunithmFirst()
+            _ = await (rating, totalScore, totalPlayed, first)
         } else if user.currentMode == 1 {
             // Maimai
-            Task {
-                if !doneLoadingMaimaiRatingLeaderboard {
-                    maiRatingLeaderboard = await CFQStatsServer.fetchTotalLeaderboard(authToken: user.jwtToken, game: .Maimai, type: MaimaiRatingLeaderboard.self) ?? []
-                    doneLoadingMaimaiRatingLeaderboard = true
-                }
-            }
-            Task {
-                if !doneLoadingMaimaiTotalScoreLeaderboard {
-                    maiTotalScoreLeaderboard = await CFQStatsServer.fetchTotalLeaderboard(authToken: user.jwtToken, game: .Maimai, type: MaimaiTotalScoreLeaderboard.self) ?? []
-                    doneLoadingMaimaiTotalScoreLeaderboard = true
-                }
-            }
-            Task {
-                if !doneLoadingMaimaiTotalPlayedLeaderboard {
-                    maiTotalPlayedLeaderboard = await CFQStatsServer.fetchTotalLeaderboard(authToken: user.jwtToken, game: .Maimai, type: MaimaiTotalPlayedLeaderboard.self) ?? []
-                    doneLoadingMaimaiTotalPlayedLeaderboard = true
-                }
-            }
-            Task {
-                if !doneLoadingMaimaiFirstLeaderboard {
-                    maiFirstLeaderboard = await CFQStatsServer.fetchTotalLeaderboard(authToken: user.jwtToken, game: .Maimai, type: MaimaiFirstLeaderboard.self) ?? []
-                    doneLoadingMaimaiFirstLeaderboard = true
-                }
-            }
+            async let rating: Void = loadMaimaiRating()
+            async let totalScore: Void = loadMaimaiTotalScore()
+            async let totalPlayed: Void = loadMaimaiTotalPlayed()
+            async let first: Void = loadMaimaiFirst()
+            _ = await (rating, totalScore, totalPlayed, first)
         }
+    }
+    
+    // A cancelled fetch must neither store its (empty) result nor mark the list as loaded.
+    private func loadChunithmRating() async {
+        guard !doneLoadingChunithmRatingLeaderboard else { return }
+        let result = await CFQStatsServer.fetchTotalLeaderboard(authToken: user.jwtToken, game: .Chunithm, type: ChunithmRatingLeaderboard.self) ?? []
+        guard !Task.isCancelled else { return }
+        chuRatingLeaderboard = result
+        doneLoadingChunithmRatingLeaderboard = true
+    }
+    
+    private func loadChunithmTotalScore() async {
+        guard !doneLoadingChunithmTotalScoreLeaderboard else { return }
+        let result = await CFQStatsServer.fetchTotalLeaderboard(authToken: user.jwtToken, game: .Chunithm, type: ChunithmTotalScoreLeaderboard.self) ?? []
+        guard !Task.isCancelled else { return }
+        chuTotalScoreLeaderboard = result
+        doneLoadingChunithmTotalScoreLeaderboard = true
+    }
+    
+    private func loadChunithmTotalPlayed() async {
+        guard !doneLoadingChunithmTotalPlayedLeaderboard else { return }
+        let result = await CFQStatsServer.fetchTotalLeaderboard(authToken: user.jwtToken, game: .Chunithm, type: ChunithmTotalPlayedLeaderboard.self) ?? []
+        guard !Task.isCancelled else { return }
+        chuTotalPlayedLeaderboard = result
+        doneLoadingChunithmTotalPlayedLeaderboard = true
+    }
+    
+    private func loadChunithmFirst() async {
+        guard !doneLoadingChunithmFirstLeaderboard else { return }
+        let result = await CFQStatsServer.fetchTotalLeaderboard(authToken: user.jwtToken, game: .Chunithm, type: ChunithmFirstLeaderboard.self) ?? []
+        guard !Task.isCancelled else { return }
+        chuFirstLeaderboard = result
+        doneLoadingChunithmFirstLeaderboard = true
+    }
+    
+    private func loadMaimaiRating() async {
+        guard !doneLoadingMaimaiRatingLeaderboard else { return }
+        let result = await CFQStatsServer.fetchTotalLeaderboard(authToken: user.jwtToken, game: .Maimai, type: MaimaiRatingLeaderboard.self) ?? []
+        guard !Task.isCancelled else { return }
+        maiRatingLeaderboard = result
+        doneLoadingMaimaiRatingLeaderboard = true
+    }
+    
+    private func loadMaimaiTotalScore() async {
+        guard !doneLoadingMaimaiTotalScoreLeaderboard else { return }
+        let result = await CFQStatsServer.fetchTotalLeaderboard(authToken: user.jwtToken, game: .Maimai, type: MaimaiTotalScoreLeaderboard.self) ?? []
+        guard !Task.isCancelled else { return }
+        maiTotalScoreLeaderboard = result
+        doneLoadingMaimaiTotalScoreLeaderboard = true
+    }
+    
+    private func loadMaimaiTotalPlayed() async {
+        guard !doneLoadingMaimaiTotalPlayedLeaderboard else { return }
+        let result = await CFQStatsServer.fetchTotalLeaderboard(authToken: user.jwtToken, game: .Maimai, type: MaimaiTotalPlayedLeaderboard.self) ?? []
+        guard !Task.isCancelled else { return }
+        maiTotalPlayedLeaderboard = result
+        doneLoadingMaimaiTotalPlayedLeaderboard = true
+    }
+    
+    private func loadMaimaiFirst() async {
+        guard !doneLoadingMaimaiFirstLeaderboard else { return }
+        let result = await CFQStatsServer.fetchTotalLeaderboard(authToken: user.jwtToken, game: .Maimai, type: MaimaiFirstLeaderboard.self) ?? []
+        guard !Task.isCancelled else { return }
+        maiFirstLeaderboard = result
+        doneLoadingMaimaiFirstLeaderboard = true
     }
 }
 

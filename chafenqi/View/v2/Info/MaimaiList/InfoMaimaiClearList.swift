@@ -112,12 +112,11 @@ struct InfoMaimaiClearList: View {
         }
         .onAppear {
             if isLoading {
-                DispatchQueue.global(qos: .userInitiated).async {
-                    info = user.maimai.custom.levelRecords
-                    currentRatio = info.levels[currentLevel].ratios
-                    currentFold = Array(repeating: false, count: info.levels[currentLevel].grades.count)
-                    isLoading = false
-                }
+                // Precomputed in `prepare`; reading it is cheap, and `user` is main-actor isolated.
+                info = user.maimai.custom.levelRecords
+                currentRatio = info.levels[currentLevel].ratios
+                currentFold = Array(repeating: false, count: info.levels[currentLevel].grades.count)
+                isLoading = false
             }
         }
         .navigationTitle("歌曲完成度")

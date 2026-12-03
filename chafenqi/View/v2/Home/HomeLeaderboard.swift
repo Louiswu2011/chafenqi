@@ -95,49 +95,49 @@ struct HomeLeaderboard: View {
         }
         .padding(.horizontal)
         .padding(.bottom)
-        .onAppear {
-            loadVar()
+        .task {
+            await loadVar()
         }
         .id(user.currentMode)
     }
     
-    func loadVar() {
-        Task {
-            if user.currentMode == 0 {
-                // Chunithm
-                if !doneLoadingChunithm {
-                    user.chunithm.custom.ratingRank = await CFQUserServer.fetchLeaderboardRank(authToken: user.jwtToken, type: ChunithmRatingRank.self) ?? ChunithmRatingRank()
-                    user.chunithm.custom.totalPlayedRank = await CFQUserServer.fetchLeaderboardRank(authToken: user.jwtToken, type: ChunithmTotalPlayedRank.self) ?? ChunithmTotalPlayedRank()
-                    user.chunithm.custom.totalScoreRank = await CFQUserServer.fetchLeaderboardRank(authToken: user.jwtToken, type: ChunithmTotalScoreRank.self) ?? ChunithmTotalScoreRank()
-                    user.chunithm.custom.firstRank = await CFQUserServer.fetchLeaderboardRank(authToken: user.jwtToken, type: ChunithmFirstRank.self) ?? ChunithmFirstRank()
-                    doneLoadingChunithm = true
-                }
-                self.ratingRank = "#\(user.chunithm.custom.ratingRank.rank)"
-                self.totalPlayedRank = "#\(user.chunithm.custom.totalPlayedRank.rank)"
-                self.totalScoreRank = "#\(user.chunithm.custom.totalScoreRank.rank)"
-                self.firstRank = "#\(user.chunithm.custom.firstRank.rank)"
-                self.rating = String(format: "%.2f", user.chunithm.custom.ratingRank.rating)
-                self.totalPlayed = "\(user.chunithm.custom.totalPlayedRank.totalPlayed)"
-                self.totalScore = "\(user.chunithm.custom.totalScoreRank.totalScore)"
-                self.first = "\(user.chunithm.custom.firstRank.firstCount)"
-            } else if user.currentMode == 1 {
-                // Maimai
-                if !doneLoadingMaimai {
-                    user.maimai.custom.ratingRank = await CFQUserServer.fetchLeaderboardRank(authToken: user.jwtToken, type: MaimaiRatingRank.self) ?? MaimaiRatingRank()
-                    user.maimai.custom.totalPlayedRank = await CFQUserServer.fetchLeaderboardRank(authToken: user.jwtToken, type: MaimaiTotalPlayedRank.self) ?? MaimaiTotalPlayedRank()
-                    user.maimai.custom.totalScoreRank = await CFQUserServer.fetchLeaderboardRank(authToken: user.jwtToken, type: MaimaiTotalScoreRank.self) ?? MaimaiTotalScoreRank()
-                    user.maimai.custom.firstRank = await CFQUserServer.fetchLeaderboardRank(authToken: user.jwtToken, type: MaimaiFirstRank.self) ?? MaimaiFirstRank()
-                    doneLoadingMaimai = true
-                }
-                self.ratingRank = "#\(user.maimai.custom.ratingRank.rank)"
-                self.totalPlayedRank = "#\(user.maimai.custom.totalPlayedRank.rank)"
-                self.totalScoreRank = "#\(user.maimai.custom.totalScoreRank.rank)"
-                self.firstRank = "#\(user.maimai.custom.firstRank.rank)"
-                self.rating = "\(user.maimai.custom.ratingRank.rating)"
-                self.totalPlayed = "\(user.maimai.custom.totalPlayedRank.totalPlayed)"
-                self.totalScore = String(format: "%.4f", user.maimai.custom.totalScoreRank.totalAchievements) + "%"
-                self.first = "\(user.maimai.custom.firstRank.firstCount)"
+    func loadVar() async {
+        if user.currentMode == 0 {
+            // Chunithm
+            if !doneLoadingChunithm {
+                user.chunithm.custom.ratingRank = await CFQUserServer.fetchLeaderboardRank(authToken: user.jwtToken, type: ChunithmRatingRank.self) ?? ChunithmRatingRank()
+                user.chunithm.custom.totalPlayedRank = await CFQUserServer.fetchLeaderboardRank(authToken: user.jwtToken, type: ChunithmTotalPlayedRank.self) ?? ChunithmTotalPlayedRank()
+                user.chunithm.custom.totalScoreRank = await CFQUserServer.fetchLeaderboardRank(authToken: user.jwtToken, type: ChunithmTotalScoreRank.self) ?? ChunithmTotalScoreRank()
+                user.chunithm.custom.firstRank = await CFQUserServer.fetchLeaderboardRank(authToken: user.jwtToken, type: ChunithmFirstRank.self) ?? ChunithmFirstRank()
+                guard !Task.isCancelled else { return }
+                doneLoadingChunithm = true
             }
+            self.ratingRank = "#\(user.chunithm.custom.ratingRank.rank)"
+            self.totalPlayedRank = "#\(user.chunithm.custom.totalPlayedRank.rank)"
+            self.totalScoreRank = "#\(user.chunithm.custom.totalScoreRank.rank)"
+            self.firstRank = "#\(user.chunithm.custom.firstRank.rank)"
+            self.rating = String(format: "%.2f", user.chunithm.custom.ratingRank.rating)
+            self.totalPlayed = "\(user.chunithm.custom.totalPlayedRank.totalPlayed)"
+            self.totalScore = "\(user.chunithm.custom.totalScoreRank.totalScore)"
+            self.first = "\(user.chunithm.custom.firstRank.firstCount)"
+        } else if user.currentMode == 1 {
+            // Maimai
+            if !doneLoadingMaimai {
+                user.maimai.custom.ratingRank = await CFQUserServer.fetchLeaderboardRank(authToken: user.jwtToken, type: MaimaiRatingRank.self) ?? MaimaiRatingRank()
+                user.maimai.custom.totalPlayedRank = await CFQUserServer.fetchLeaderboardRank(authToken: user.jwtToken, type: MaimaiTotalPlayedRank.self) ?? MaimaiTotalPlayedRank()
+                user.maimai.custom.totalScoreRank = await CFQUserServer.fetchLeaderboardRank(authToken: user.jwtToken, type: MaimaiTotalScoreRank.self) ?? MaimaiTotalScoreRank()
+                user.maimai.custom.firstRank = await CFQUserServer.fetchLeaderboardRank(authToken: user.jwtToken, type: MaimaiFirstRank.self) ?? MaimaiFirstRank()
+                guard !Task.isCancelled else { return }
+                doneLoadingMaimai = true
+            }
+            self.ratingRank = "#\(user.maimai.custom.ratingRank.rank)"
+            self.totalPlayedRank = "#\(user.maimai.custom.totalPlayedRank.rank)"
+            self.totalScoreRank = "#\(user.maimai.custom.totalScoreRank.rank)"
+            self.firstRank = "#\(user.maimai.custom.firstRank.rank)"
+            self.rating = "\(user.maimai.custom.ratingRank.rating)"
+            self.totalPlayed = "\(user.maimai.custom.totalPlayedRank.totalPlayed)"
+            self.totalScore = String(format: "%.4f", user.maimai.custom.totalScoreRank.totalAchievements) + "%"
+            self.first = "\(user.maimai.custom.firstRank.firstCount)"
         }
     }
 }

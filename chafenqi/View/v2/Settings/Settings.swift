@@ -226,19 +226,19 @@ struct Settings: View {
             if (user.remoteOptions.fishToken.isEmpty) {
                 user.remoteOptions.forwardToFish = false
             }
-            Task {
-                do {
-                    let versionRequest = URLRequest(url: URL(string: "\(CFQServer.serverAddress)api/stat/version/app/ios")!)
-                    let (data, _) = try await URLSession.shared.data(for: versionRequest)
-                    versionData = Int(String(data: data, encoding: .utf8) ?? "83") ?? 83
-                } catch {
-                    versionData = 83
-                }
-            }
             do {
                 widgetData = try JSONDecoder().decode(WidgetData.Customization.self, from: user.widgetCustom)
             } catch {
                 
+            }
+        }
+        .task {
+            do {
+                let versionRequest = URLRequest(url: URL(string: "\(CFQServer.serverAddress)api/stat/version/app/ios")!)
+                let (data, _) = try await URLSession.shared.data(for: versionRequest)
+                versionData = Int(String(data: data, encoding: .utf8) ?? "83") ?? 83
+            } catch {
+                if !Task.isCancelled { versionData = 83 }
             }
         }
         .navigationTitle("设置")

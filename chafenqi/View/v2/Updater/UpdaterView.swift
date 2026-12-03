@@ -212,12 +212,14 @@ struct UpdaterView: View {
         }
         .onAppear {
             refreshStatus()
-            loadVar()
             showAlerts()
             statusCheckTimer = Timer.publish(every: 5, tolerance: 1, on: .main, in: .common).autoconnect()
         }
         .onDisappear {
             statusCheckTimer.upstream.connect().cancel()
+        }
+        .task {
+            await loadVar()
         }
         .onReceive(NotificationCenter.default.publisher(for: .NEVPNStatusDidChange).receive(on: DispatchQueue.main)) { _ in
             refreshStatus()
@@ -252,26 +254,26 @@ struct UpdaterView: View {
         
     }
     
-    func loadVar() {
-        Task {
-            do {
-                try await makeServerStatusText()
-            } catch {
+    func loadVar() async {
+        do {
+            try await makeServerStatusText()
+        } catch {
+            if !Task.isCancelled {
                 chuniAvg = "暂无数据"
                 maiAvg = "暂无数据"
             }
-            
-            do {
-                try await updateUploadStatus()
-            } catch {
-                print(error)
-            }
-            
-            do {
-                try await updateCookieStatus()
-            } catch {
-                print(error)
-            }
+        }
+        
+        do {
+            try await updateUploadStatus()
+        } catch {
+            print(error)
+        }
+        
+        do {
+            try await updateCookieStatus()
+        } catch {
+            print(error)
         }
     }
     
