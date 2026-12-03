@@ -42,17 +42,16 @@ struct SponsorView: View {
         }
         .navigationTitle("鸣谢")
         .navigationBarTitleDisplayMode(.inline)
-        .onAppear {
-            Task {
-                do {
-                    let request = URLRequest(url: URL(string: "\(CFQServer.serverAddress)api/stat/sponsor")!)
-                    let (data, _) = try await URLSession.shared.data(for: request)
-                    sponsorList = try JSONDecoder().decode(Array<String>.self, from: data)
-                    sponsorList.reverse()
-                } catch {
-                    print(error)
-                    sponsorList.append("加载出错")
-                }
+        .task {
+            do {
+                let request = URLRequest(url: URL(string: "\(CFQServer.serverAddress)api/stat/sponsor")!)
+                let (data, _) = try await URLSession.shared.data(for: request)
+                sponsorList = try JSONDecoder().decode(Array<String>.self, from: data)
+                sponsorList.reverse()
+            } catch {
+                guard !Task.isCancelled else { return }
+                print(error)
+                sponsorList.append("加载出错")
             }
         }
     }

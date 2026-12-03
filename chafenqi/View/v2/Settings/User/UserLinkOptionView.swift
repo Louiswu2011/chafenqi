@@ -67,17 +67,17 @@ struct UserLinkOptionView: View {
         .toast(isPresenting: $alertToast.show) {
             alertToast.toast
         }
-        .onAppear {
+        .task {
             isLoading = true
-            loadOptions()
+            await loadOptions()
         }
     }
     
-    func loadOptions() {
-        Task {
-            currentQQ = await CFQUserServer.getBindQQ(authToken: user.jwtToken)
-            isLoading = false
-        }
+    func loadOptions() async {
+        let qq = await CFQUserServer.getBindQQ(authToken: user.jwtToken)
+        guard !Task.isCancelled else { return }
+        currentQQ = qq
+        isLoading = false
     }
     
     func uploadOptions() {
@@ -93,7 +93,7 @@ struct UserLinkOptionView: View {
         Task {
             if await CFQUserServer.updateBindQQ(authToken: user.jwtToken, qq: bind) {
                 alertToast.toast = AlertToast(displayMode: .hud, type: .complete(.green), title: "数据上传成功")
-                loadOptions()
+                await loadOptions()
                 bind = ""
             } else {
                 alertToast.toast = AlertToast(displayMode: .hud, type: .error(.red), title: "数据上传失败")

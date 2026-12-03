@@ -293,23 +293,21 @@ struct SongDetailView: View {
         .toast(isPresenting: $alertToast.show) {
             alertToast.toast
         }
-        .onAppear {
+        .task {
             finishedLoading = false
-            Task {
-                loadVar()
-                finishedLoading = true
-                do {
-                    if let song = chuSong {
-                        await reloadChartDiffs(musicId: song.musicID)
-                        try await reloadChartImage(musicId: String(song.musicID), diffIndex: selectedDiff.toDiffIndex())
-                    }
-                } catch CFQError.requestTimeoutError {
-
-                } catch CFQError.unsupportedError {
-
-                } catch {
-                    
+            loadVar()
+            finishedLoading = true
+            do {
+                if let song = chuSong {
+                    await reloadChartDiffs(musicId: song.musicID)
+                    try await reloadChartImage(musicId: String(song.musicID), diffIndex: selectedDiff.toDiffIndex())
                 }
+            } catch CFQError.requestTimeoutError {
+
+            } catch CFQError.unsupportedError {
+
+            } catch {
+                
             }
         }
         .analyticsScreen(name: "song_detail_screen", extraParameters: ["musicTitle": self.title, "mode": self.mode])
@@ -614,9 +612,11 @@ struct SongCommentScrollView: View {
             }
         }
         .padding()
-        .onAppear {
-            Task {
+        .task {
+            do {
                 comments = try await CFQCommentServer.loadComments(authToken: user.jwtToken, mode: musicFrom, musicId: musicId)
+            } catch {
+                print("[SongCommentScrollView] Failed to load comments:", error)
             }
         }
     }
