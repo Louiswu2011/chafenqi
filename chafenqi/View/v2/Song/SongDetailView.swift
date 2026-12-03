@@ -17,7 +17,7 @@ struct SongDetailView: View {
     
     @ObservedObject var user: CFQNUser
     @ObservedObject var alertToast = AlertToastModel.shared
-    @ObservedObject var grabber = ChartImageGrabber()
+    let grabber = ChartImageGrabber()
 
     var maiSong: MaimaiSongData?
     var chuSong: ChunithmMusicData?
@@ -373,7 +373,7 @@ struct SongDetailView: View {
     
     func reloadChartImage(musicId: String, diffIndex: Int) async throws {
         do {
-            chartImage = try await grabber.downloadChartImage(musicId: musicId, diffIndex: diffIndex, context: context)
+            chartImage = try await grabber.downloadChartImage(musicId: musicId, diffIndex: diffIndex)
             chartImageView = Image(uiImage: chartImage)
         } catch {
             print("Failed to fetch chart \(musicId) diff \(diffIndex).")
