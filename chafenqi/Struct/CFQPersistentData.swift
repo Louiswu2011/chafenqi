@@ -140,35 +140,49 @@ class CFQPersistentData: ObservableObject {
         return localVersion != remoteVersion
     }
     
-    static func loadFromCacheOrRefresh(user: CFQNUser) async throws -> CFQPersistentData {
+    /// The closures default to the live server and `AppStorage` caches; tests inject their own.
+    static func loadFromCacheOrRefresh(
+        user: CFQNUser,
+        checkVersion: (String) async -> String? = { await CFQStatsServer.checkSongListVersion(tag: $0) },
+        hasCache: () -> Bool = { Maimai.hasCache() && Chunithm.hasCache() },
+        download: (CFQPersistentData) async throws -> Void = { try await $0.update() },
+        loadCache: (CFQPersistentData) async throws -> Void = { try await $0.loadFromCache() }
+    ) async throws -> CFQPersistentData {
         let data = CFQPersistentData()
         
         if user.shouldAutoUpdateSongList {
             // Check for new updates
-            let latestMai = await CFQStatsServer.checkSongListVersion(tag: "maimai_song_list")
-            let latestChu = await CFQStatsServer.checkSongListVersion(tag: "chunithm_song_list")
+            let latestMai = await checkVersion("maimai_song_list")
+            let latestChu = await checkVersion("chunithm_song_list")
             
             let maiChanged = shouldRefresh(localVersion: user.maimaiSongListVersion, remoteVersion: latestMai)
             let chuChanged = shouldRefresh(localVersion: user.chunithmSongListVersion, remoteVersion: latestChu)
             if maiChanged || chuChanged {
                 print("[CFQPersistentData] New data found, downloading...")
-                try await data.update()
-                if let latestMai { user.maimaiSongListVersion = latestMai }
-                if let latestChu { user.chunithmSongListVersion = latestChu }
-                return data
+                do {
+                    try await download(data)
+                    if let latestMai { user.maimaiSongListVersion = latestMai }
+                    if let latestChu { user.chunithmSongListVersion = latestChu }
+                    return data
+                } catch {
+                    // Keep the old versions so the next launch tries again.
+                    guard hasCache() else { throw error }
+                    print("[CFQPersistentData] Update failed (\(error)), falling back to cache.")
+                }
+            } else {
+                print("[CFQPersistentData] Music data is up to date.")
             }
-            print("[CFQPersistentData] Music data is up to date.")
         } else {
             print("[CFQPersistentData] Auto update skipped by user.")
         }
         
-        if (Maimai.hasCache() && Chunithm.hasCache()) {
-            try await data.loadFromCache()
+        if hasCache() {
+            try await loadCache(data)
             data.shouldReload = false
             print("[CFQPersistentData] Persistent data cache loaded.")
             return data
         } else {
-            try await data.update()
+            try await download(data)
             print("[CFQPersistentData] Persistent data downloaded.")
             return data
         }

@@ -10,6 +10,7 @@
 		CF7BA1000000000000000003 /* CFQNUserServices.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF7AA1000000000000000003 /* CFQNUserServices.swift */; };
 		CF7BA1000000000000000002 /* WidgetSnapshotTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF7AA1000000000000000002 /* WidgetSnapshotTests.swift */; };
 		CF7BA1000000000000000001 /* SessionRefreshTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF7AA1000000000000000001 /* SessionRefreshTests.swift */; };
+		CF7BA2000000000000000001 /* CacheLoginTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF7AA2000000000000000001 /* CacheLoginTests.swift */; };
 		CF0A00012D00000100AAAA04 /* MaimaiChartPreviewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF0A00012D00000100AAAA03 /* MaimaiChartPreviewModel.swift */; };
 		CF0A00012D00000100AAAA06 /* MaimaiChartPreviewView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF0A00012D00000100AAAA05 /* MaimaiChartPreviewView.swift */; };
 		CF0A00012D00000100AAAA08 /* ChartPlayer in Resources */ = {isa = PBXBuildFile; fileRef = CF0A00012D00000100AAAA07 /* ChartPlayer */; };
@@ -347,6 +348,7 @@
 		CF7AA1000000000000000003 /* CFQNUserServices.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CFQNUserServices.swift; sourceTree = "<group>"; };
 		CF7AA1000000000000000002 /* WidgetSnapshotTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetSnapshotTests.swift; sourceTree = "<group>"; };
 		CF7AA1000000000000000001 /* SessionRefreshTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionRefreshTests.swift; sourceTree = "<group>"; };
+		CF7AA2000000000000000001 /* CacheLoginTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CacheLoginTests.swift; sourceTree = "<group>"; };
 		CF0A00012D00000100AAAA03 /* MaimaiChartPreviewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MaimaiChartPreviewModel.swift; sourceTree = "<group>"; };
 		CF0A00012D00000100AAAA05 /* MaimaiChartPreviewView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MaimaiChartPreviewView.swift; sourceTree = "<group>"; };
 		CF0A00012D00000100AAAA07 /* ChartPlayer */ = {isa = PBXFileReference; lastKnownFileType = folder; path = Resources/ChartPlayer; sourceTree = "<group>"; };
@@ -1253,6 +1255,7 @@
 				CF7AD51CECC81C99B7942686 /* WidgetDataControllerTests.swift */,
 				CF7AA1000000000000000002 /* WidgetSnapshotTests.swift */,
 				CF7AA1000000000000000001 /* SessionRefreshTests.swift */,
+				CF7AA2000000000000000001 /* CacheLoginTests.swift */,
 				CF7AECBF8BD46EE872E05F9D /* FishTokenTests.swift */,
 				CF7AE33EC03303DCCF358EE6 /* RecommendationTests.swift */,
 				AA0000000000000000000F12 /* DayRecordsTests.swift */,
@@ -1929,6 +1932,7 @@
 				CF7BD51CECC81C99B7942686 /* WidgetDataControllerTests.swift in Sources */,
 				CF7BA1000000000000000002 /* WidgetSnapshotTests.swift in Sources */,
 				CF7BA1000000000000000001 /* SessionRefreshTests.swift in Sources */,
+				CF7BA2000000000000000001 /* CacheLoginTests.swift in Sources */,
 				CF7BECBF8BD46EE872E05F9D /* FishTokenTests.swift in Sources */,
 				CF7BE33EC03303DCCF358EE6 /* RecommendationTests.swift in Sources */,
 				AA0000000000000000000B12 /* DayRecordsTests.swift in Sources */,

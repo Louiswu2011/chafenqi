@@ -82,6 +82,11 @@ struct RootView: View {
                     } catch CFQNUserError.StaleRequest {
                         // Logged out or re-logged in meanwhile; whoever did that owns the UI state.
                         loadingCache = false
+                    } catch CFQServerError.InvalidTokenError {
+                        // The token is really invalid (not just offline): clear it so login starts clean.
+                        print("[LoginView] Token invalid for", user.username)
+                        loadingCache = false
+                        user.logout()
                     } catch {
                         print("[LoginView] Cannot load cache for", user.username, error)
                         loadingCache = false
