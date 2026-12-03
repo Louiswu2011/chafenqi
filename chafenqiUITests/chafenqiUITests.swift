@@ -22,15 +22,26 @@ final class chafenqiUITests: XCTestCase {
         // Put teardown code here. This method is called after the invocation of each test method in the class.
     }
 
-    func testLoginControlsHaveAccessibilityIdentifiers() {
+    func testLoginControlsExposeIdentifiersOnlyInDebug() {
         let app = XCUIApplication()
         // Override the saved session for this launch without modifying the persistent defaults.
         app.launchArguments = ["-JWT", ""]
         app.launch()
 
+        #if DEBUG
         XCTAssertTrue(app.textFields["login.username"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.secureTextFields["login.password"].exists)
         XCTAssertTrue(app.buttons["login.submit"].exists)
+        #else
+        XCTAssertTrue(app.staticTexts["登录到查分器"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.textFields.firstMatch.exists)
+        XCTAssertTrue(app.secureTextFields.firstMatch.exists)
+        XCTAssertTrue(app.buttons["登录"].exists)
+
+        XCTAssertFalse(app.textFields["login.username"].exists)
+        XCTAssertFalse(app.secureTextFields["login.password"].exists)
+        XCTAssertFalse(app.buttons["login.submit"].exists)
+        #endif
     }
 
     func testLaunchPerformance() throws {

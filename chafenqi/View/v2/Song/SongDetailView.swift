@@ -101,7 +101,9 @@ struct SongDetailView: View {
                                         .tint(loved ? .red : .blue)
                                 }
                                 .disabled(isSyncing)
+                                #if DEBUG
                                 .accessibilityIdentifier("songDetail.favorite")
+                                #endif
                             }
                             .padding(.trailing, 5)
                             Spacer()
@@ -177,7 +179,9 @@ struct SongDetailView: View {
                                     }
                                 }
                                 .pickerStyle(.menu)
+                                #if DEBUG
                                 .accessibilityIdentifier("songDetail.chartDifficulty")
+                                #endif
                             }
                         }
                         .padding(.top)
@@ -208,7 +212,9 @@ struct SongDetailView: View {
                                 } label: {
                                     Image(systemName: "plus.magnifyingglass")
                                 }
+                                #if DEBUG
                                 .accessibilityIdentifier("songDetail.expandChart")
+                                #endif
                                 .sheet(isPresented: $showingChart) {
                                     SongChartView(chartImage: chartImage)
                                 }
@@ -511,7 +517,9 @@ struct ScoreCardView: View {
                         } label: {
                             Image(systemName: "ellipsis.circle")
                         }
+                        #if DEBUG
                         .accessibilityIdentifier("songDetail.stats.\(levelIndex)")
+                        #endif
                     }
                 }
                 .padding()
@@ -545,7 +553,9 @@ struct ScoreCardView: View {
                         } label: {
                             Image(systemName: "ellipsis.circle")
                         }
+                        #if DEBUG
                         .accessibilityIdentifier("songDetail.stats.\(levelIndex)")
+                        #endif
                     }
                 }
                 .padding()

@@ -80,11 +80,15 @@ struct LoginView: View {
                             TextField("用户名", text: $account)
                                 .autocorrectionDisabled(true)
                                 .autocapitalization(.none)
+                                #if DEBUG
                                 .accessibilityIdentifier("login.username")
+                                #endif
                         }
                         HStack {
                             SecureField("密码", text: $password)
+                                #if DEBUG
                                 .accessibilityIdentifier("login.password")
+                                #endif
                         }
                     }
                     .padding(.horizontal, 30)
@@ -113,7 +117,9 @@ struct LoginView: View {
                         Text("登录")
                             .font(.system(size: 20))
                     }
+                    #if DEBUG
                     .accessibilityIdentifier("login.submit")
+                    #endif
                     .padding(.bottom)
                     Button {
                         state = .registerPending

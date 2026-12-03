@@ -63,7 +63,9 @@ struct Settings: View {
                 } label: {
                     Text("登出")
                 }
+                #if DEBUG
                 .accessibilityIdentifier("settings.logout")
+                #endif
                 .foregroundColor(.red)
             }
             
@@ -193,7 +195,9 @@ struct Settings: View {
                 } label: {
                     Text("清空缓存")
                 }
+                #if DEBUG
                 .accessibilityIdentifier("settings.clearCache")
+                #endif
                 .foregroundColor(.red)
                 Button {
                     let refreshAlert = Alert(title: Text("确定要刷新吗？"), message: Text("将登出帐号，重新登录即可刷新歌曲列表。该操作耗时较长，请耐心等候。"), primaryButton: .cancel(Text("取消")), secondaryButton: .destructive(Text("刷新"), action: {
@@ -204,7 +208,9 @@ struct Settings: View {
                 } label: {
                     Text("刷新歌曲列表")
                 }
+                #if DEBUG
                 .accessibilityIdentifier("settings.reloadSongs")
+                #endif
                 .foregroundColor(.red)
             } header: {
                 Text("高级")

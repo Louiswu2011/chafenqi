@@ -18,21 +18,20 @@ struct TabBarView: View {
     @Binding var currentIndex: Int
     @Namespace var namespace
     
-    private let items: [(identifier: String, item: TabBarItem)] = [
-        ("songStats.leaderboard", TabBarItem(title: "排行榜", unselectedIcon: "chart.bar", selectedIcon: "chart.bar.fill")),
-        ("songStats.statistics", TabBarItem(title: "统计信息", unselectedIcon: "chart.pie", selectedIcon: "chart.pie.fill")),
-        ("songStats.records", TabBarItem(title: "游玩记录", unselectedIcon: "clock", selectedIcon: "clock.fill"))
+    private let items = [
+        TabBarItem(title: "排行榜", unselectedIcon: "chart.bar", selectedIcon: "chart.bar.fill"),
+        TabBarItem(title: "统计信息", unselectedIcon: "chart.pie", selectedIcon: "chart.pie.fill"),
+        TabBarItem(title: "游玩记录", unselectedIcon: "clock", selectedIcon: "clock.fill")
     ]
     
     var body: some View {
         HStack {
-            ForEach(Array(zip(items.indices, items)), id: \.0) { index, tab in
+            ForEach(Array(zip(items.indices, items)), id: \.0) { index, item in
                 TabBarComponent(
                     currentIndex: $currentIndex,
                     namespace: namespace,
                     index: index,
-                    item: tab.item,
-                    accessibilityID: tab.identifier
+                    item: item
                 )
             }
         }
@@ -49,7 +48,14 @@ struct TabBarComponent: View {
     
     var index: Int
     var item: TabBarItem
-    var accessibilityID: String
+
+    #if DEBUG
+    private static let testIdentifiers = [
+        "songStats.leaderboard",
+        "songStats.statistics",
+        "songStats.records"
+    ]
+    #endif
     
     var body: some View {
         Button {
@@ -75,6 +81,8 @@ struct TabBarComponent: View {
             .animation(.spring, value: currentIndex)
         }
         .buttonStyle(.plain)
-        .accessibilityIdentifier(accessibilityID)
+        #if DEBUG
+        .accessibilityIdentifier(Self.testIdentifiers[index])
+        #endif
     }
 }
