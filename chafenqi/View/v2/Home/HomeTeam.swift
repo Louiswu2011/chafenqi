@@ -15,7 +15,7 @@ struct HomeTeam: View {
     @ObservedObject var user: CFQNUser
     
     var body: some View {
-        HStack {
+        HStack(spacing: 8) {
             NavigationLink {
                 TeamLandingPage(team: team, user: user)
             } label: {
