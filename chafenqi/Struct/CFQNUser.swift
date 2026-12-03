@@ -449,15 +449,18 @@ class CFQNUser: ObservableObject {
         let userId = await services.fetchUserId(token: token) ?? -1
 
         publishLoadStatus("同步本地存储...")
+        let encoded = await Self.encodeCaches(maimai: maimai, chunithm: chunithm)
         try commit(
-            ticket: ticket, maimai: maimai, chunithm: chunithm, remoteOptions: options,
+            ticket: ticket, maimai: maimai, chunithm: chunithm, encodedCaches: encoded,
+            remoteOptions: options,
             userId: userId, isPremium: premium, premiumUntil: premiumUntil)
         publishLoadStatus("更新本地缓存...")
     }
 
     /// Applies a finished refresh. The only place where refreshed data reaches `self`, the App Group and the cache.
     func commit(
-        ticket: RequestTicket, maimai: Maimai, chunithm: Chunithm, remoteOptions: CFQRemoteOptions,
+        ticket: RequestTicket, maimai: Maimai, chunithm: Chunithm, encodedCaches: (Data, Data)?,
+        remoteOptions: CFQRemoteOptions,
         userId: Int, isPremium: Bool, premiumUntil: TimeInterval
     ) throws {
         guard isCurrent(ticket) else { throw CFQNUserError.StaleRequest }
@@ -473,12 +476,21 @@ class CFQNUser: ObservableObject {
         sharedDefaults.set(ticket.username, forKey: "currentUser")
         print("[CFQNUser] Set jwt token and username to \(ticket.username).")
 
-        do {
-            cacheDefaults.set(try JSONEncoder().encode(maimai), forKey: "MaimaiCache")
-            cacheDefaults.set(try JSONEncoder().encode(chunithm), forKey: "ChunithmCache")
+        if let (maiData, chuData) = encodedCaches {
+            cacheDefaults.set(maiData, forKey: "MaimaiCache")
+            cacheDefaults.set(chuData, forKey: "ChunithmCache")
             print("[CFQNUser] Saved data to cache.")
+        }
+    }
+
+    /// Encodes the user caches off the main actor. Returns nil (and logs) on failure.
+    nonisolated static func encodeCaches(maimai: Maimai, chunithm: Chunithm) async -> (Data, Data)? {
+        do {
+            let encoder = JSONEncoder()
+            return (try encoder.encode(maimai), try encoder.encode(chunithm))
         } catch {
             print("[CFQNUser] Failed to update cache: \(error.localizedDescription)")
+            return nil
         }
     }
 
@@ -591,8 +603,10 @@ class CFQNUser: ObservableObject {
         let options = await services.fetchRemoteOptions(token: ticket.token)
         let userId = await services.fetchUserId(token: ticket.token) ?? -1
 
+        let encoded = await Self.encodeCaches(maimai: maimai, chunithm: chunithm)
         try commit(
-            ticket: ticket, maimai: maimai, chunithm: chunithm, remoteOptions: options,
+            ticket: ticket, maimai: maimai, chunithm: chunithm, encodedCaches: encoded,
+            remoteOptions: options,
             userId: userId, isPremium: premium, premiumUntil: premiumUntil)
         let end = Date().timeIntervalSince1970
         print("[CFQNUser] Loaded cache in \(end - start)s.")
