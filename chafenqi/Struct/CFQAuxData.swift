@@ -30,53 +30,30 @@ struct CFQMaimaiDayRecords: Codable {
     var dayPlayed = -1
     var records: [CFQMaimaiDayRecord] = []
     
-    init(recents: UserMaimaiRecentScores, deltas: UserMaimaiPlayerInfos) {
-        let latestStamp = recents.first?.timestamp ?? 0
-        let firstStamp = recents.last?.timestamp ?? 0
+    init(recents: UserMaimaiRecentScores, deltas: UserMaimaiPlayerInfos, calendar: Calendar = .current) {
+        let playsByDay = DayBuckets.group(recents, calendar: calendar) { $0.timestamp }
+        let lastDeltaByDay = DayBuckets.lastPerDay(deltas, calendar: calendar) { $0.timestamp }
         
-        // Truncate date to start and end of day respectively
-        var truncatedFirstStamp = Calendar.current.startOfDay(for: firstStamp.toDate()).timeIntervalSince1970
-        var dateComp = DateComponents()
-        dateComp.day = 1
-        dateComp.second = -1
-        let truncatedLatestStamp = (Calendar.current.date(byAdding: dateComp, to: Calendar.current.startOfDay(for: latestStamp.toDate())) ?? Date()).timeIntervalSince1970
-        
-        var t = truncatedFirstStamp
-        while t <= truncatedLatestStamp {
-            t += 86400
-            let playInDay = recents.filter { entry in
-                (truncatedFirstStamp...t).contains(TimeInterval(entry.timestamp))
-            }
-            if !playInDay.isEmpty {
-                // Filter recent logs
-                var record = CFQMaimaiDayRecord()
-                record.date = Date(timeIntervalSince1970: truncatedFirstStamp)
-                record.recentEntries = playInDay
+        for (day, plays) in playsByDay.sorted(by: { $0.key < $1.key }) {
+            var record = CFQMaimaiDayRecord()
+            record.date = day
+            record.recentEntries = plays
+            
+            if let last = lastDeltaByDay[day] {
+                record.latestDelta = last
                 
-                // Filter delta logs
-                // TODO: Fix slow toDate() function call
-                let latestDelta = deltas.filter { entry in
-                    return (truncatedFirstStamp...t).contains(TimeInterval(entry.timestamp))
-                }.last
-                if let last = latestDelta {
-                    record.latestDelta = last
+                if let secondLast = self.records.last?.latestDelta {
+                    record.hasDelta = true
                     
-                    // Calculate deltas
-                    if let secondLast = self.records.last?.latestDelta {
-                        record.hasDelta = true
-                        
-                        record.ratingDelta = last.rating - secondLast.rating
-                        record.pcDelta = last.playCount - secondLast.playCount
-                        // TODO: At lease get total achievements back
-                    }
+                    record.ratingDelta = last.rating - secondLast.rating
+                    record.pcDelta = last.playCount - secondLast.playCount
+                    // TODO: At lease get total achievements back
                 }
-                self.records.append(record)
             }
-            truncatedFirstStamp += 86400
+            self.records.append(record)
         }
         
         dayPlayed = self.records.count
-
     }
 }
 
@@ -103,52 +80,54 @@ struct CFQChunithmDayRecords: Codable {
     
     init() {}
     
-    init(recents: UserChunithmRecentScores, deltas: UserChunithmPlayerInfos) {
-        let latestStamp = recents.first?.timestamp ?? 0
-        let firstStamp = recents.last?.timestamp ?? 0
+    init(recents: UserChunithmRecentScores, deltas: UserChunithmPlayerInfos, calendar: Calendar = .current) {
+        let playsByDay = DayBuckets.group(recents, calendar: calendar) { $0.timestamp }
+        let lastDeltaByDay = DayBuckets.lastPerDay(deltas, calendar: calendar) { $0.timestamp }
         
-        // Truncate date to start and end of day respectively
-        var truncatedFirstStamp = Calendar.current.startOfDay(for: firstStamp.toDate()).timeIntervalSince1970
-        var dateComp = DateComponents()
-        dateComp.day = 1
-        dateComp.second = -1
-        let truncatedLatestStamp = (Calendar.current.date(byAdding: dateComp, to: Calendar.current.startOfDay(for: latestStamp.toDate())) ?? Date()).timeIntervalSince1970
-        
-        var t = truncatedFirstStamp
-        while t <= truncatedLatestStamp {
-            t += 86400
-            let playInDay = recents.filter { entry in
-                (truncatedFirstStamp...t).contains(TimeInterval(entry.timestamp))
-            }
-            if !playInDay.isEmpty {
-                // Filter recent logs
-                var record = CFQChunithmDayRecord()
-                record.date = Date(timeIntervalSince1970: truncatedFirstStamp)
-                record.recentEntries = playInDay
+        for (day, plays) in playsByDay.sorted(by: { $0.key < $1.key }) {
+            var record = CFQChunithmDayRecord()
+            record.date = day
+            record.recentEntries = plays
+            
+            if let last = lastDeltaByDay[day] {
+                record.latestDelta = last
                 
-                // Filter delta logs
-                let latestDelta = deltas.filter { entry in
-                    return (truncatedFirstStamp...t).contains(TimeInterval(entry.timestamp))
-                }.last
-                if let last = latestDelta {
-                    record.latestDelta = last
+                if let secondLast = self.records.last?.latestDelta {
+                    record.hasDelta = true
                     
-                    if let secondLast = self.records.last?.latestDelta {
-                        record.hasDelta = true
-                        
-                        record.ratingDelta = last.rating - secondLast.rating
-                        record.pcDelta = last.playCount - secondLast.playCount
-                        record.overpowerDelta = last.rawOverpower - secondLast.rawOverpower
-                        record.totalGoldDelta = last.totalGold - secondLast.totalGold
-                    }
+                    record.ratingDelta = last.rating - secondLast.rating
+                    record.pcDelta = last.playCount - secondLast.playCount
+                    record.overpowerDelta = last.rawOverpower - secondLast.rawOverpower
+                    record.totalGoldDelta = last.totalGold - secondLast.totalGold
                 }
-                
-                self.records.append(record)
             }
-            truncatedFirstStamp += 86400
+            
+            self.records.append(record)
         }
         
         dayPlayed = self.records.count
+    }
+}
+
+/// Buckets timestamped items by the calendar day (start of day) they fall in.
+private enum DayBuckets {
+    static func group<T>(_ items: [T], calendar: Calendar, timestamp: (T) -> Int) -> [Date: [T]] {
+        var result: [Date: [T]] = [:]
+        for item in items {
+            let day = calendar.startOfDay(for: Date(timeIntervalSince1970: TimeInterval(timestamp(item))))
+            result[day, default: []].append(item)
+        }
+        return result
+    }
+    
+    /// The last item (in array order) of each day.
+    static func lastPerDay<T>(_ items: [T], calendar: Calendar, timestamp: (T) -> Int) -> [Date: T] {
+        var result: [Date: T] = [:]
+        for item in items {
+            let day = calendar.startOfDay(for: Date(timeIntervalSince1970: TimeInterval(timestamp(item))))
+            result[day] = item
+        }
+        return result
     }
 }
 
