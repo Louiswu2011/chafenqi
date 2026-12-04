@@ -6,7 +6,7 @@
 import Foundation
 
 /// Everything `CFQNUser` needs from the network to refresh a user. Injectable so refresh ordering can be tested.
-protocol CFQNUserServices {
+protocol CFQNUserServices: Sendable {
     func checkPremium(token: String) async throws -> Bool
     func premiumExpireTime(token: String) async throws -> TimeInterval
     func fetchMaimai(token: String) async throws -> CFQNUser.Maimai
@@ -35,9 +35,8 @@ struct LiveCFQNUserServices: CFQNUserServices {
     }
 
     func fetchRemoteOptions(token: String) async -> CFQRemoteOptions {
-        let options = CFQRemoteOptions()
-        await options.sync(authToken: token)
-        return options
+        let snapshot = await CFQRemoteOptions.fetchSnapshot(authToken: token)
+        return CFQRemoteOptions(snapshot: snapshot)
     }
 
     func fetchUserId(token: String) async -> Int? {

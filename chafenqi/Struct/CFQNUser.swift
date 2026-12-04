@@ -196,6 +196,21 @@ class CFQNUser: ObservableObject {
         var custom: Custom = Custom()
         var isNotEmpty: Bool = false
 
+        enum CodingKeys: String, CodingKey {
+            case nickname, info, best, recent, extra, custom, isNotEmpty
+        }
+
+        init(from decoder: Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            self.nickname = try container.decode(String.self, forKey: .nickname)
+            self.info = try container.decode(UserMaimaiPlayerInfos.self, forKey: .info)
+            self.best = try container.decode(UserMaimaiBestScores.self, forKey: .best)
+            self.recent = try container.decode(UserMaimaiRecentScores.self, forKey: .recent)
+            self.extra = try container.decode(UserMaimaiExtra.self, forKey: .extra)
+            self.custom = try container.decodeIfPresent(Custom.self, forKey: .custom) ?? Custom()
+            self.isNotEmpty = try container.decode(Bool.self, forKey: .isNotEmpty)
+        }
+
         init(token: String) async throws {
             try await self.init(fetcher: CFQMaimaiServer(authToken: token))
         }
@@ -337,6 +352,22 @@ class CFQNUser: ObservableObject {
         var isNotEmpty: Bool = false
         var custom: Custom = Custom()
 
+        enum CodingKeys: String, CodingKey {
+            case nickname, info, best, recent, rating, extra, isNotEmpty, custom
+        }
+
+        init(from decoder: Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            self.nickname = try container.decode(String.self, forKey: .nickname)
+            self.info = try container.decode(UserChunithmPlayerInfos.self, forKey: .info)
+            self.best = try container.decode(UserChunithmBestScores.self, forKey: .best)
+            self.recent = try container.decode(UserChunithmRecentScores.self, forKey: .recent)
+            self.rating = try container.decode(UserChunithmRatingList.self, forKey: .rating)
+            self.extra = try container.decode(UserChunithmExtra.self, forKey: .extra)
+            self.isNotEmpty = try container.decode(Bool.self, forKey: .isNotEmpty)
+            self.custom = try container.decodeIfPresent(Custom.self, forKey: .custom) ?? Custom()
+        }
+
         init(token: String) async throws {
             try await self.init(fetcher: CFQChunithmServer(authToken: token))
         }
@@ -439,17 +470,17 @@ class CFQNUser: ObservableObject {
 
     func fetchUserData(ticket: RequestTicket) async throws {
         let token = ticket.token
-        publishLoadStatus("查询订阅状态...")
-        let premium = try await services.checkPremium(token: token)
-        print("[CFQNUser] Acquired premium status: \(premium.description)")
-        let premiumUntil = premium ? try await services.premiumExpireTime(token: token) : 0
+        let services = self.services
+        publishLoadStatus("获取游戏与账号数据...")
 
-        // Fetch both before touching the current data, so a failed refresh keeps what is on screen.
-        publishLoadStatus("获取舞萌DX数据...")
-        let newMaimai = try await services.fetchMaimai(token: token)
+        async let premiumTask = Self.fetchPremiumStatus(services: services, token: token)
+        async let maimaiTask = services.fetchMaimai(token: token)
+        async let chunithmTask = services.fetchChunithm(token: token)
+        async let optionsTask = services.fetchRemoteOptions(token: token)
+        async let userIdTask = services.fetchUserId(token: token)
 
-        publishLoadStatus("获取中二节奏数据...")
-        let newChunithm = try await services.fetchChunithm(token: token)
+        // Wait for both game payloads before touching current state, so any failure preserves what is on screen.
+        let (newMaimai, newChunithm) = try await (maimaiTask, chunithmTask)
         print("[CFQNUser] Fetched User Data.")
 
         publishLoadStatus("关联歌曲信息...")
@@ -458,12 +489,14 @@ class CFQNUser: ObservableObject {
             songs: self.data.maimai.songlist, musics: self.data.chunithm.musics,
             username: ticket.username, observer: prepareObserver)
 
-        publishLoadStatus("同步用户设置...")
-        let options = await services.fetchRemoteOptions(token: token)
-        let userId = await services.fetchUserId(token: token) ?? -1
-
         publishLoadStatus("同步本地存储...")
-        let encoded = await Self.encodeCaches(maimai: maimai, chunithm: chunithm)
+        async let encodedTask = Self.encodeCaches(maimai: maimai, chunithm: chunithm)
+
+        let (premium, premiumUntil) = try await premiumTask
+        let options = await optionsTask
+        let userId = await userIdTask ?? -1
+        let encoded = await encodedTask
+
         try commit(
             ticket: ticket, maimai: maimai, chunithm: chunithm, encodedCaches: encoded,
             remoteOptions: options,
@@ -498,11 +531,10 @@ class CFQNUser: ObservableObject {
         }
     }
 
-    /// Encodes the user caches off the main actor. Returns nil (and logs) on failure.
+    /// Encodes the slimmed user caches off the main actor. Returns nil (and logs) on failure.
     nonisolated static func encodeCaches(maimai: Maimai, chunithm: Chunithm) async -> (Data, Data)? {
         do {
-            let encoder = JSONEncoder()
-            return (try encoder.encode(maimai), try encoder.encode(chunithm))
+            return try CFQUserCache.encode(maimai: maimai, chunithm: chunithm)
         } catch {
             print("[CFQNUser] Failed to update cache: \(error.localizedDescription)")
             return nil
@@ -595,12 +627,22 @@ class CFQNUser: ObservableObject {
     /// Set while a background subscription re-check is pending; tests await it.
     private(set) var premiumRetryTask: Task<Void, Never>?
 
+    private nonisolated static func fetchPremiumStatus(
+        services: any CFQNUserServices, token: String
+    ) async throws -> (premium: Bool, until: TimeInterval) {
+        let premium = try await services.checkPremium(token: token)
+        print("[CFQNUser] Acquired premium status: \(premium.description)")
+        let until = premium ? try await services.premiumExpireTime(token: token) : 0
+        return (premium, until)
+    }
+
     /// Only an invalid token aborts; anything else (offline, timeout, 5xx) keeps the cached session.
-    /// `usedCachedPremium` tells the caller the subscription state was inferred, not confirmed.
-    private func resolvePremium(token: String) async throws -> (premium: Bool, until: TimeInterval, inferred: Bool) {
+    /// `inferred` tells the caller the subscription state was inferred, not confirmed.
+    private nonisolated static func resolvePremium(
+        token: String, services: any CFQNUserServices, cachedPremiumUntil: TimeInterval
+    ) async throws -> (premium: Bool, until: TimeInterval, inferred: Bool) {
         do {
-            let premium = try await services.checkPremium(token: token)
-            let until = premium ? try await services.premiumExpireTime(token: token) : 0
+            let (premium, until) = try await fetchPremiumStatus(services: services, token: token)
             return (premium, until, false)
         } catch CFQServerError.InvalidTokenError {
             throw CFQServerError.InvalidTokenError
@@ -617,28 +659,38 @@ class CFQNUser: ObservableObject {
         let ticket = beginRequest(username: self.username)
         let maiCacheData = cacheDefaults.data(forKey: "MaimaiCache") ?? Data()
         let chuCacheData = cacheDefaults.data(forKey: "ChunithmCache") ?? Data()
+        let services = self.services
+        let cachedUntil = self.cachedPremiumUntil
 
-        publishLoadStatus("查询订阅状态...")
-        let (premium, premiumUntil, inferred) = try await resolvePremium(token: ticket.token)
-        print("[CFQNUser] Acquired premium status: \(premium.description)")
-
-        publishLoadStatus("加载歌曲列表...")
-        self.data = try await persistentDataLoader(self)
-        let (cachedMaimai, cachedChunithm) = try await Self.decodeCaches(
+        publishLoadStatus("加载缓存与账号信息...")
+        async let premiumTask = Self.resolvePremium(
+            token: ticket.token, services: services, cachedPremiumUntil: cachedUntil)
+        async let decodedTask = Self.decodeCachesWithMigration(
             maimai: maiCacheData, chunithm: chuCacheData)
+        async let optionsTask = services.fetchRemoteOptions(token: ticket.token)
+        async let userIdTask = services.fetchUserId(token: ticket.token)
+
+        let loadedData = try await persistentDataLoader(self)
+        let (premium, premiumUntil, inferred) = try await premiumTask
+        guard isCurrent(ticket) else { throw CFQNUserError.StaleRequest }
+        let (cachedMaimai, cachedChunithm, needsMigration) = try await decodedTask
+        self.data = loadedData
         print("[CFQNUser] Loaded user cache.")
 
         publishLoadStatus("关联歌曲信息...")
         let (maimai, chunithm) = await Self.prepareDetached(
             maimai: cachedMaimai, chunithm: cachedChunithm,
-            songs: self.data.maimai.songlist, musics: self.data.chunithm.musics,
+            songs: loadedData.maimai.songlist, musics: loadedData.chunithm.musics,
             username: ticket.username, observer: prepareObserver)
 
-        publishLoadStatus("同步用户设置...")
-        let options = await services.fetchRemoteOptions(token: ticket.token)
-        let userId = await services.fetchUserId(token: ticket.token) ?? -1
+        let encoded: (Data, Data)? = needsMigration
+            ? await Self.encodeCaches(maimai: maimai, chunithm: chunithm)
+            : nil
 
-        let encoded = await Self.encodeCaches(maimai: maimai, chunithm: chunithm)
+        publishLoadStatus("同步用户设置...")
+        let options = await optionsTask
+        let userId = await userIdTask ?? -1
+
         try commit(
             ticket: ticket, maimai: maimai, chunithm: chunithm, encodedCaches: encoded,
             remoteOptions: options,
@@ -655,7 +707,9 @@ class CFQNUser: ObservableObject {
     /// Reuses the ticket from `loadFromCache` so it never makes a user-triggered refresh stale; it only
     /// writes while that ticket is still current (no logout, re-login or newer refresh in between).
     func retryPremium(ticket: RequestTicket) async {
-        guard let result = try? await resolvePremium(token: ticket.token), !result.inferred else { return }
+        guard let result = try? await Self.resolvePremium(
+            token: ticket.token, services: services, cachedPremiumUntil: cachedPremiumUntil
+        ), !result.inferred else { return }
         guard isCurrent(ticket) else { return }
         self.isPremium = result.premium
         self.premiumUntil = result.until
@@ -672,8 +726,15 @@ class CFQNUser: ObservableObject {
     // MARK: Post-Init
     /// Decodes the cached game data off the main actor.
     nonisolated static func decodeCaches(maimai: Data, chunithm: Data) async throws -> (Maimai, Chunithm) {
-        let decoder = JSONDecoder()
-        return (try decoder.decode(Maimai.self, from: maimai), try decoder.decode(Chunithm.self, from: chunithm))
+        let decoded = try await decodeCachesWithMigration(maimai: maimai, chunithm: chunithm)
+        return (decoded.maimai, decoded.chunithm)
+    }
+
+    /// Decodes slim or legacy cached game data off the main actor and reports whether migration rewrite is needed.
+    nonisolated static func decodeCachesWithMigration(maimai: Data, chunithm: Data) async throws
+        -> (maimai: Maimai, chunithm: Chunithm, needsMigration: Bool)
+    {
+        try CFQUserCache.decode(maimai: maimai, chunithm: chunithm)
     }
 
     /// Runs `prepare` on the global executor (a nonisolated async function never runs on the main actor).
