@@ -104,12 +104,17 @@ class CFQPersistentData: ObservableObject {
     }
 
     private func reloadMaimai() async throws {
-        self.maimai.loadedSongs = try await CFQMaimaiServer.fetchMusicData()
-        self.maimai.loadedVersions = try await CFQMaimaiServer.fetchVersionData()
-        self.maimai.loadedGenres = try await CFQMaimaiServer.fetchGenreData()
+        async let songsData = CFQMaimaiServer.fetchMusicData()
+        async let versionsData = CFQMaimaiServer.fetchVersionData()
+        async let genresData = CFQMaimaiServer.fetchGenreData()
 
+        let (songs, versions, genres) = try await (songsData, versionsData, genresData)
         let decoded = try await Self.decodeMaimai(
-            songs: maimai.loadedSongs, versions: maimai.loadedVersions, genres: maimai.loadedGenres)
+            songs: songs, versions: versions, genres: genres)
+
+        self.maimai.loadedSongs = songs
+        self.maimai.loadedVersions = versions
+        self.maimai.loadedGenres = genres
         applyMaimai(decoded: decoded)
     }
     
@@ -123,9 +128,18 @@ class CFQPersistentData: ObservableObject {
     }
     
     func loadFromCache() async throws {
-        try await loadMaimai()
-        try await loadChunithm()
-        
+        let songs = maimai.loadedSongs
+        let versions = maimai.loadedVersions
+        let genres = maimai.loadedGenres
+        let musics = chunithm.loadedMusics
+
+        async let decodedMai = Self.decodeMaimai(songs: songs, versions: versions, genres: genres)
+        async let decodedChu = Self.decodeChunithm(musics)
+
+        let (mai, chu) = try await (decodedMai, decodedChu)
+        applyMaimai(decoded: mai)
+        try applyChunithm(musics: chu)
+
         shouldReload = false
     }
     
@@ -143,7 +157,7 @@ class CFQPersistentData: ObservableObject {
     /// The closures default to the live server and `AppStorage` caches; tests inject their own.
     static func loadFromCacheOrRefresh(
         user: CFQNUser,
-        checkVersion: (String) async -> String? = { await CFQStatsServer.checkSongListVersion(tag: $0) },
+        checkVersion: @escaping @Sendable (String) async -> String? = { await CFQStatsServer.checkSongListVersion(tag: $0) },
         hasCache: () -> Bool = { Maimai.hasCache() && Chunithm.hasCache() },
         download: (CFQPersistentData) async throws -> Void = { try await $0.update() },
         loadCache: (CFQPersistentData) async throws -> Void = { try await $0.loadFromCache() }
@@ -151,9 +165,10 @@ class CFQPersistentData: ObservableObject {
         let data = CFQPersistentData()
         
         if user.shouldAutoUpdateSongList {
-            // Check for new updates
-            let latestMai = await checkVersion("maimai_song_list")
-            let latestChu = await checkVersion("chunithm_song_list")
+            // Check for new updates concurrently
+            async let latestMaiTask = checkVersion("maimai_song_list")
+            async let latestChuTask = checkVersion("chunithm_song_list")
+            let (latestMai, latestChu) = await (latestMaiTask, latestChuTask)
             
             let maiChanged = shouldRefresh(localVersion: user.maimaiSongListVersion, remoteVersion: latestMai)
             let chuChanged = shouldRefresh(localVersion: user.chunithmSongListVersion, remoteVersion: latestChu)
