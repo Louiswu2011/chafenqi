@@ -131,10 +131,10 @@ private enum DayBuckets {
     }
 }
 
-struct CFQMaimaiLevelRecords: Codable {
-    static let clearAchievements = [100.5...101.00, 100.0...100.4999, 99.5...99.9999, 99.0...99.4999, 98.0...98.9999, 97.0...97.9999, 0.0...96.9999]
-    static var maiLevelStrings: [String] {
+private enum LevelStrings {
+    static let all: [String] = {
         var strings = [String]()
+        strings.reserveCapacity(23)
         for i in 1...15 {
             strings.append("\(i)")
             if (7...14).contains(i) {
@@ -142,7 +142,32 @@ struct CFQMaimaiLevelRecords: Codable {
             }
         }
         return strings
+    }()
+
+    static let indexByString: [String: Int] = Dictionary(
+        uniqueKeysWithValues: all.enumerated().map { ($1, $0) }
+    )
+}
+
+private enum LevelBuckets {
+    static func addSong<Song>(
+        _ song: Song,
+        level: String,
+        seenMask: inout UInt64,
+        to buckets: inout [[Song]]
+    ) {
+        guard let bucketIndex = LevelStrings.indexByString[level] else { return }
+        let bit = UInt64(1) << bucketIndex
+        if (seenMask & bit) == 0 {
+            seenMask |= bit
+            buckets[bucketIndex].append(song)
+        }
     }
+}
+
+struct CFQMaimaiLevelRecords: Codable {
+    static let clearAchievements = [100.5...101.00, 100.0...100.4999, 99.5...99.9999, 99.0...99.4999, 98.0...98.9999, 97.0...97.9999, 0.0...96.9999]
+    static let maiLevelStrings: [String] = LevelStrings.all
     
     struct CFQMaimaiLevelRecord: Codable {
         struct CFQMaimaiGradeRecord: Codable {
@@ -155,6 +180,11 @@ struct CFQMaimaiLevelRecords: Codable {
                 }
                 count = songs.count
             }
+            
+            init(songs: UserMaimaiBestScores) {
+                self.songs = songs
+                self.count = songs.count
+            }
         }
         
         var count: Int = 0
@@ -164,38 +194,89 @@ struct CFQMaimaiLevelRecords: Codable {
         var ratios: [Double] = []
         
         init(index: Int, best: UserMaimaiBestScores, songData: [MaimaiSongData]) {
-            let songs = best.filter {
-                guard let song = $0.associatedSong else {
-                    return false
+            let levelString = CFQMaimaiLevelRecords.maiLevelStrings[index]
+            var levelBest: UserMaimaiBestScores = []
+            var playedCoverIds: Set<Int> = []
+            for entry in best {
+                guard let song = entry.associatedSong,
+                      let level = song.level[orNil: entry.levelIndex],
+                      level == levelString else {
+                    continue
                 }
-                
-                guard let level = song.level[orNil: $0.levelIndex] else {
-                    return false
+                levelBest.append(entry)
+                playedCoverIds.insert(song.coverId)
+            }
+            let levelSongs = songData.filter { $0.level.contains(levelString) }
+            self.init(
+                levelString: levelString,
+                levelSongs: levelSongs,
+                levelBest: levelBest,
+                playedCoverIds: playedCoverIds
+            )
+        }
+        
+        init(
+            levelString: String,
+            levelSongs: [MaimaiSongData],
+            levelBest: UserMaimaiBestScores,
+            playedCoverIds: Set<Int>
+        ) {
+            self.levelString = levelString
+            self.noRecordSongs = levelSongs.filter { !playedCoverIds.contains($0.coverId) }
+            
+            let ranges = CFQMaimaiLevelRecords.clearAchievements
+            var gradeBuckets: [UserMaimaiBestScores] = Array(repeating: [], count: ranges.count)
+            for entry in levelBest {
+                let achievements = entry.achievements
+                for (gradeIndex, range) in ranges.enumerated() {
+                    if range.contains(achievements) {
+                        gradeBuckets[gradeIndex].append(entry)
+                        break
+                    }
                 }
-                
-                return level == CFQMaimaiLevelRecords.maiLevelStrings[index]
             }
-            self.levelString = CFQMaimaiLevelRecords.maiLevelStrings[index]
-            let playedIdList = songs.compactMap { $0.associatedSong?.coverId ?? 0 }
-            let filteredData = songData.filter {
-                $0.level.contains(levelString)
-            }
-            self.noRecordSongs = filteredData.filter {
-                !playedIdList.contains($0.coverId)
-            }
-            for range in CFQMaimaiLevelRecords.clearAchievements {
-                grades.append(CFQMaimaiGradeRecord(range: range, best: songs))
-            }
-            self.count = filteredData.count
-            self.ratios = grades.compactMap { Double($0.count) / Double(self.count) }
+            self.grades = gradeBuckets.map { CFQMaimaiGradeRecord(songs: $0) }
+            self.count = levelSongs.count
+            self.ratios = self.grades.map { Double($0.count) / Double(self.count) }
         }
     }
     
     var levels: [CFQMaimaiLevelRecord] = []
     
     init(songs: [MaimaiSongData], best: UserMaimaiBestScores) {
-        for level in CFQMaimaiLevelRecords.maiLevelStrings.indices {
-            levels.append(CFQMaimaiLevelRecord(index: level, best: best, songData: songs))
+        let levelStrings = Self.maiLevelStrings
+        let levelCount = levelStrings.count
+        let levelIndexMap = LevelStrings.indexByString
+        
+        var bestByLevel: [UserMaimaiBestScores] = Array(repeating: [], count: levelCount)
+        var playedCoverIdsByLevel: [Set<Int>] = Array(repeating: [], count: levelCount)
+        
+        for entry in best {
+            guard let song = entry.associatedSong,
+                  let level = song.level[orNil: entry.levelIndex],
+                  let bucketIndex = levelIndexMap[level] else {
+                continue
+            }
+            bestByLevel[bucketIndex].append(entry)
+            playedCoverIdsByLevel[bucketIndex].insert(song.coverId)
+        }
+        
+        var songsByLevel: [[MaimaiSongData]] = Array(repeating: [], count: levelCount)
+        precondition(levelCount <= 64, "Level bitmask expects <= 64 levels")
+        for song in songs {
+            var seenMask: UInt64 = 0
+            for level in song.level {
+                LevelBuckets.addSong(song, level: level, seenMask: &seenMask, to: &songsByLevel)
+            }
+        }
+        
+        self.levels = (0..<levelCount).map { index in
+            CFQMaimaiLevelRecord(
+                levelString: levelStrings[index],
+                levelSongs: songsByLevel[index],
+                levelBest: bestByLevel[index],
+                playedCoverIds: playedCoverIdsByLevel[index]
+            )
         }
     }
     
@@ -203,16 +284,7 @@ struct CFQMaimaiLevelRecords: Codable {
 }
 
 struct CFQChunithmLevelRecords: Codable {
-    static var chuLevelStrings: [String] {
-        var strings = [String]()
-        for i in 1...15 {
-            strings.append("\(i)")
-            if (7...14).contains(i) {
-                strings.append("\(i)+")
-            }
-        }
-        return strings
-    }
+    static let chuLevelStrings: [String] = LevelStrings.all
     
     var levels: [CFQChunithmLevelRecord] = []
     
@@ -224,26 +296,77 @@ struct CFQChunithmLevelRecords: Codable {
         var ratios: [Double] = []
         
         init(level: String, best: UserChunithmBestScores, songData: [ChunithmMusicData]) {
-            self.levelString = level
-            let songs = best.filter {
-                ($0.associatedSong?.charts.getChartFromIndex($0.levelIndex).level ?? "") == level
+            var playedMusicIds: Set<Int> = []
+            for entry in best {
+                guard let song = entry.associatedSong,
+                      let entryLevel = CFQChunithmLevelRecords.chartLevel(for: song, levelIndex: entry.levelIndex),
+                      entryLevel == level else {
+                    continue
+                }
+                playedMusicIds.insert(song.musicID)
             }
-            let playedIdList = songs.compactMap { $0.associatedSong?.musicID ?? 0 }
-            let filteredData = songData.filter {
-                $0.charts.levels.contains(levelString)
+            let levelSongs = songData.filter { song in
+                song.charts.basic.level == level
+                    || song.charts.advanced.level == level
+                    || song.charts.expert.level == level
+                    || song.charts.master.level == level
+                    || song.charts.ultima.level == level
             }
-            self.noRecordSongs = filteredData.filter {
-                !playedIdList.contains($0.musicID)
-            }
+            self.init(levelString: level, levelSongs: levelSongs, playedMusicIds: playedMusicIds)
+        }
+        
+        init(levelString: String, levelSongs: [ChunithmMusicData], playedMusicIds: Set<Int>) {
+            self.levelString = levelString
+            self.noRecordSongs = levelSongs.filter { !playedMusicIds.contains($0.musicID) }
         }
     }
     
     init(songs: [ChunithmMusicData], best: UserChunithmBestScores) {
-        for level in CFQChunithmLevelRecords.chuLevelStrings {
-            levels.append(CFQChunithmLevelRecord(level: level, best: best, songData: songs))
+        let levelStrings = Self.chuLevelStrings
+        let levelCount = levelStrings.count
+        let levelIndexMap = LevelStrings.indexByString
+        
+        var playedMusicIdsByLevel: [Set<Int>] = Array(repeating: [], count: levelCount)
+        for entry in best {
+            guard let song = entry.associatedSong,
+                  let level = Self.chartLevel(for: song, levelIndex: entry.levelIndex),
+                  let bucketIndex = levelIndexMap[level] else {
+                continue
+            }
+            playedMusicIdsByLevel[bucketIndex].insert(song.musicID)
+        }
+        
+        var songsByLevel: [[ChunithmMusicData]] = Array(repeating: [], count: levelCount)
+        precondition(levelCount <= 64, "Level bitmask expects <= 64 levels")
+        for song in songs {
+            var seenMask: UInt64 = 0
+            LevelBuckets.addSong(song, level: song.charts.basic.level, seenMask: &seenMask, to: &songsByLevel)
+            LevelBuckets.addSong(song, level: song.charts.advanced.level, seenMask: &seenMask, to: &songsByLevel)
+            LevelBuckets.addSong(song, level: song.charts.expert.level, seenMask: &seenMask, to: &songsByLevel)
+            LevelBuckets.addSong(song, level: song.charts.master.level, seenMask: &seenMask, to: &songsByLevel)
+            LevelBuckets.addSong(song, level: song.charts.ultima.level, seenMask: &seenMask, to: &songsByLevel)
+        }
+        
+        self.levels = (0..<levelCount).map { index in
+            CFQChunithmLevelRecord(
+                levelString: levelStrings[index],
+                levelSongs: songsByLevel[index],
+                playedMusicIds: playedMusicIdsByLevel[index]
+            )
         }
     }
     
     init() {}
+    
+    private static func chartLevel(for song: ChunithmMusicData, levelIndex: Int) -> String? {
+        switch levelIndex {
+        case 0: return song.charts.basic.level
+        case 1: return song.charts.advanced.level
+        case 2: return song.charts.expert.level
+        case 3: return song.charts.master.level
+        case 4: return song.charts.ultima.level
+        default: return nil
+        }
+    }
 }
 
