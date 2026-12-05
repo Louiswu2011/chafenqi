@@ -8,7 +8,7 @@
 import SwiftUI
 
 struct DeltaListView: View {
-    @ObservedObject var user = CFQNUser()
+    @ObservedObject var user: CFQNUser
     
     @State var deltaCount = 0
     @State var playCount = 0
@@ -223,6 +223,6 @@ struct DeltaList: View {
 
 struct DeltaListView_Previews: PreviewProvider {
     static var previews: some View {
-        DeltaListView()
+        DeltaListView(user: CFQNUser())
     }
 }

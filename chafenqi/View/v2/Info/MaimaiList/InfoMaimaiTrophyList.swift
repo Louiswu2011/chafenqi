@@ -23,7 +23,7 @@ struct InfoMaimaiTrophyList: View {
     
     var body: some View {
         Form {
-            ForEach(Array(group.keys).sorted(by: { a, b in a.significance < b.significance }), id: \.hashValue) { type in
+            ForEach(Array(group.keys).sorted(by: { a, b in a.significance < b.significance }), id: \.self) { type in
                 Section {
                     ForEach(group[type]!, id: \.name) { trophy in
                         HStack {

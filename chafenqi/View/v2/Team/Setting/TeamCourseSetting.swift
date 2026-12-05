@@ -42,7 +42,7 @@ struct TeamCourseSettingView: View {
                     showCourseNameAlert.toggle()
                 }
                 Picker("生命值", selection: $courseHealth) {
-                    ForEach(healthChoice, id: \.hashValue) { health in
+                    ForEach(healthChoice, id: \.self) { health in
                         Text(health)
                             .tag(health)
                     }

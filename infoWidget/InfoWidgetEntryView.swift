@@ -251,19 +251,9 @@ struct WidgetBackgroundView: View {
                 LinearGradient(colors: entry.configuration.currentMode == .chunithm ? [nameplateChuniColorTop, nameplateChuniColorBottom] : [nameplateMaiColorTop, nameplateMaiColorBottom], startPoint: .top, endPoint: .bottom)
             }
         } else if size == .systemSmall {
-            if let custom = entry.custom, let colors = entry.configuration.currentMode == .chunithm ? custom.chuColor : custom.maiColor {
-                LinearGradient(
-                    colors:
-                        [Color(red: Double(colors.first?[0] ?? 0),
-                               green: Double(colors.first?[1] ?? 0),
-                               blue: Double(colors.first?[2] ?? 0),
-                               opacity: Double(colors.first?[3] ?? 0)),
-                         Color(red: Double(colors.last?[0] ?? 0),
-                               green: Double(colors.last?[1] ?? 0),
-                               blue: Double(colors.last?[2] ?? 0),
-                               opacity: Double(colors.last?[3] ?? 0))],
-                    startPoint: .top,
-                    endPoint: .bottom)
+            let stored = entry.configuration.currentMode == .chunithm ? entry.custom?.chuColor : entry.custom?.maiColor
+            if let colors = WidgetData.Customization.backgroundGradient(stored) {
+                LinearGradient(colors: colors, startPoint: .top, endPoint: .bottom)
             } else {
                 LinearGradient(colors: entry.configuration.currentMode == .chunithm ? [nameplateChuniColorTop, nameplateChuniColorBottom] : [nameplateMaiColorTop, nameplateMaiColorBottom], startPoint: .top, endPoint: .bottom)
             }

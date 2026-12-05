@@ -18,6 +18,10 @@ struct CFQTeamServer {
     static let encoder = JSONEncoder()
     static let decoder = JSONDecoder()
 
+    static func decodeTextResponse(_ data: Data) -> String {
+        String(decoding: data, as: UTF8.self)
+    }
+
     
     static private func fetchFromServer(
         method: String,
@@ -179,7 +183,7 @@ struct CFQTeamServer {
                 payload: try encoder.encode(payload),
                 token: authToken
             )
-            return String(data: data, encoding: .utf8)!
+            return decodeTextResponse(data)
         } catch {
             print("Failed to create team: \(error)")
             return "未知错误，请联系开发者。"
@@ -200,7 +204,7 @@ struct CFQTeamServer {
                 method: "POST",
                 path: "apply"
             )
-            return String(data: data, encoding: .utf8)!
+            return decodeTextResponse(data)
         } catch {
             print("Failed to apply for team: \(error)")
             return "未知错误，请联系开发者。"
@@ -220,7 +224,7 @@ struct CFQTeamServer {
                 method: "DELETE",
                 path: "leave"
             )
-            return String(data: data, encoding: .utf8)!
+            return decodeTextResponse(data)
         } catch {
             print("Failed to leave team: \(error)")
             return "未知错误，请联系开发者。"
@@ -265,7 +269,7 @@ struct CFQTeamServer {
                 path: "bulletin",
                 payload: payload
             )
-            return String(data: data, encoding: .utf8)!
+            return decodeTextResponse(data)
         } catch {
             print("Failed to add team bulletin board entry: \(error)")
             return "未知错误，请联系开发者：\(error)"
@@ -287,7 +291,7 @@ struct CFQTeamServer {
                 path: "bulletin",
                 queries: [URLQueryItem(name: "id", value: String(entryId))]
             )
-            return String(data: data, encoding: .utf8)!
+            return decodeTextResponse(data)
         } catch {
             print("Failed to delete team bulletin board entry: \(error)")
             return "未知错误，请联系开发者：\(error)"
@@ -312,7 +316,7 @@ struct CFQTeamServer {
                 path: "admin/member/accept",
                 payload: payload
             )
-            return String(data: data, encoding: .utf8)!
+            return decodeTextResponse(data)
         } catch {
             print("Failed to accept member: \(error)")
             return "未知错误，请联系开发者：\(error)"
@@ -337,7 +341,7 @@ struct CFQTeamServer {
                 path: "admin/member/reject",
                 payload: payload
             )
-            return String(data: data, encoding: .utf8)!
+            return decodeTextResponse(data)
         } catch {
             print("Failed to reject member: \(error)")
             return "未知错误，请联系开发者：\(error)"
@@ -359,7 +363,7 @@ struct CFQTeamServer {
                 path: "admin/member/kick",
                 queries: [URLQueryItem(name: "userId", value: String(memberId))]
             )
-            return String(data: data, encoding: .utf8)!
+            return decodeTextResponse(data)
         } catch {
             print("Failed to kick member: \(error)")
             return "未知错误，请联系开发者：\(error)"
@@ -384,7 +388,7 @@ struct CFQTeamServer {
                 path: "admin/member/transfer",
                 payload: payload
             )
-            return String(data: data, encoding: .utf8)!
+            return decodeTextResponse(data)
         } catch {
             print("Failed to transfer ownership: \(error)")
             return "未知错误，请联系开发者：\(error)"
