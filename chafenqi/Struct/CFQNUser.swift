@@ -21,15 +21,6 @@ class CFQNUser: ObservableObject {
     @AppStorage("JWT") var jwtToken = ""
     @AppStorage("widgetCustomization") var widgetCustom = Data()
 
-    /// Stored in `cacheDefaults` (`.standard` in the app) so tests can use a throwaway suite.
-    var maimaiSongListVersion: String {
-        get { cacheDefaults.string(forKey: "maimaiSongListVersion") ?? "" }
-        set { cacheDefaults.set(newValue, forKey: "maimaiSongListVersion") }
-    }
-    var chunithmSongListVersion: String {
-        get { cacheDefaults.string(forKey: "chunithmSongListVersion") ?? "" }
-        set { cacheDefaults.set(newValue, forKey: "chunithmSongListVersion") }
-    }
     /// Subscription expiry (seconds) from the last successful commit; 0 when unknown or not premium.
     var cachedPremiumUntil: TimeInterval {
         get { cacheDefaults.double(forKey: "cachedPremiumUntil") }
@@ -436,8 +427,13 @@ class CFQNUser: ObservableObject {
     var services: CFQNUserServices = LiveCFQNUserServices()
     /// Where credentials for the widget go.
     var sharedDefaults: UserDefaults = sharedContainer
-    /// Where `MaimaiCache`/`ChunithmCache` go.
+    /// Legacy migration and small cache metadata use preferences. Snapshots live in Application Support.
     var cacheDefaults: UserDefaults = .standard
+    var cacheDirectory = CFQLocalJSON.directory
+    let songCatalogLoader = CFQPersistentData.Loader()
+
+    var scoreCacheFile: URL { cacheDirectory.appendingPathComponent(CFQUserCache.fileName) }
+    private var scoreCacheGeneration: String { cacheDefaults.string(forKey: CFQUserCache.generationKey) ?? "" }
     /// Loads the song list data on launch; tests replace it.
     var persistentDataLoader: (CFQNUser) async throws -> CFQPersistentData = { user in
         try await .loadFromCacheOrRefresh(user: user)
@@ -471,6 +467,7 @@ class CFQNUser: ObservableObject {
     func fetchUserData(ticket: RequestTicket) async throws {
         let token = ticket.token
         let services = self.services
+        let generation = scoreCacheGeneration
         publishLoadStatus("获取游戏与账号数据...")
 
         async let premiumTask = Self.fetchPremiumStatus(services: services, token: token)
@@ -490,7 +487,8 @@ class CFQNUser: ObservableObject {
             username: ticket.username, observer: prepareObserver)
 
         publishLoadStatus("同步本地存储...")
-        async let encodedTask = Self.encodeCaches(maimai: maimai, chunithm: chunithm)
+        async let encodedTask = Self.encodeCaches(
+            username: ticket.username, generation: generation, maimai: maimai, chunithm: chunithm)
 
         let (premium, premiumUntil) = try await premiumTask
         let options = await optionsTask
@@ -506,7 +504,7 @@ class CFQNUser: ObservableObject {
 
     /// Applies a finished refresh. The only place where refreshed data reaches `self`, the App Group and the cache.
     func commit(
-        ticket: RequestTicket, maimai: Maimai, chunithm: Chunithm, encodedCaches: (Data, Data)?,
+        ticket: RequestTicket, maimai: Maimai, chunithm: Chunithm, encodedCaches: Data?,
         remoteOptions: CFQRemoteOptions,
         userId: Int, isPremium: Bool, premiumUntil: TimeInterval
     ) throws {
@@ -524,17 +522,25 @@ class CFQNUser: ObservableObject {
         sharedDefaults.set(ticket.username, forKey: "currentUser")
         print("[CFQNUser] Set jwt token and username to \(ticket.username).")
 
-        if let (maiData, chuData) = encodedCaches {
-            cacheDefaults.set(maiData, forKey: "MaimaiCache")
-            cacheDefaults.set(chuData, forKey: "ChunithmCache")
-            print("[CFQNUser] Saved data to cache.")
+        if let encodedCaches {
+            do {
+                try CFQLocalJSON.write(encodedCaches, to: scoreCacheFile)
+                CFQUserCache.removeLegacyCache(from: cacheDefaults)
+                print("[CFQNUser] Saved data to cache.")
+            } catch {
+                print("[CFQNUser] Failed to save score cache: \(error)")
+            }
         }
     }
 
     /// Encodes the slimmed user caches off the main actor. Returns nil (and logs) on failure.
-    nonisolated static func encodeCaches(maimai: Maimai, chunithm: Chunithm) async -> (Data, Data)? {
+    nonisolated static func encodeCaches(
+        username: String, generation: String, maimai: Maimai, chunithm: Chunithm
+    ) async -> Data? {
         do {
-            return try CFQUserCache.encode(maimai: maimai, chunithm: chunithm)
+            return try JSONEncoder().encode(CFQUserCache.Snapshot(
+                username: username, generation: generation,
+                maimai: .init(maimai), chunithm: .init(chunithm)))
         } catch {
             print("[CFQNUser] Failed to update cache: \(error.localizedDescription)")
             return nil
@@ -582,19 +588,37 @@ class CFQNUser: ObservableObject {
 
     func login(username: String, forceReload: Bool = false) async throws {
         let loginTrace = Performance.startTrace(name: "login")
+        defer { loginTrace?.stop() }
         // Requests started before this login must not land on the new account.
         invalidateSession()
-        publishLoadStatus("检查持久化数据...")
-        self.data = try await forceReload ? .forceRefresh() : .loadFromCacheOrRefresh(user: self)
-
+        if self.username != username {
+            clearScoreCache(defaults: cacheDefaults)
+            cachedPremiumUntil = 0
+        }
         let ticket = beginRequest(username: username)
+        publishLoadStatus("检查持久化数据...")
+        let catalog = try await forceReload ? CFQPersistentData.forceRefresh(user: self) : persistentDataLoader(self)
+        guard isCurrent(ticket) else { throw CFQNUserError.StaleRequest }
+        self.data = catalog
         try await fetchUserData(ticket: ticket)
+        guard isCurrent(ticket) else { throw CFQNUserError.StaleRequest }
 
         OneSignal.setExternalUserId(username)
         Analytics.setUserID(username)
 
         print("[CFQNUser] Saved game data cache.")
-        loginTrace?.stop()
+    }
+
+    private func clearScoreCache(defaults: UserDefaults) {
+        // Invalidate the old file even if a disk error prevents its removal.
+        defaults.set(UUID().uuidString, forKey: CFQUserCache.generationKey)
+        CFQUserCache.removeLegacyCache(from: defaults)
+        do {
+            try FileManager.default.removeItem(at: scoreCacheFile)
+        } catch let error as CocoaError where error.code == .fileNoSuchFile {
+        } catch {
+            print("[CFQNUser] Failed to delete score cache: \(error)")
+        }
     }
 
     func logout(sharedDefaults: UserDefaults? = nil, cacheDefaults: UserDefaults? = nil) {
@@ -602,8 +626,7 @@ class CFQNUser: ObservableObject {
         invalidateSession()
         let shared = sharedDefaults ?? self.sharedDefaults
         let cache = cacheDefaults ?? self.cacheDefaults
-        cache.set(Data(), forKey: "MaimaiCache")
-        cache.set(Data(), forKey: "ChunithmCache")
+        clearScoreCache(defaults: cache)
         cache.set(0.0, forKey: "cachedPremiumUntil")
         self.jwtToken = ""
         self.username = ""
@@ -657,23 +680,29 @@ class CFQNUser: ObservableObject {
     func loadFromCache() async throws {
         let start = Date().timeIntervalSince1970
         let ticket = beginRequest(username: self.username)
-        let maiCacheData = cacheDefaults.data(forKey: "MaimaiCache") ?? Data()
-        let chuCacheData = cacheDefaults.data(forKey: "ChunithmCache") ?? Data()
+        let generation = scoreCacheGeneration
+        let file = scoreCacheFile
+        let legacyOwner = sharedDefaults.string(forKey: "currentUser") ?? ticket.username
+        let usesLegacyCache = generation.isEmpty && legacyOwner == ticket.username
+        let maiCacheData = usesLegacyCache ? cacheDefaults.data(forKey: CFQUserCache.maimaiLegacyKey) : nil
+        let chuCacheData = usesLegacyCache ? cacheDefaults.data(forKey: CFQUserCache.chunithmLegacyKey) : nil
         let services = self.services
         let cachedUntil = self.cachedPremiumUntil
 
         publishLoadStatus("加载缓存与账号信息...")
         async let premiumTask = Self.resolvePremium(
             token: ticket.token, services: services, cachedPremiumUntil: cachedUntil)
-        async let decodedTask = Self.decodeCachesWithMigration(
-            maimai: maiCacheData, chunithm: chuCacheData)
+        async let decodedTask = CFQUserCache.load(
+            file: file, username: ticket.username, generation: generation,
+            legacyMaimai: maiCacheData, legacyChunithm: chuCacheData)
         async let optionsTask = services.fetchRemoteOptions(token: ticket.token)
         async let userIdTask = services.fetchUserId(token: ticket.token)
 
         let loadedData = try await persistentDataLoader(self)
         let (premium, premiumUntil, inferred) = try await premiumTask
         guard isCurrent(ticket) else { throw CFQNUserError.StaleRequest }
-        let (cachedMaimai, cachedChunithm, needsMigration) = try await decodedTask
+        let (cachedMaimai, cachedChunithm, migration) = try await decodedTask
+        guard isCurrent(ticket) else { throw CFQNUserError.StaleRequest }
         self.data = loadedData
         print("[CFQNUser] Loaded user cache.")
 
@@ -683,18 +712,18 @@ class CFQNUser: ObservableObject {
             songs: loadedData.maimai.songlist, musics: loadedData.chunithm.musics,
             username: ticket.username, observer: prepareObserver)
 
-        let encoded: (Data, Data)? = needsMigration
-            ? await Self.encodeCaches(maimai: maimai, chunithm: chunithm)
-            : nil
-
         publishLoadStatus("同步用户设置...")
         let options = await optionsTask
         let userId = await userIdTask ?? -1
 
         try commit(
-            ticket: ticket, maimai: maimai, chunithm: chunithm, encodedCaches: encoded,
+            ticket: ticket, maimai: maimai, chunithm: chunithm, encodedCaches: migration.data,
             remoteOptions: options,
             userId: userId, isPremium: premium, premiumUntil: premiumUntil)
+        if case .alreadyOnDisk = migration {
+            // A previous launch may have stopped between the atomic file write and this cleanup.
+            CFQUserCache.removeLegacyCache(from: cacheDefaults)
+        }
         if inferred {
             // Not awaited: the app must open from the cache even while the server is unreachable.
             premiumRetryTask = Task { await self.retryPremium(ticket: ticket) }
@@ -724,19 +753,6 @@ class CFQNUser: ObservableObject {
     }
 
     // MARK: Post-Init
-    /// Decodes the cached game data off the main actor.
-    nonisolated static func decodeCaches(maimai: Data, chunithm: Data) async throws -> (Maimai, Chunithm) {
-        let decoded = try await decodeCachesWithMigration(maimai: maimai, chunithm: chunithm)
-        return (decoded.maimai, decoded.chunithm)
-    }
-
-    /// Decodes slim or legacy cached game data off the main actor and reports whether migration rewrite is needed.
-    nonisolated static func decodeCachesWithMigration(maimai: Data, chunithm: Data) async throws
-        -> (maimai: Maimai, chunithm: Chunithm, needsMigration: Bool)
-    {
-        try CFQUserCache.decode(maimai: maimai, chunithm: chunithm)
-    }
-
     /// Runs `prepare` on the global executor (a nonisolated async function never runs on the main actor).
     /// Only value types go in, so the main-actor `CFQPersistentData` never leaves its isolation.
     nonisolated static func prepareDetached(

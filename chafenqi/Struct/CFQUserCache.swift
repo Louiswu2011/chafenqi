@@ -312,63 +312,67 @@ enum CFQUserCache {
         }
     }
 
-    static func encode(maimai: CFQNUser.Maimai, chunithm: CFQNUser.Chunithm) throws -> (Data, Data) {
-        let encoder = JSONEncoder()
-        return (
-            try encoder.encode(MaimaiCachePayload(maimai)),
-            try encoder.encode(ChunithmCachePayload(chunithm))
-        )
+
+    struct Snapshot: Codable {
+        let username: String
+        let generation: String
+        let maimai: MaimaiCachePayload
+        let chunithm: ChunithmCachePayload
     }
 
-    static func decode(maimai maiData: Data, chunithm chuData: Data) throws
-        -> (maimai: CFQNUser.Maimai, chunithm: CFQNUser.Chunithm, needsMigration: Bool)
-    {
-        let decoder = JSONDecoder()
-        let maiPayload = try decoder.decode(MaimaiCachePayload.self, from: maiData)
-        let chuPayload = try decoder.decode(ChunithmCachePayload.self, from: chuData)
-        let needsMigration = hasLegacyFields(in: maiData) || hasLegacyFields(in: chuData)
-        return (maiPayload.toMaimai(), chuPayload.toChunithm(), needsMigration)
+    static let fileName = "user-scores.json"
+    static let maimaiLegacyKey = "MaimaiCache"
+    static let chunithmLegacyKey = "ChunithmCache"
+    static let generationKey = "scoreCacheGeneration"
+
+    static func removeLegacyCache(from defaults: UserDefaults) {
+        defaults.removeObject(forKey: maimaiLegacyKey)
+        defaults.removeObject(forKey: chunithmLegacyKey)
     }
 
-    /// Scans raw UTF-8 JSON bytes for legacy keys (`"custom"`, `"associatedSong"`, `"associatedBestEntry"`)
-    /// so we avoid parsing discarded subtrees just to check whether a cache rewrite is needed.
-    static func hasLegacyFields(in data: Data) -> Bool {
-        containsJSONKey("custom", in: data)
-            || containsJSONKey("associatedSong", in: data)
-            || containsJSONKey("associatedBestEntry", in: data)
-    }
+    enum Migration {
+        case alreadyOnDisk
+        case fromPreferences(Data?)
 
-    private static func containsJSONKey(_ key: String, in data: Data) -> Bool {
-        let quoted = Data("\"\(key)\"".utf8)
-        var searchStart = data.startIndex
-        while let range = data.range(of: quoted, in: searchStart..<data.endIndex) {
-            var backslashCount = 0
-            var cursor = range.lowerBound
-            while cursor > data.startIndex {
-                let prev = data.index(before: cursor)
-                if data[prev] == 0x5C {
-                    backslashCount += 1
-                    cursor = prev
-                } else {
-                    break
-                }
-            }
-            if backslashCount % 2 == 0 {
-                var after = range.upperBound
-                while after < data.endIndex {
-                    let byte = data[after]
-                    if byte == 0x20 || byte == 0x09 || byte == 0x0A || byte == 0x0D {
-                        after = data.index(after: after)
-                    } else {
-                        if byte == 0x3A {
-                            return true
-                        }
-                        break
-                    }
-                }
-            }
-            searchStart = range.upperBound
+        var data: Data? {
+            guard case .fromPreferences(let data) = self else { return nil }
+            return data
         }
-        return false
+    }
+
+    static func load(
+        file: URL, username: String, generation: String, legacyMaimai: Data?, legacyChunithm: Data?
+    ) async throws -> (maimai: CFQNUser.Maimai, chunithm: CFQNUser.Chunithm, migration: Migration) {
+        let decoder = JSONDecoder()
+        let fileData: Data
+        do {
+            fileData = try Data(contentsOf: file)
+        } catch let error as CocoaError where error.code == .fileReadNoSuchFile {
+            // Legacy values are only accepted while migrating an installation that has
+            // never saved a combined snapshot for this account.
+            guard let legacyMaimai, let legacyChunithm else { throw error }
+            let snapshot = Snapshot(
+                username: username, generation: generation,
+                maimai: try decoder.decode(MaimaiCachePayload.self, from: legacyMaimai),
+                chunithm: try decoder.decode(ChunithmCachePayload.self, from: legacyChunithm))
+            return (snapshot.maimai.toMaimai(), snapshot.chunithm.toChunithm(), .fromPreferences(try? JSONEncoder().encode(snapshot)))
+        }
+        let snapshot = try decoder.decode(Snapshot.self, from: fileData)
+        guard snapshot.username == username, snapshot.generation == generation else {
+            throw CocoaError(.fileReadNoSuchFile)
+        }
+        return (snapshot.maimai.toMaimai(), snapshot.chunithm.toChunithm(), .alreadyOnDisk)
+    }
+}
+
+enum CFQLocalJSON {
+    static var directory: URL {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("ChafenqiCache", isDirectory: true)
+    }
+
+    static func write(_ data: Data, to file: URL) throws {
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try data.write(to: file, options: .atomic)
     }
 }

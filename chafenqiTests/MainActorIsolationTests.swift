@@ -34,6 +34,7 @@ private final class ThreadRecorder: @unchecked Sendable {
 
 @MainActor
 final class MainActorIsolationTests: XCTestCase {
+    private let cacheDirectory = makeTestCacheDirectory()
     private var shared: UserDefaults!
     private var cache: UserDefaults!
     private var names: [String] = []
@@ -49,6 +50,7 @@ final class MainActorIsolationTests: XCTestCase {
         names.forEach { UserDefaults.standard.removePersistentDomain(forName: $0) }
         UserDefaults.standard.removeObject(forKey: "JWT")
         UserDefaults.standard.removeObject(forKey: "CFQUsername")
+        try? FileManager.default.removeItem(at: cacheDirectory)
         super.tearDown()
     }
 
@@ -58,6 +60,7 @@ final class MainActorIsolationTests: XCTestCase {
         user.jwtToken = "tok"
         user.username = "U"
         user.cacheDefaults = cache
+        user.cacheDirectory = cacheDirectory
         user.sharedDefaults = shared
         return user
     }
@@ -104,7 +107,9 @@ final class MainActorIsolationTests: XCTestCase {
         m.nickname = "abc"
         let mData = try JSONEncoder().encode(m)
         let cData = try JSONEncoder().encode(CFQNUser.Chunithm())
-        let (dm, _) = try await CFQNUser.decodeCaches(maimai: mData, chunithm: cData)
+        let (dm, _, _) = try await CFQUserCache.load(
+            file: cacheDirectory.appendingPathComponent(CFQUserCache.fileName),
+            username: "user", generation: "", legacyMaimai: mData, legacyChunithm: cData)
         XCTAssertEqual(dm.nickname, "abc")
     }
 }

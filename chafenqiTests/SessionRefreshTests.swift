@@ -40,6 +40,7 @@ private actor ControllableServices: CFQNUserServices {
 
 @MainActor
 final class SessionRefreshTests: XCTestCase {
+    private let cacheDirectory = makeTestCacheDirectory()
     private var shared: UserDefaults!
     private var cache: UserDefaults!
     private var names: [String] = []
@@ -57,6 +58,7 @@ final class SessionRefreshTests: XCTestCase {
         names.forEach { UserDefaults.standard.removePersistentDomain(forName: $0) }
         UserDefaults.standard.removeObject(forKey: "JWT")
         UserDefaults.standard.removeObject(forKey: "CFQUsername")
+        try? FileManager.default.removeItem(at: cacheDirectory)
         super.tearDown()
     }
 
@@ -66,6 +68,7 @@ final class SessionRefreshTests: XCTestCase {
         user.jwtToken = token
         user.username = name
         user.cacheDefaults = cache
+        user.cacheDirectory = cacheDirectory
         user.sharedDefaults = shared
         return user
     }
@@ -102,7 +105,7 @@ final class SessionRefreshTests: XCTestCase {
         XCTAssertFalse(user.maimai.isNotEmpty)
         XCTAssertNil(shared.object(forKey: "currentUser"))
         XCTAssertNil(shared.object(forKey: "JWT"))
-        XCTAssertTrue((cache.data(forKey: "MaimaiCache") ?? Data()).isEmpty)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: user.scoreCacheFile.path))
     }
 
     func testStaleRefreshOfAAfterSwitchToBDoesNotOverwriteB() async throws {
@@ -130,8 +133,10 @@ final class SessionRefreshTests: XCTestCase {
         XCTAssertEqual(user.maimai.nickname, "B")
         XCTAssertEqual(shared.string(forKey: "currentUser"), "B")
         XCTAssertEqual(shared.string(forKey: "JWT"), "tokB")
-        let cached = try JSONDecoder().decode(CFQNUser.Maimai.self, from: cache.data(forKey: "MaimaiCache") ?? Data())
-        XCTAssertEqual(cached.nickname, "B")
+        let cached = try JSONDecoder().decode(CFQUserCache.Snapshot.self, from: Data(contentsOf: user.scoreCacheFile))
+        XCTAssertEqual(cached.username, "B")
+        XCTAssertEqual(cached.maimai.nickname, "B")
+        XCTAssertEqual(cached.chunithm.nickname, "B")
     }
 
     func testOlderRefreshFinishingLastIsDiscarded() async throws {
@@ -153,8 +158,8 @@ final class SessionRefreshTests: XCTestCase {
         }
 
         XCTAssertEqual(user.maimai.nickname, "second")
-        let cached = try JSONDecoder().decode(CFQNUser.Maimai.self, from: cache.data(forKey: "MaimaiCache") ?? Data())
-        XCTAssertEqual(cached.nickname, "second")
+        let cached = try JSONDecoder().decode(CFQUserCache.Snapshot.self, from: Data(contentsOf: user.scoreCacheFile))
+        XCTAssertEqual(cached.maimai.nickname, "second")
     }
 
     func testWidgetSyncDuringLogoutWritesNothing() async throws {
