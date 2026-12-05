@@ -13,6 +13,13 @@ import SwiftUIBackports
 import Inject
 
 struct HomeView: View {
+    private struct ActiveRefresh {
+        let id: UUID
+        let session: UUID
+        let task: Task<Void, Never>
+        let showsProgress: Bool
+    }
+
     @Environment(\.managedObjectContext) var context
     @ObserveInjection var inject
     @ObservedObject var user: CFQNUser
@@ -24,7 +31,7 @@ struct HomeView: View {
     @AppStorage("settingsHomeArrangement") var homeArrangement = "最近动态|Rating分析|出勤记录|排行榜"
     @AppStorage("CFQUsername") var username = ""
     
-    @State private var refreshPresentation: (id: UUID, showsProgress: Bool)?
+    @State private var activeRefresh: ActiveRefresh?
     @State var dismissed = false
     @State var daysSinceLastPlayed = 0
     
@@ -80,7 +87,7 @@ struct HomeView: View {
                                 Image(systemName: "arrow.counterclockwise")
                             }
                         }
-                        .disabled(!user.shouldShowRefreshButton || refreshPresentation != nil)
+                        .disabled(!user.shouldShowRefreshButton || activeRefresh != nil)
                         #if DEBUG
                         .accessibilityIdentifier("home.refresh")
                         #endif
@@ -100,7 +107,7 @@ struct HomeView: View {
                     await refresh(showsProgress: false)
                 }
                 .overlay {
-                    if refreshPresentation?.showsProgress == true {
+                    if activeRefresh?.showsProgress == true {
                         ProgressView(user.loadPrompt)
                             .padding(12)
                             .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
@@ -132,6 +139,12 @@ struct HomeView: View {
         .onChange(of: refreshToken) { _ in
             Task { await refresh() }
         }
+        .onChange(of: user.sessionID) { session in
+            if let activeRefresh, activeRefresh.session != session {
+                cancelRefresh()
+            }
+        }
+        .onDisappear(perform: cancelRefresh)
         .toast(isPresenting: $alertToast.show, duration: 1, tapToDismiss: true) {
             alertToast.toast
         }
@@ -141,16 +154,42 @@ struct HomeView: View {
         .enableInjection()
     }
     
-    func refresh(showsProgress: Bool = true) async {
+    private func refresh(showsProgress: Bool = true) async {
         guard user.didLogin, !Task.isCancelled else { return }
         let session = user.sessionID
+        let refresh = if let activeRefresh, activeRefresh.session == session {
+            activeRefresh
+        } else {
+            startRefresh(session: session, showsProgress: showsProgress)
+        }
+
+        // The homepage owns the work even if SwiftUI cancels its refresh action.
+        await refresh.task.value
+    }
+
+    private func startRefresh(session: UUID, showsProgress: Bool) -> ActiveRefresh {
+        cancelRefresh()
         let refreshID = UUID()
-        refreshPresentation = (refreshID, showsProgress)
+        let task = Task {
+            await performRefresh(session: session, id: refreshID)
+        }
+        let refresh = ActiveRefresh(id: refreshID, session: session, task: task, showsProgress: showsProgress)
+        activeRefresh = refresh
+        return refresh
+    }
+
+    private func cancelRefresh() {
+        activeRefresh?.task.cancel()
+        activeRefresh = nil
+    }
+
+    private func performRefresh(session: UUID, id: UUID) async {
         defer {
-            if refreshPresentation?.id == refreshID {
-                refreshPresentation = nil
+            if activeRefresh?.id == id {
+                activeRefresh = nil
             }
         }
+        guard !Task.isCancelled, user.sessionID == session else { return }
 
         do {
             try await user.refresh()
@@ -160,7 +199,7 @@ struct HomeView: View {
         } catch CFQNUserError.StaleRequest {
             print("[HomeView] Refresh superseded, ignoring.")
         } catch {
-            guard !Task.isCancelled, user.sessionID == session, refreshPresentation?.id == refreshID else { return }
+            guard !Task.isCancelled, user.sessionID == session, activeRefresh?.id == id else { return }
             print("[HomeView] Error refreshing record for", user.username, error)
             alertToast.toast = AlertToast(
                 displayMode: .hud, type: .error(.red), title: "加载出错",
