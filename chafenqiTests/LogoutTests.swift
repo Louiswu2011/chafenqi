@@ -18,6 +18,9 @@ final class LogoutTests: XCTestCase {
         defaults.set("alice", forKey: "currentUser")
 
         let user = CFQNUser()
+        user.cacheDirectory = makeTestCacheDirectory()
+        user.cacheDefaults = defaults
+        defer { try? FileManager.default.removeItem(at: user.cacheDirectory) }
         user.logout(sharedDefaults: defaults)
 
         XCTAssertNil(defaults.object(forKey: "JWT"))
@@ -32,6 +35,9 @@ final class LogoutTests: XCTestCase {
         defer { defaults.removePersistentDomain(forName: suite) }
 
         let user = CFQNUser()
+        user.cacheDirectory = makeTestCacheDirectory()
+        user.cacheDefaults = defaults
+        defer { try? FileManager.default.removeItem(at: user.cacheDirectory) }
         XCTAssertFalse(user.didLogin)
         user.logout(sharedDefaults: defaults)
         XCTAssertFalse(user.didLogin)
@@ -45,6 +51,9 @@ final class LogoutTests: XCTestCase {
         defer { defaults.removePersistentDomain(forName: suite) }
 
         let user = CFQNUser()
+        user.cacheDirectory = makeTestCacheDirectory()
+        user.cacheDefaults = defaults
+        defer { try? FileManager.default.removeItem(at: user.cacheDirectory) }
         user.didLogin = true
         user.logout(sharedDefaults: defaults)
         XCTAssertFalse(user.didLogin)

@@ -215,6 +215,7 @@ private actor SlidingConcurrencyTracker {
 
 @MainActor
 final class ConcurrentStartupRefreshTests: XCTestCase {
+    private let cacheDirectory = makeTestCacheDirectory()
     private var shared: UserDefaults!
     private var cache: UserDefaults!
     private var suiteNames: [String] = []
@@ -234,6 +235,7 @@ final class ConcurrentStartupRefreshTests: XCTestCase {
         suiteNames.forEach { UserDefaults.standard.removePersistentDomain(forName: $0) }
         UserDefaults.standard.removeObject(forKey: "JWT")
         UserDefaults.standard.removeObject(forKey: "CFQUsername")
+        try? FileManager.default.removeItem(at: cacheDirectory)
         super.tearDown()
     }
 
@@ -243,6 +245,7 @@ final class ConcurrentStartupRefreshTests: XCTestCase {
         user.jwtToken = "tok-concurrent"
         user.username = "alice"
         user.cacheDefaults = cache
+        user.cacheDirectory = cacheDirectory
         user.sharedDefaults = shared
         return user
     }
@@ -273,20 +276,21 @@ final class ConcurrentStartupRefreshTests: XCTestCase {
         let barrier = ConcurrencyBarrier(target: 2)
         let recorder = VersionCheckRecorder()
         let user = makeUser(services: StartupCacheServices(barrier: barrier, premiumOutcome: .success((false, 0))))
-        user.maimaiSongListVersion = "v1"
-        user.chunithmSongListVersion = "v1"
-
-        _ = try await CFQPersistentData.loadFromCacheOrRefresh(
-            user: user,
+        let resources = try catalogFixture(id: 1)
+        for (key, value) in resources { cache.set(value, forKey: key.rawValue) }
+        cache.set("v1", forKey: "maimaiSongListVersion")
+        cache.set("v1", forKey: "chunithmSongListVersion")
+        let services = CFQPersistentData.Services(
             checkVersion: { tag in
                 let met = await barrier.arriveAndWait()
                 await recorder.record(tag: tag, met: met)
                 return "v1"
             },
-            hasCache: { true },
-            download: { _ in XCTFail("should not download when versions match") },
-            loadCache: { _ in }
-        )
+            fetch: { _ in
+                XCTFail("should not download when versions match")
+                throw URLError(.notConnectedToInternet)
+            })
+        _ = try await CFQPersistentData.loadFromCacheOrRefresh(user: user, services: services)
 
         let outcomes = await recorder.outcomes
         XCTAssertEqual(outcomes["maimai_song_list"], true, "maimai version check did not run concurrently")

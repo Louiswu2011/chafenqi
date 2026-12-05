@@ -6,15 +6,6 @@
 import XCTest
 @testable import chafenqi
 
-private final class SpyUserDefaults: UserDefaults {
-    var setCallsByKey: [String: Int] = [:]
-
-    override func set(_ value: Any?, forKey defaultName: String) {
-        setCallsByKey[defaultName, default: 0] += 1
-        super.set(value, forKey: defaultName)
-    }
-}
-
 private struct SlimTestServices: CFQNUserServices {
     func checkPremium(token: String) async throws -> Bool { true }
     func premiumExpireTime(token: String) async throws -> TimeInterval { 1_900_000_000 }
@@ -26,8 +17,9 @@ private struct SlimTestServices: CFQNUserServices {
 
 @MainActor
 final class UserCacheSlimmingTests: XCTestCase {
+    private let cacheDirectory = makeTestCacheDirectory()
     private var shared: UserDefaults!
-    private var cache: SpyUserDefaults!
+    private var cache: UserDefaults!
     private var suiteNames: [String] = []
 
     override func setUp() {
@@ -36,13 +28,14 @@ final class UserCacheSlimmingTests: XCTestCase {
         let cacheName = "slim-cache-\(UUID().uuidString)"
         suiteNames = [sharedName, cacheName]
         shared = UserDefaults(suiteName: sharedName)
-        cache = SpyUserDefaults(suiteName: cacheName)
+        cache = UserDefaults(suiteName: cacheName)
     }
 
     override func tearDown() {
         suiteNames.forEach { UserDefaults.standard.removePersistentDomain(forName: $0) }
         UserDefaults.standard.removeObject(forKey: "JWT")
         UserDefaults.standard.removeObject(forKey: "CFQUsername")
+        try? FileManager.default.removeItem(at: cacheDirectory)
         super.tearDown()
     }
 
@@ -196,6 +189,7 @@ final class UserCacheSlimmingTests: XCTestCase {
         user.jwtToken = "tok-slim"
         user.username = "alice"
         user.cacheDefaults = cache
+        user.cacheDirectory = cacheDirectory
         user.sharedDefaults = shared
         user.persistentDataLoader = { _ in
             let data = CFQPersistentData()
@@ -213,8 +207,11 @@ final class UserCacheSlimmingTests: XCTestCase {
         let fullMaiData = try JSONEncoder().encode(jsonEncodableLegacyMaimai(preparedMai))
         let fullChuData = try JSONEncoder().encode(preparedChu)
 
-        let encoded = await CFQNUser.encodeCaches(maimai: preparedMai, chunithm: preparedChu)
-        let (slimMaiData, slimChuData) = try XCTUnwrap(encoded)
+        let encoded = await CFQNUser.encodeCaches(
+            username: "alice", generation: "", maimai: preparedMai, chunithm: preparedChu)
+        let snapshot = try JSONDecoder().decode(CFQUserCache.Snapshot.self, from: XCTUnwrap(encoded))
+        let slimMaiData = try JSONEncoder().encode(snapshot.maimai)
+        let slimChuData = try JSONEncoder().encode(snapshot.chunithm)
 
         let maiKeys = try allJSONKeys(in: slimMaiData)
         let chuKeys = try allJSONKeys(in: slimChuData)
@@ -244,7 +241,6 @@ final class UserCacheSlimmingTests: XCTestCase {
 
         cache.set(legacyMaiData, forKey: "MaimaiCache")
         cache.set(legacyChuData, forKey: "ChunithmCache")
-        cache.setCallsByKey.removeAll()
 
         let user = makeUser(songs: songs, musics: musics)
         try await user.loadFromCache()
@@ -258,11 +254,13 @@ final class UserCacheSlimmingTests: XCTestCase {
         XCTAssertEqual(user.chunithm.recent.first?.associatedSong?.title, "Chu New Song")
         XCTAssertEqual(user.chunithm.rating.best.first?.associatedBestEntry?.associatedSong?.title, "Chu Best Song")
 
-        XCTAssertEqual(cache.setCallsByKey["MaimaiCache"], 1)
-        XCTAssertEqual(cache.setCallsByKey["ChunithmCache"], 1)
+        XCTAssertNil(cache.object(forKey: "MaimaiCache"))
+        XCTAssertNil(cache.object(forKey: "ChunithmCache"))
 
-        let migratedMaiData = try XCTUnwrap(cache.data(forKey: "MaimaiCache"))
-        let migratedChuData = try XCTUnwrap(cache.data(forKey: "ChunithmCache"))
+        let snapshot = try JSONDecoder().decode(CFQUserCache.Snapshot.self, from: Data(contentsOf: user.scoreCacheFile))
+        XCTAssertEqual(snapshot.username, "alice")
+        let migratedMaiData = try JSONEncoder().encode(snapshot.maimai)
+        let migratedChuData = try JSONEncoder().encode(snapshot.chunithm)
         let migratedMaiKeys = try allJSONKeys(in: migratedMaiData)
         let migratedChuKeys = try allJSONKeys(in: migratedChuData)
         XCTAssertFalse(migratedMaiKeys.contains("custom"))
@@ -276,22 +274,18 @@ final class UserCacheSlimmingTests: XCTestCase {
 
     func testLoadFromCacheDoesNotRewriteAlreadySlimmedCache() async throws {
         let (preparedMai, preparedChu, songs, musics) = makeFullPreparedPair()
-        let encodedResult = await CFQNUser.encodeCaches(maimai: preparedMai, chunithm: preparedChu)
-        let encoded = try XCTUnwrap(encodedResult)
-
-        // Ensure fixture is slim first so this test isolates migration-skipping behavior.
-        let maiKeys = try allJSONKeys(in: encoded.0)
-        XCTAssertFalse(maiKeys.contains("custom"), "precondition failed: encodeCaches still writes legacy format")
-
-        cache.set(encoded.0, forKey: "MaimaiCache")
-        cache.set(encoded.1, forKey: "ChunithmCache")
-        cache.setCallsByKey.removeAll()
-
+        let encodedResult = await CFQNUser.encodeCaches(
+            username: "alice", generation: "", maimai: preparedMai, chunithm: preparedChu)
         let user = makeUser(songs: songs, musics: musics)
+        let file = user.scoreCacheFile
+        try CFQLocalJSON.write(XCTUnwrap(encodedResult), to: file)
+        let date = Date(timeIntervalSince1970: 10_000)
+        try FileManager.default.setAttributes([.modificationDate: date], ofItemAtPath: file.path)
+
         try await user.loadFromCache()
 
-        XCTAssertEqual(cache.setCallsByKey["MaimaiCache", default: 0], 0)
-        XCTAssertEqual(cache.setCallsByKey["ChunithmCache", default: 0], 0)
+        let attributes = try FileManager.default.attributesOfItem(atPath: file.path)
+        XCTAssertEqual(attributes[.modificationDate] as? Date, date)
         XCTAssertEqual(user.maimai.custom.rawRating, preparedMai.custom.rawRating)
         XCTAssertEqual(user.chunithm.custom.b30, preparedChu.custom.b30)
         XCTAssertEqual(user.chunithm.custom.n20, preparedChu.custom.n20)
