@@ -319,7 +319,7 @@ struct SongDetailView: View {
             self.diffArray = ["Basic", "Advanced", "Expert", "Master", "Re:Master"]
             self.title = song.title
             self.artist = song.basicInfo.artist
-            self.coverUrl = MaimaiDataGrabber.getSongCoverUrl(source: 1, coverId: song.coverId)
+            self.coverUrl = MaimaiDataGrabber.getSongCoverUrl(coverId: song.coverId)
             self.constant = song.constants
             self.level = song.level
             self.bpm = song.basicInfo.bpm
@@ -337,7 +337,7 @@ struct SongDetailView: View {
             self.diffArray = ["Basic", "Advanced", "Expert", "Master", "Ultima", "World's End"]
             self.title = song.title
             self.artist = song.artist
-            self.coverUrl = ChunithmDataGrabber.getSongCoverUrl(source: 1, musicId: String(song.musicID))
+            self.coverUrl = ChunithmDataGrabber.getSongCoverUrl(musicId: String(song.musicID))
             self.level = song.charts.levels
             self.constant = song.charts.constants
             self.bpm = song.bpm

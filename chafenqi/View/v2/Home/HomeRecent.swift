@@ -36,7 +36,7 @@ struct HomeRecent: View {
                             RecentDetail(user: user, chuEntry: entry)
                         } label: {
                             HStack {
-                                SongCoverView(coverURL: ChunithmDataGrabber.getSongCoverUrl(source: user.chunithmCoverSource, musicId: String(entry.associatedSong?.musicID ?? 0)), size: 65, cornerRadius: 5, diffColor: chunithmLevelColor[entry.levelIndex])
+                                SongCoverView(coverURL: ChunithmDataGrabber.getSongCoverUrl(musicId: String(entry.associatedSong?.musicID ?? 0)), size: 65, cornerRadius: 5, diffColor: chunithmLevelColor[entry.levelIndex])
                                     .padding(.trailing, 5)
                                 Spacer()
                                 VStack {
@@ -71,7 +71,7 @@ struct HomeRecent: View {
                             RecentDetail(user: user, maiEntry: entry)
                         } label: {
                             HStack {
-                                SongCoverView(coverURL: MaimaiDataGrabber.getSongCoverUrl(source: user.maimaiCoverSource, coverId: entry.associatedSong?.coverId ?? 0), size: 65, cornerRadius: 5, diffColor: maimaiLevelColor[entry.levelIndex])
+                                SongCoverView(coverURL: MaimaiDataGrabber.getSongCoverUrl(coverId: entry.associatedSong?.coverId ?? 0), size: 65, cornerRadius: 5, diffColor: maimaiLevelColor[entry.levelIndex])
                                     .padding(.trailing, 5)
                                 Spacer()
                                 VStack {

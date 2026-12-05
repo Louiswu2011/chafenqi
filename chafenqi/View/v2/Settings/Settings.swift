@@ -30,9 +30,7 @@ struct Settings: View {
     
     @State private var iOSVersion = Int(UIDevice.current.systemVersion.split(separator: ".")[0])!
     
-    @State private var chunithmSourceOptions = [0: "Github", 1: "NLServer"]
     @State private var chunithmChartSourceOptions = [0: "sdvx.in", 1: "NLServer"]
-    @State private var maimaiSourceOptions = [0: "Diving-Fish"]
     @State private var modeOptions = [0: "中二节奏NEW", 1: "舞萌DX"]
     @State private var bundleVersion = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as! String
     @State private var bundleBuildNumber = Bundle.main.infoDictionary?["CFBundleVersion"] as! String

@@ -25,7 +25,7 @@ struct RecentListView: View {
                     NavigationLink {
                         RecentDetail(user: user, chuEntry: entry)
                     } label: {
-                        ChunithmRecentEntryView(user: user, entry: entry)
+                        ChunithmRecentEntryView(entry: entry)
                     }
                     .buttonStyle(.plain)
                 }
@@ -98,7 +98,7 @@ struct MaimaiRecentEntryView: View {
     
     var body: some View {
         HStack {
-            SongCoverView(coverURL: MaimaiDataGrabber.getSongCoverUrl(source: user.chunithmCoverSource, coverId: entry.associatedSong?.coverId ?? 0), size: 65, cornerRadius: 5, diffColor: maimaiLevelColor[entry.levelIndex])
+            SongCoverView(coverURL: MaimaiDataGrabber.getSongCoverUrl(coverId: entry.associatedSong?.coverId ?? 0), size: 65, cornerRadius: 5, diffColor: maimaiLevelColor[entry.levelIndex])
                 .padding(.trailing, 5)
             Spacer()
             VStack {
@@ -125,12 +125,11 @@ struct MaimaiRecentEntryView: View {
 }
 
 struct ChunithmRecentEntryView: View {
-    @ObservedObject var user: CFQNUser
     var entry: UserChunithmRecentScoreEntry
     
     var body: some View {
         HStack {
-            SongCoverView(coverURL: ChunithmDataGrabber.getSongCoverUrl(source: user.chunithmCoverSource, musicId: String(entry.associatedSong?.musicID ?? 0)), size: 65, cornerRadius: 5, diffColor: chunithmLevelColor[entry.levelIndex])
+            SongCoverView(coverURL: ChunithmDataGrabber.getSongCoverUrl(musicId: String(entry.associatedSong?.musicID ?? 0)), size: 65, cornerRadius: 5, diffColor: chunithmLevelColor[entry.levelIndex])
                 .padding(.trailing, 5)
             Spacer()
             VStack {

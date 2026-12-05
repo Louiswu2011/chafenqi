@@ -144,7 +144,7 @@ struct SongStatsDetailView: View {
     
     func loadVar() async {
         if let song = chuSong {
-            coverUrl = ChunithmDataGrabber.getSongCoverUrl(source: 0, musicId: String(song.musicID))
+            coverUrl = ChunithmDataGrabber.getSongCoverUrl(musicId: String(song.musicID))
             title = song.title
             artist = song.artist
             diffLabel = chunithmLevelLabel[diff] ?? ""
@@ -153,7 +153,7 @@ struct SongStatsDetailView: View {
             async let leaderboard: Void = loadChunithmLeaderboard(song)
             _ = await (stat, leaderboard)
         } else if let song = maiSong {
-            coverUrl = MaimaiDataGrabber.getSongCoverUrl(source: 1, coverId: song.coverId)
+            coverUrl = MaimaiDataGrabber.getSongCoverUrl(coverId: song.coverId)
             title = song.title
             artist = song.basicInfo.artist
             diffLabel = maimaiLevelLabel[diff] ?? ""

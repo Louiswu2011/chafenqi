@@ -37,9 +37,7 @@ class CFQNUser: ObservableObject {
     }
 
     @AppStorage("settingsRecentLogEntryCount") var entryCount = "30"
-    @AppStorage("settingsChunithmCoverSource") var chunithmCoverSource = 1
     @AppStorage("settingsChunithmChartSource") var chunithmChartSource = 1
-    @AppStorage("settingsMaimaiCoverSource") var maimaiCoverSource = 0
     @AppStorage("settingsCurrentMode") var currentMode = 0
     @AppStorage("settingsChunithmPricePerTrack") var chuPricePerTrack = ""
     @AppStorage("settingsMaimaiPricePerTrack") var maiPricePerTrack = ""
@@ -860,7 +858,7 @@ class CFQNUser: ObservableObject {
             do {
                 maiCover = try await imageLoader(
                     MaimaiDataGrabber.getSongCoverUrl(
-                        source: 0, coverId: maiFirst.associatedSong?.coverId ?? 0))
+                        coverId: maiFirst.associatedSong?.coverId ?? 0))
             } catch {
                 maiCover = Data()
             }
@@ -869,7 +867,7 @@ class CFQNUser: ObservableObject {
             do {
                 chuCover = try await imageLoader(
                     ChunithmDataGrabber.getSongCoverUrl(
-                        source: 0, musicId: String(chuFirst.associatedSong?.musicID ?? 0)))
+                        musicId: String(chuFirst.associatedSong?.musicID ?? 0)))
             } catch {
                 chuCover = Data()
             }

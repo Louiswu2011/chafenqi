@@ -72,7 +72,7 @@ struct SongItemView: View {
     
     func loadVar() {
         if let song = maiSong {
-            requestURL = MaimaiDataGrabber.getSongCoverUrl(source: user.chunithmCoverSource, coverId: song.coverId)
+            requestURL = MaimaiDataGrabber.getSongCoverUrl(coverId: song.coverId)
             title = song.title
             artist = song.basicInfo.artist
             strip = LevelStripView(mode: 1, levels: song.level)
@@ -82,7 +82,7 @@ struct SongItemView: View {
                 dx = song.type == "DX" && user.data.maimai.songlist.filter { $0.title == song.title }.count > 1
             }
         } else if let song = chuSong {
-            requestURL = ChunithmDataGrabber.getSongCoverUrl(source: user.chunithmCoverSource, musicId: String(song.musicID))
+            requestURL = ChunithmDataGrabber.getSongCoverUrl(musicId: String(song.musicID))
             title = song.title
             artist = song.artist
             strip = LevelStripView(mode: 0, levels: song.charts.levels)
