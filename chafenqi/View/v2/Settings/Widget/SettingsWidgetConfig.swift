@@ -69,10 +69,8 @@ struct SettingsWidgetConfig: View {
     @State private var maiMediumBackground: WidgetMediumBackgroundOption = .defaultBg
     @State private var chuMediumBackground: WidgetMediumBackgroundOption = .defaultBg
     
-    @State private var maiBgColor: Color = Color(red: 0, green: 0, blue: 0)
     @State private var maiBgGradient: LinearGradient = LinearGradient(colors: [], startPoint: .top, endPoint: .bottom)
     
-    @State private var chuBgColor: Color = Color(red: 0, green: 0, blue: 0)
     @State private var chuBgGradient: LinearGradient = LinearGradient(colors: [], startPoint: .top, endPoint: .bottom)
     
     @State private var maiChar: WidgetCharacterOption = .defaultChar
@@ -123,7 +121,7 @@ struct SettingsWidgetConfig: View {
                     if currentPreviewSize == .large {
                         WidgetLargeBgPicker(user: user, currentPreviewType: $currentPreviewType, maiBackground: $maiBackground, chuBackground: $chuBackground, selectedChuBg: $selectedChuBg, selectedMaiBg: $selectedMaiBg, currentWidgetSettings: $currentWidgetSettings)
                     } else {
-                        WidgetMediumBgPicker(user: user, currentPreviewType: $currentPreviewType, maiMediumBackground: $maiMediumBackground, chuMediumBackground: $chuMediumBackground, maiBgColor: $maiBgColor, chuBgColor: $chuBgColor, currentWidgetSettings: $currentWidgetSettings)
+                        WidgetMediumBgPicker(currentPreviewType: $currentPreviewType, maiMediumBackground: $maiMediumBackground, chuMediumBackground: $chuMediumBackground, currentWidgetSettings: $currentWidgetSettings)
                     }
                     
                     WidgetCharPicker(user: user, currentPreviewType: $currentPreviewType, maiChar: $maiChar, chuChar: $chuChar, selectedMaiChar: $selectedMaiChar, selectedChuChar: $selectedChuChar, currentWidgetSettings: $currentWidgetSettings)
@@ -244,14 +242,10 @@ struct SettingsWidgetConfig: View {
         } else {
             maiBackground = .defaultBg
         }
-        if let colors = currentWidgetSettings.maiColor {
-            if colors.count > 1 {
-                maiMediumBackground = .gradient
-            } else {
-                maiMediumBackground = .color
-            }
-        } else {
-            maiMediumBackground = .defaultBg
+        switch WidgetData.Customization.normalizedRGBA(currentWidgetSettings.maiColor).count {
+        case 0: maiMediumBackground = .defaultBg
+        case 1: maiMediumBackground = .color
+        default: maiMediumBackground = .gradient
         }
         
         if let char = currentWidgetSettings.chuCharUrl, let first = user.chunithm.extra.characters.first(where: { $0.current }), char == first.url {
@@ -268,14 +262,10 @@ struct SettingsWidgetConfig: View {
         } else {
             chuBackground = .defaultBg
         }
-        if let colors = currentWidgetSettings.chuColor {
-            if colors.count > 1 {
-                chuMediumBackground = .gradient
-            } else {
-                chuMediumBackground = .color
-            }
-        } else {
-            chuMediumBackground = .defaultBg
+        switch WidgetData.Customization.normalizedRGBA(currentWidgetSettings.chuColor).count {
+        case 0: chuMediumBackground = .defaultBg
+        case 1: chuMediumBackground = .color
+        default: chuMediumBackground = .gradient
         }
     }
     

@@ -8,7 +8,7 @@
 import SwiftUI
 
 struct HomeDelta: View {
-    @ObservedObject var user = CFQNUser()
+    @ObservedObject var user: CFQNUser
     
     var body: some View {
         VStack {
@@ -46,6 +46,6 @@ struct HomeDelta: View {
 
 struct HomeDelta_Previews: PreviewProvider {
     static var previews: some View {
-        HomeDelta()
+        HomeDelta(user: CFQNUser())
     }
 }

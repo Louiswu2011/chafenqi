@@ -21,7 +21,7 @@ struct InfoChunithmTrophyList: View {
     
     var body: some View {
         Form {
-            ForEach(Array(group.keys).sorted(by: { $0.chunithmTrophySignificance < $1.chunithmTrophySignificance }), id: \.hashValue) { key in
+            ForEach(Array(group.keys).sorted(by: { $0.chunithmTrophySignificance < $1.chunithmTrophySignificance }), id: \.self) { key in
                 Section {
                     ForEach(group[key]!, id: \.name) { trophy in
                         HStack {

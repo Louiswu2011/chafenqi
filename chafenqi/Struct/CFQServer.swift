@@ -236,6 +236,22 @@ struct CFQServer {
     }
     
     struct Stats {
+        static var installedIOSBuild: Int? {
+            (Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String).flatMap(Int.init)
+        }
+
+        static func latestIOSBuild(
+            fetch: (URL) async throws -> (Data, URLResponse) = { try await CFQServer.session.data(from: $0) }
+        ) async -> Int? {
+            guard let url = URL(string: "\(serverAddress)api/stat/version/app/ios"),
+                  let (data, response) = try? await fetch(url),
+                  (response as? HTTPURLResponse)?.statusCode == 200,
+                  let text = String(data: data, encoding: .utf8),
+                  let build = Int(text.trimmingCharacters(in: .whitespacesAndNewlines)),
+                  build > 0 else { return nil }
+            return build
+        }
+
         static func getAvgUploadTime(for mode: Int) async throws -> String {
             let queries = [URLQueryItem(name: "type", value: String(mode))]
             let (data, _) = try await CFQServer.fetchFromServer(method: "GET", path: "api/stat/upload-time", query: queries)

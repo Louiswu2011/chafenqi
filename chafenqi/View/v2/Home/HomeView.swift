@@ -13,6 +13,13 @@ import SwiftUIBackports
 import Inject
 
 struct HomeView: View {
+    private struct ActiveRefresh {
+        let id: UUID
+        let session: UUID
+        let task: Task<Void, Never>
+        let showsProgress: Bool
+    }
+
     @Environment(\.managedObjectContext) var context
     @ObserveInjection var inject
     @ObservedObject var user: CFQNUser
@@ -20,26 +27,19 @@ struct HomeView: View {
     @ObservedObject var alertToast = AlertToastModel.shared
     
     @StateObject var team = CFQTeam()
-    @State private var versionData = 0
     
     @AppStorage("settingsHomeArrangement") var homeArrangement = "最近动态|Rating分析|出勤记录|排行榜"
     @AppStorage("CFQUsername") var username = ""
     
-    @State var refreshing = false
+    @State private var activeRefresh: ActiveRefresh?
     @State var dismissed = false
     @State var daysSinceLastPlayed = 0
     
     @State var firstLaunch = true
     
-    @State var bundleVersion = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as! String
-    @State var bundleBuildNumber = Bundle.main.infoDictionary?["CFBundleVersion"] as! String
-    
-    
     var body: some View {
         VStack {
-            if refreshing {
-                ProgressView(user.loadPrompt)
-            } else if (user.didLogin) {
+            if user.didLogin {
                 ScrollView {
                     HomeNameplate(user: user)
                     if daysSinceLastPlayed > 0 && user.showDaysSinceLastPlayed {
@@ -49,8 +49,8 @@ struct HomeView: View {
                     if !user.hideTeamEntry {
                         HomeTeam(team: team, user: user)
                     }
-                    ForEach(homeArrangement.components(separatedBy: "|"), id: \.hashValue) { value in
-                        switch value {
+                    ForEach(HomeModuleRow.rows(from: homeArrangement)) { module in
+                        switch module.name {
                         case "最近动态":
                             HomeRecent(user: user)
                         case "Rating分析":
@@ -81,13 +81,13 @@ struct HomeView: View {
                     }
                     ToolbarItem(placement: .navigationBarLeading) {
                         Button {
-                            refresh()
+                            Task { await refresh() }
                         } label: {
                             if user.shouldShowRefreshButton {
                                 Image(systemName: "arrow.counterclockwise")
                             }
                         }
-                        .disabled(!user.shouldShowRefreshButton)
+                        .disabled(!user.shouldShowRefreshButton || activeRefresh != nil)
                         #if DEBUG
                         .accessibilityIdentifier("home.refresh")
                         #endif
@@ -104,7 +104,15 @@ struct HomeView: View {
                     }
                 }
                 .refreshable {
-                    refresh()
+                    await refresh(showsProgress: false)
+                }
+                .overlay {
+                    if activeRefresh?.showsProgress == true {
+                        ProgressView(user.loadPrompt)
+                            .padding(12)
+                            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
+                            .allowsHitTesting(false)
+                    }
                 }
             }
         }
@@ -129,8 +137,14 @@ struct HomeView: View {
             firstLaunch = false
         }
         .onChange(of: refreshToken) { _ in
-            refresh()
+            Task { await refresh() }
         }
+        .onChange(of: user.sessionID) { session in
+            if let activeRefresh, activeRefresh.session != session {
+                cancelRefresh()
+            }
+        }
+        .onDisappear(perform: cancelRefresh)
         .toast(isPresenting: $alertToast.show, duration: 1, tapToDismiss: true) {
             alertToast.toast
         }
@@ -140,29 +154,56 @@ struct HomeView: View {
         .enableInjection()
     }
     
-    func refresh() {
-        DispatchQueue.main.async {
-            withAnimation(.easeInOut(duration: 0.15)) {
-                refreshing = true
+    private func refresh(showsProgress: Bool = true) async {
+        guard user.didLogin, !Task.isCancelled else { return }
+        let session = user.sessionID
+        let refresh = if let activeRefresh, activeRefresh.session == session {
+            activeRefresh
+        } else {
+            startRefresh(session: session, showsProgress: showsProgress)
+        }
+
+        // The homepage owns the work even if SwiftUI cancels its refresh action.
+        await refresh.task.value
+    }
+
+    private func startRefresh(session: UUID, showsProgress: Bool) -> ActiveRefresh {
+        cancelRefresh()
+        let refreshID = UUID()
+        let task = Task {
+            await performRefresh(session: session, id: refreshID)
+        }
+        let refresh = ActiveRefresh(id: refreshID, session: session, task: task, showsProgress: showsProgress)
+        activeRefresh = refresh
+        return refresh
+    }
+
+    private func cancelRefresh() {
+        activeRefresh?.task.cancel()
+        activeRefresh = nil
+    }
+
+    private func performRefresh(session: UUID, id: UUID) async {
+        defer {
+            if activeRefresh?.id == id {
+                activeRefresh = nil
             }
         }
-        Task {
-            do {
-                try await user.refresh()
-                team.refresh(user: user)
-                syncToWidget()
-            } catch CFQNUserError.StaleRequest {
-                print("[HomeView] Refresh superseded, ignoring.")
-            } catch {
-                print("[HomeView] Error refreshing record for", user.username, error)
-                let errToast = AlertToast(displayMode: .hud, type: .error(.red), title: "加载出错", subTitle: error.localizedDescription)
-                alertToast.toast = errToast
-            }
-            DispatchQueue.main.async {
-                withAnimation(.easeInOut(duration: 0.15)) {
-                    refreshing = false
-                }
-            }
+        guard !Task.isCancelled, user.sessionID == session else { return }
+
+        do {
+            try await user.refresh()
+            guard !Task.isCancelled, user.sessionID == session else { return }
+            team.refresh(user: user)
+            syncToWidget()
+        } catch CFQNUserError.StaleRequest {
+            print("[HomeView] Refresh superseded, ignoring.")
+        } catch {
+            guard !Task.isCancelled, user.sessionID == session, activeRefresh?.id == id else { return }
+            print("[HomeView] Error refreshing record for", user.username, error)
+            alertToast.toast = AlertToast(
+                displayMode: .hud, type: .error(.red), title: "加载出错",
+                subTitle: error.localizedDescription)
         }
     }
     
@@ -179,25 +220,18 @@ struct HomeView: View {
     }
     
     func checkVersion() async {
-        guard bundleBuildNumber != "83" else { return }
-        do {
-            let versionRequest = URLRequest(url: URL(string: "\(CFQServer.serverAddress)api/stat/version/app/ios")!)
-            let (data, _) = try await URLSession.shared.data(for: versionRequest)
-            versionData = Int(String(data: data, encoding: .utf8) ?? "83") ?? 83
-            if versionData > Int(bundleBuildNumber) ?? 83 && !dismissed {
-                let updateAlert = Alert(
-                    title: Text("发现新版本"),
-                    message: Text("当前版本为：Build \(bundleBuildNumber)\n最新版本为：Build \(versionData)\n是否前往更新？"),
-                    primaryButton: .default(Text("前往Testflight")) {
-                        UIApplication.shared.open(URL(string: "itms-beta://testflight.apple.com/join/OBC08JvQ")!)
-                    },
-                    secondaryButton: .cancel(Text("取消")))
-                dismissed = true
-                alertToast.alert = updateAlert
-            }
-        } catch {
-            versionData = 83
-        }
+        guard let installedBuild = CFQServer.Stats.installedIOSBuild,
+              let latestBuild = await CFQServer.Stats.latestIOSBuild(),
+              !Task.isCancelled, latestBuild > installedBuild, !dismissed else { return }
+        let updateAlert = Alert(
+            title: Text("发现新版本"),
+            message: Text("当前版本为：Build \(installedBuild)\n最新版本为：Build \(latestBuild)\n是否前往更新？"),
+            primaryButton: .default(Text("前往Testflight")) {
+                UIApplication.shared.open(URL(string: "itms-beta://testflight.apple.com/join/OBC08JvQ")!)
+            },
+            secondaryButton: .cancel(Text("取消")))
+        dismissed = true
+        alertToast.alert = updateAlert
     }
     
     /// Days since the most recent play across the games that actually have records.

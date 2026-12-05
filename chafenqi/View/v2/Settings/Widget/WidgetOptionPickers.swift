@@ -6,92 +6,45 @@
 //
 
 import SwiftUI
+import UIKit
 
 struct WidgetMediumBgPicker: View {
-    @ObservedObject var user: CFQNUser
-    
     @Binding var currentPreviewType: WidgetPreviewTypeOption
     @Binding var maiMediumBackground: WidgetMediumBackgroundOption
     @Binding var chuMediumBackground: WidgetMediumBackgroundOption
-    
-    @Binding var maiBgColor: Color
-    @State private var maiGradientStartColor = Color(white: 0)
-    @State private var maiGradientStopColor = Color(white: 0)
-    
-    @Binding var chuBgColor: Color
-    @State private var chuGradientStartColor = Color(white: 0)
-    @State private var chuGradientStopColor = Color(white: 0)
-    
     @Binding var currentWidgetSettings: WidgetData.Customization
-    
+
     var body: some View {
-        Picker("背景", selection: currentPreviewType == .maimai ? $maiMediumBackground : $chuMediumBackground) {
+        let isMaimai = currentPreviewType == .maimai
+        let background = isMaimai ? $maiMediumBackground : $chuMediumBackground
+        let stored = isMaimai ? $currentWidgetSettings.maiColor : $currentWidgetSettings.chuColor
+        Picker("背景", selection: background) {
             ForEach(WidgetMediumBackgroundOption.allCases) { value in
                 Text(value.rawValue)
                     .tag(value)
             }
         }
-        .onAppear {
-            if currentPreviewType == .maimai, maiMediumBackground != .defaultBg, let colors = currentWidgetSettings.maiColor {
-                if colors.count > 1 {
-                    maiGradientStartColor = Color(red: colors[0][0], green: colors[0][1], blue: colors[0][2], opacity: colors[0][3])
-                    maiGradientStopColor = Color(red: colors[1][0], green: colors[1][1], blue: colors[1][2], opacity: colors[1][3])
-                } else {
-                    maiBgColor = Color(red: colors[0][0], green: colors[0][1], blue: colors[0][2], opacity: colors[0][3])
-                }
-            } else if currentPreviewType == .chunithm, chuMediumBackground != .defaultBg, let colors = currentWidgetSettings.chuColor {
-                if colors.count > 1 {
-                    chuGradientStartColor = Color(red: colors[0][0], green: colors[0][1], blue: colors[0][2], opacity: colors[0][3])
-                    chuGradientStopColor = Color(red: colors[1][0], green: colors[1][1], blue: colors[1][2], opacity: colors[1][3])
-                } else {
-                    chuBgColor = Color(red: colors[0][0], green: colors[0][1], blue: colors[0][2], opacity: colors[0][3])
-                }
-            }
+        switch background.wrappedValue {
+        case .color:
+            ColorPicker("填充色", selection: selection(in: stored, index: 0, count: 1))
+        case .gradient:
+            ColorPicker("顶部颜色", selection: selection(in: stored, index: 0, count: 2))
+            ColorPicker("底部颜色", selection: selection(in: stored, index: 1, count: 2))
+        case .defaultBg:
+            EmptyView()
         }
-        if currentPreviewType == .maimai {
-            if maiMediumBackground == .color {
-                ColorPicker(selection: $maiBgColor) {
-                    Text("填充色")
-                }
-                .onChange(of: maiBgColor) { color in
-                    currentWidgetSettings.maiColor = [color.cgColor!.components!]
-                }
-            } else if maiMediumBackground == .gradient {
-                ColorPicker(selection: $maiGradientStartColor) {
-                    Text("顶部颜色")
-                }
-                .onChange(of: maiGradientStartColor) { color in
-                    currentWidgetSettings.maiColor = [color.cgColor!.components!, maiGradientStopColor.cgColor!.components!]
-                }
-                ColorPicker(selection: $maiGradientStopColor) {
-                    Text("底部颜色")
-                }
-                .onChange(of: maiGradientStopColor) { color in
-                    currentWidgetSettings.maiColor = [maiGradientStartColor.cgColor!.components!, color.cgColor!.components!]
-                }
-            }
-        } else if currentPreviewType == .chunithm {
-            if chuMediumBackground == .color {
-                ColorPicker(selection: $chuBgColor) {
-                    Text("填充色")
-                }
-                .onChange(of: chuBgColor) { color in
-                    currentWidgetSettings.chuColor = [color.cgColor!.components!]
-                }
-            } else if chuMediumBackground == .gradient {
-                ColorPicker(selection: $chuGradientStartColor) {
-                    Text("顶部颜色")
-                }
-                .onChange(of: chuGradientStartColor) { color in
-                    currentWidgetSettings.chuColor = [color.cgColor!.components!, chuGradientStopColor.cgColor!.components!]
-                }
-                ColorPicker(selection: $chuGradientStopColor) {
-                    Text("底部颜色")
-                }
-                .onChange(of: chuGradientStopColor) { color in
-                    currentWidgetSettings.chuColor = [chuGradientStartColor.cgColor!.components!, color.cgColor!.components!]
-                }
-            }
+    }
+
+    private func selection(in stored: Binding<[[CGFloat]]?>, index: Int, count: Int) -> Binding<Color> {
+        Binding {
+            WidgetData.Customization.backgroundColors(stored.wrappedValue)[orNil: index] ?? .black
+        } set: { color in
+            let cgColor = color.cgColor ?? UIColor(color).cgColor
+            guard let rgba = WidgetData.Customization.rgba(from: cgColor) else { return }
+            let saved = WidgetData.Customization.normalizedRGBA(stored.wrappedValue)
+            var colors = (0..<count).map { saved[orNil: $0] ?? [0, 0, 0, 1] }
+            colors[index] = rgba
+            stored.wrappedValue = colors
         }
     }
 }

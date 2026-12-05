@@ -8,7 +8,7 @@
 import SwiftUI
 
 struct DeltaDetailView: View {
-    @ObservedObject var user = CFQNUser()
+    @ObservedObject var user: CFQNUser
     
     @State var deltaIndex = 0
     @State var isLoaded = false
@@ -201,6 +201,6 @@ struct DeltaTextBlock: View {
 
 struct DeltaDetailView_Previews: PreviewProvider {
     static var previews: some View {
-        DeltaDetailView()
+        DeltaDetailView(user: CFQNUser())
     }
 }

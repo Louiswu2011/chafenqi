@@ -14,7 +14,7 @@ struct InfoMaimaiCharacterList: View {
     
     var body: some View {
         Form {
-            ForEach(Array(group.keys).sorted(), id: \.hashValue) { area in
+            ForEach(Array(group.keys).sorted(), id: \.self) { area in
                 Section {
                     ForEach(group[area]!, id: \.url) { char in
                         InfoMaimaiCharacterEntry(char: char)

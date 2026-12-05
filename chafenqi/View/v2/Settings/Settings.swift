@@ -26,14 +26,14 @@ struct Settings: View {
     @State private var showingJWT = false
     @State private var loading = false
     
-    @State private var versionData = 83
+    @State private var versionData: Int?
     
     @State private var iOSVersion = Int(UIDevice.current.systemVersion.split(separator: ".")[0])!
     
     @State private var chunithmChartSourceOptions = [0: "sdvx.in", 1: "NLServer"]
     @State private var modeOptions = [0: "中二节奏NEW", 1: "舞萌DX"]
     @State private var bundleVersion = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as! String
-    @State private var bundleBuildNumber = Bundle.main.infoDictionary?["CFBundleVersion"] as! String
+    private let bundleBuildNumber = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "—"
     
     @State private var shouldOpenMiniGame = false
     
@@ -145,18 +145,7 @@ struct Settings: View {
                         .hidden()
                 }
                 Button {
-                    if versionData > Int(bundleBuildNumber) ?? 83 {
-                        let updateAlert = Alert(
-                            title: Text("发现新版本"),
-                            message: Text("当前版本为：Build \(bundleBuildNumber)\n最新版本为：Build \(versionData)\n是否前往更新？"),
-                            primaryButton: .default(Text("前往Testflight")) {
-                                UIApplication.shared.open(URL(string: "itms-beta://testflight.apple.com/join/OBC08JvQ")!)
-                            },
-                            secondaryButton: .cancel(Text("取消")))
-                        alertToast.alert = updateAlert
-                    } else {
-                        alertToast.toast = AlertToast(displayMode: .hud, type: .complete(.green), title: "已是最新版本")
-                    }
+                    Task { await checkVersion() }
                 } label: {
                     Text("检查新版本")
                 }
@@ -231,17 +220,37 @@ struct Settings: View {
             }
         }
         .task {
-            do {
-                let versionRequest = URLRequest(url: URL(string: "\(CFQServer.serverAddress)api/stat/version/app/ios")!)
-                let (data, _) = try await URLSession.shared.data(for: versionRequest)
-                versionData = Int(String(data: data, encoding: .utf8) ?? "83") ?? 83
-            } catch {
-                if !Task.isCancelled { versionData = 83 }
-            }
+            let latestBuild = await CFQServer.Stats.latestIOSBuild()
+            if !Task.isCancelled { versionData = latestBuild }
         }
         .navigationTitle("设置")
         .navigationBarTitleDisplayMode(.inline)
         .analyticsScreen(name: "settings_screen")
+    }
+
+    private func checkVersion() async {
+        if versionData == nil {
+            let latestBuild = await CFQServer.Stats.latestIOSBuild()
+            guard !Task.isCancelled else { return }
+            versionData = latestBuild
+        }
+
+        guard let installedBuild = CFQServer.Stats.installedIOSBuild, let latestBuild = versionData else {
+            alertToast.toast = AlertToast(displayMode: .hud, type: .error(.red), title: "检查版本失败")
+            return
+        }
+        if latestBuild > installedBuild {
+            let updateAlert = Alert(
+                title: Text("发现新版本"),
+                message: Text("当前版本为：Build \(bundleBuildNumber)\n最新版本为：Build \(latestBuild)\n是否前往更新？"),
+                primaryButton: .default(Text("前往Testflight")) {
+                    UIApplication.shared.open(URL(string: "itms-beta://testflight.apple.com/join/OBC08JvQ")!)
+                },
+                secondaryButton: .cancel(Text("取消")))
+            alertToast.alert = updateAlert
+        } else {
+            alertToast.toast = AlertToast(displayMode: .hud, type: .complete(.green), title: "已是最新版本")
+        }
     }
 }
 

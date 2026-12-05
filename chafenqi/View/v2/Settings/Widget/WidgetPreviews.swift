@@ -168,19 +168,8 @@ struct WidgetPreviewBackground: View {
                     })
                     .blur(radius: config.chuBgBlur ?? 0.0)
                     .aspectRatio(contentMode: .fit)
-                } else if let colors = config.chuColor, !colors.isEmpty, size == 0 {
-                    LinearGradient(
-                        colors:
-                            [Color(red: Double(colors.first?[0] ?? 0),
-                                   green: Double(colors.first?[1] ?? 0),
-                                   blue: Double(colors.first?[2] ?? 0),
-                                   opacity: Double(colors.first?[3] ?? 0)),
-                             Color(red: Double(colors.last?[0] ?? 0),
-                                   green: Double(colors.last?[1] ?? 0),
-                                   blue: Double(colors.last?[2] ?? 0),
-                                   opacity: Double(colors.last?[3] ?? 0))],
-                        startPoint: .top,
-                        endPoint: .bottom)
+                } else if size == 0, let colors = WidgetData.Customization.backgroundGradient(config.chuColor) {
+                    LinearGradient(colors: colors, startPoint: .top, endPoint: .bottom)
                 } else {
                     LinearGradient(colors: previewType == .chunithm ? [nameplateChuniColorTop, nameplateChuniColorBottom] : [nameplateMaiColorTop, nameplateMaiColorBottom], startPoint: .top, endPoint: .bottom)
                 }
@@ -194,19 +183,8 @@ struct WidgetPreviewBackground: View {
                     })
                     .blur(radius: config.maiBgBlur ?? 0.0)
                     .aspectRatio(contentMode: .fill)
-                } else if let colors = config.maiColor, !colors.isEmpty, size == 0 {
-                    LinearGradient(
-                        colors:
-                            [Color(red: Double(colors.first?[0] ?? 0),
-                                   green: Double(colors.first?[1] ?? 0),
-                                   blue: Double(colors.first?[2] ?? 0),
-                                   opacity: Double(colors.first?[3] ?? 0)),
-                             Color(red: Double(colors.last?[0] ?? 0),
-                                   green: Double(colors.last?[1] ?? 0),
-                                   blue: Double(colors.last?[2] ?? 0),
-                                   opacity: Double(colors.last?[3] ?? 0))],
-                        startPoint: .top,
-                        endPoint: .bottom)
+                } else if size == 0, let colors = WidgetData.Customization.backgroundGradient(config.maiColor) {
+                    LinearGradient(colors: colors, startPoint: .top, endPoint: .bottom)
                 } else {
                     LinearGradient(colors: previewType == .chunithm ? [nameplateChuniColorTop, nameplateChuniColorBottom] : [nameplateMaiColorTop, nameplateMaiColorBottom], startPoint: .top, endPoint: .bottom)
                 }

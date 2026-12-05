@@ -25,27 +25,36 @@ class CacheController: ObservableObject {
     }
     
     func getCacheSize() -> String {
-        var byteSize = 0
-        let storeUrls = container.persistentStoreCoordinator.persistentStores.compactMap { $0.url }
-        for url in storeUrls {
-            do {
-                let size = try Data(contentsOf: url)
-                if (size.count >= 1) {
-                    byteSize += size.count
+        let storeURLs = container.persistentStoreCoordinator.persistentStores.compactMap(\.url)
+        do {
+            let byteSize = try Self.cacheByteCount(storeURLs: storeURLs)
+            guard byteSize != 0 else { return "0 KB" }
+            let formatter = ByteCountFormatter()
+            formatter.countStyle = .file
+            return formatter.string(fromByteCount: byteSize)
+        } catch {
+            print("[CacheController] Failed to calculate cache size: \(error.localizedDescription)")
+            return "加载出错"
+        }
+    }
+
+    static func cacheByteCount(storeURLs: [URL]) throws -> Int64 {
+        try storeURLs.reduce(into: 0) { total, url in
+            for suffix in ["", "-wal", "-shm"] {
+                do {
+                    let attributes = try FileManager.default.attributesOfItem(atPath: url.path + suffix)
+                    total += (attributes[.size] as? NSNumber)?.int64Value ?? 0
+                } catch {
+                    let fileError = error as NSError
+                    let fileIsMissing = fileError.domain == NSCocoaErrorDomain
+                        && [NSFileNoSuchFileError, NSFileReadNoSuchFileError].contains(fileError.code)
+                    // SQLite may remove its sidecars during a checkpoint.
+                    if suffix.isEmpty || !fileIsMissing { throw error }
                 }
-            } catch {
-                print("[CacheController] Failed to calculate cache size: \(error.localizedDescription)")
-                return "加载出错"
             }
         }
-        let bcf = ByteCountFormatter()
-        bcf.countStyle = .file
-        if (byteSize == 0) {
-            return "0 KB"
-        }
-        return bcf.string(fromByteCount: Int64(byteSize))
     }
-    
+
     func clearCache() {
         do {
             let deleteRequests = [NSBatchDeleteRequest(fetchRequest: CoverCache.fetchRequest()), NSBatchDeleteRequest(fetchRequest: ChartCache.fetchRequest())]

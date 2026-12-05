@@ -28,6 +28,11 @@ struct TeamActivityView: View {
 struct TeamActivityEntryView: View {
     var activity: TeamActivity
     var member: TeamMember
+
+    static func activityText(nickname: String, activity: String) -> Text {
+        Text(verbatim: nickname.transformingHalfwidthFullwidth()).bold()
+            + Text(verbatim: " " + activity.transformingHalfwidthFullwidth())
+    }
     
     var body: some View {
         HStack {
@@ -42,7 +47,7 @@ struct TeamActivityEntryView: View {
             .frame(width: 75, height: 75)
             
             VStack(alignment: .leading) {
-                Text(try! AttributedString(markdown: "**\(member.nickname.transformingHalfwidthFullwidth())** \(activity.activity.transformingHalfwidthFullwidth())"))
+                Self.activityText(nickname: member.nickname, activity: activity.activity)
                     .lineLimit(2)
                 Spacer()
                 HStack {

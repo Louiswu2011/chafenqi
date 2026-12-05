@@ -30,7 +30,7 @@ struct SponsorView: View {
                 }
                 
                 Section {
-                    ForEach(sponsorList.unique, id: \.hashValue) { sponsor in
+                    ForEach(sponsorList.unique, id: \.self) { sponsor in
                         Text(sponsor)
                     }
                 } header: {
