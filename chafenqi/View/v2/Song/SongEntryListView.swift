@@ -39,7 +39,7 @@ struct SongEntryListView: View {
                         NavigationLink {
                             RecentDetail(user: user, chuEntry: record, hideSongInfo: true)
                         } label: {
-                            ChunithmRecentEntryView(user: user, entry: record)
+                            ChunithmRecentEntryView(entry: record)
                         }
                         .buttonStyle(.plain)
                     }

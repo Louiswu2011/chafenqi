@@ -8,7 +8,7 @@
 import Foundation
 
 struct ChunithmDataGrabber {
-    static func getSongCoverUrl(source: Int, musicId: String) -> URL {
+    static func getSongCoverUrl(musicId: String) -> URL {
         return URL(string: "\(SharedValues.apiServerAddress)api/resource/chunithm/cover?musicId=\(musicId)")!
     }
 }

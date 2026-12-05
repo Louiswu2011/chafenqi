@@ -106,6 +106,6 @@ extension ChunithmMusicData.Charts {
 
 extension ChunithmMusicData {
     var coverURL: URL {
-        return ChunithmDataGrabber.getSongCoverUrl(source: 1, musicId: String(self.musicID))
+        return ChunithmDataGrabber.getSongCoverUrl(musicId: String(self.musicID))
     }
 }

@@ -8,7 +8,7 @@
 import Foundation
 
 struct MaimaiDataGrabber {
-    static func getSongCoverUrl(source: Int, coverId: Int) -> URL {
+    static func getSongCoverUrl(coverId: Int) -> URL {
         return URL(string: "https://assets2.lxns.net/maimai/jacket/\(coverId).png")!
     }
 }

@@ -15,7 +15,7 @@ struct MaimaiRatingBannerView: View {
     
     var body: some View {
         HStack {
-            SongCoverView(coverURL: MaimaiDataGrabber.getSongCoverUrl(source: 1, coverId: entry.associatedSong?.coverId ?? 0), size: 50, cornerRadius: 5, diffColor: maimaiLevelColor[entry.levelIndex])
+            SongCoverView(coverURL: MaimaiDataGrabber.getSongCoverUrl(coverId: entry.associatedSong?.coverId ?? 0), size: 50, cornerRadius: 5, diffColor: maimaiLevelColor[entry.levelIndex])
                 .padding(.trailing, 5)
             Group {
                 VStack(alignment: .leading) {
@@ -56,7 +56,7 @@ struct ChunithmRatingBannerView: View {
     
     var body: some View {
         HStack {
-            SongCoverView(coverURL: ChunithmDataGrabber.getSongCoverUrl(source: 1, musicId: String(entry.associatedBestEntry?.associatedSong?.musicID ?? 0)), size: 50, cornerRadius: 5, diffColor: chunithmLevelColor[entry.levelIndex])
+            SongCoverView(coverURL: ChunithmDataGrabber.getSongCoverUrl(musicId: String(entry.associatedBestEntry?.associatedSong?.musicID ?? 0)), size: 50, cornerRadius: 5, diffColor: chunithmLevelColor[entry.levelIndex])
                 .padding(.trailing, 5)
             Group {
                 VStack(alignment: .leading) {

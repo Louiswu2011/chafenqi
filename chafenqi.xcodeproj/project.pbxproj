@@ -187,6 +187,7 @@
 		CF00B0000000000000000002 /* CoverImageStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF00B0000000000000000001 /* CoverImageStore.swift */; };
 		CF00B0000000000000000004 /* SongListFilter.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF00B0000000000000000003 /* SongListFilter.swift */; };
 		CF00B0000000000000000006 /* CoverImageStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF00B0000000000000000005 /* CoverImageStoreTests.swift */; };
+		CFA111AC3CF34CC29E61C4B1 /* SongCoverURLTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CFA111AC3CF34CC29E61C4B0 /* SongCoverURLTests.swift */; };
 		CF00C0000000000000000002 /* ChartImageGrabberTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF00C0000000000000000001 /* ChartImageGrabberTests.swift */; };
 		CF00B0000000000000000008 /* SongListFilterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF00B0000000000000000007 /* SongListFilterTests.swift */; };
 		BFC256AB29A7E37E00B65CE7 /* ImageCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = BFC256AA29A7E37E00B65CE7 /* ImageCache.swift */; };
@@ -503,6 +504,7 @@
 		CF00B0000000000000000001 /* CoverImageStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoverImageStore.swift; sourceTree = "<group>"; };
 		CF00B0000000000000000003 /* SongListFilter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SongListFilter.swift; sourceTree = "<group>"; };
 		CF00B0000000000000000005 /* CoverImageStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoverImageStoreTests.swift; sourceTree = "<group>"; };
+		CFA111AC3CF34CC29E61C4B0 /* SongCoverURLTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SongCoverURLTests.swift; sourceTree = "<group>"; };
 		CF00C0000000000000000001 /* ChartImageGrabberTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChartImageGrabberTests.swift; sourceTree = "<group>"; };
 		CF00B0000000000000000007 /* SongListFilterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SongListFilterTests.swift; sourceTree = "<group>"; };
 		BFC256AA29A7E37E00B65CE7 /* ImageCache.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImageCache.swift; sourceTree = "<group>"; };
@@ -1276,6 +1278,7 @@
 				AA0000000000000000000F02 /* ProxyToggleTests.swift */,
 				AA0000000000000000000F01 /* DeeplinkTests.swift */,
 				CF00B0000000000000000005 /* CoverImageStoreTests.swift */,
+				CFA111AC3CF34CC29E61C4B0 /* SongCoverURLTests.swift */,
 				CF00C0000000000000000001 /* ChartImageGrabberTests.swift */,
 				CF00B0000000000000000007 /* SongListFilterTests.swift */,
 				CF15A0000000000000000001 /* MaimaiCustomPerformanceTests.swift */,
@@ -1956,6 +1959,7 @@
 				AA0000000000000000000B12 /* DayRecordsTests.swift in Sources */,
 				AA0000000000000000000B11 /* ScoreAssociationTests.swift in Sources */,
 				CF00B0000000000000000006 /* CoverImageStoreTests.swift in Sources */,
+				CFA111AC3CF34CC29E61C4B1 /* SongCoverURLTests.swift in Sources */,
 				CF00C0000000000000000002 /* ChartImageGrabberTests.swift in Sources */,
 				CF00B0000000000000000008 /* SongListFilterTests.swift in Sources */,
 				AA0000000000000000000B02 /* ProxyToggleTests.swift in Sources */,

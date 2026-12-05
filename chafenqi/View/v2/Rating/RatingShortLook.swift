@@ -134,7 +134,7 @@ struct RatingShortLook: View {
                     chuEntry = user.chunithm.rating.best[selectedIndex]
                     if let entry = chuEntry {
                         indexText = "旧曲 #\(selectedIndex + 1)"
-                        coverUrl = ChunithmDataGrabber.getSongCoverUrl(source: 1, musicId: String(entry.musicId))
+                        coverUrl = ChunithmDataGrabber.getSongCoverUrl(musicId: String(entry.musicId))
                         constant = String(format: "%.1f", entry.associatedBestEntry?.associatedSong?.charts.constants[orNil: entry.levelIndex] ?? 0.0)
                         rating = String(format: "%.2f", entry.rating)
                         grade = entry.grade
@@ -146,7 +146,7 @@ struct RatingShortLook: View {
                     chuEntry = user.chunithm.rating.new[selectedIndex - bestCount]
                     if let entry = chuEntry {
                         indexText = "新曲 #\(selectedIndex + 1)"
-                        coverUrl = ChunithmDataGrabber.getSongCoverUrl(source: 1, musicId: String(entry.musicId))
+                        coverUrl = ChunithmDataGrabber.getSongCoverUrl(musicId: String(entry.musicId))
                         constant = String(format: "%.1f", entry.associatedBestEntry?.associatedSong?.charts.constants[orNil: entry.levelIndex] ?? 0.0)
                         rating = String(format: "%.2f", entry.rating)
                         grade = entry.grade
@@ -166,7 +166,7 @@ struct RatingShortLook: View {
                     maiEntry = user.maimai.custom.pastSlice[selectedIndex]
                     if let entry = maiEntry {
                         indexText = "旧曲 #\(selectedIndex + 1)"
-                        coverUrl = MaimaiDataGrabber.getSongCoverUrl(source: 0, coverId: entry.associatedSong?.coverId ?? 0)
+                        coverUrl = MaimaiDataGrabber.getSongCoverUrl(coverId: entry.associatedSong?.coverId ?? 0)
                         constant = String(format: "%.1f", entry.associatedSong?.constants[entry.levelIndex] ?? 0.0)
                         rating = String(entry.rating)
                         grade = entry.rateString
@@ -178,7 +178,7 @@ struct RatingShortLook: View {
                     maiEntry = user.maimai.custom.currentSlice[selectedIndex - user.maimai.custom.pastSlice.count]
                     if let entry = maiEntry {
                         indexText = "新曲 #\(selectedIndex - pastCount + 1)"
-                        coverUrl = MaimaiDataGrabber.getSongCoverUrl(source: 0, coverId: entry.associatedSong?.coverId ?? 0)
+                        coverUrl = MaimaiDataGrabber.getSongCoverUrl(coverId: entry.associatedSong?.coverId ?? 0)
                         constant = String(format: "%.1f", entry.associatedSong?.constants[entry.levelIndex] ?? 0.0)
                         rating = String(entry.rating)
                         grade = entry.rateString

@@ -117,7 +117,7 @@ struct RecentDetail: View {
     
     func loadVar() {
         if let entry = chuEntry {
-            self.coverUrl = ChunithmDataGrabber.getSongCoverUrl(source: 1, musicId: String(entry.associatedSong?.musicID ?? 0))
+            self.coverUrl = ChunithmDataGrabber.getSongCoverUrl(musicId: String(entry.associatedSong?.musicID ?? 0))
             self.title = entry.associatedSong?.title ?? ""
             self.artist = entry.associatedSong?.artist ?? ""
             self.playTime = entry.timestamp.customDateString
@@ -127,7 +127,7 @@ struct RecentDetail: View {
             self.chuniMaxCombo = entry.judgeCritical + entry.judgeJustice + entry.judgeAttack + entry.judgeMiss
             self.chuniWidthArray = getWidthForChuniJudge()
         } else if let entry = maiEntry {
-            self.coverUrl = MaimaiDataGrabber.getSongCoverUrl(source: 1, coverId: entry.associatedSong?.coverId ?? 0)
+            self.coverUrl = MaimaiDataGrabber.getSongCoverUrl(coverId: entry.associatedSong?.coverId ?? 0)
             self.title = entry.associatedSong?.title ?? ""
             self.artist = entry.associatedSong?.basicInfo.artist ?? ""
             self.playTime = entry.timestamp.customDateString
