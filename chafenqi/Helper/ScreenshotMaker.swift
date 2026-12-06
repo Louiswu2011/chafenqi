@@ -6,7 +6,6 @@
 //
 
 import Foundation
-import CoreData
 import SwiftUI
 import UIKit
 
@@ -46,10 +45,6 @@ class ScreenshotMaker: UIView {
 extension View {
     func snapshotSelf() -> UIImage {
         return snapshot(self)
-    }
-    
-    func snapshotWithContext(_ context: NSManagedObjectContext) -> UIImage {
-        return snapshot(self.environment(\.managedObjectContext, context))
     }
     
     func snapshot(_ view: some View) -> UIImage {

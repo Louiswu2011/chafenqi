@@ -191,7 +191,6 @@
 		CFA111AC3CF34CC29E61C4B1 /* SongCoverURLTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CFA111AC3CF34CC29E61C4B0 /* SongCoverURLTests.swift */; };
 		CF00C0000000000000000002 /* ChartImageGrabberTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF00C0000000000000000001 /* ChartImageGrabberTests.swift */; };
 		CF00B0000000000000000008 /* SongListFilterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF00B0000000000000000007 /* SongListFilterTests.swift */; };
-		BFC256AB29A7E37E00B65CE7 /* ImageCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = BFC256AA29A7E37E00B65CE7 /* ImageCache.swift */; };
 		BFC256AD29A7E96100B65CE7 /* ModalView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BFC256AC29A7E96100B65CE7 /* ModalView.swift */; };
 		BFC860362A06B41000E3A7CF /* HomeNameplate.swift in Sources */ = {isa = PBXBuildFile; fileRef = BFC860352A06B41000E3A7CF /* HomeNameplate.swift */; };
 		BFCA383229770851008E30F1 /* CFQError.swift in Sources */ = {isa = PBXBuildFile; fileRef = BFCA383129770851008E30F1 /* CFQError.swift */; };
@@ -509,7 +508,6 @@
 		CFA111AC3CF34CC29E61C4B0 /* SongCoverURLTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SongCoverURLTests.swift; sourceTree = "<group>"; };
 		CF00C0000000000000000001 /* ChartImageGrabberTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChartImageGrabberTests.swift; sourceTree = "<group>"; };
 		CF00B0000000000000000007 /* SongListFilterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SongListFilterTests.swift; sourceTree = "<group>"; };
-		BFC256AA29A7E37E00B65CE7 /* ImageCache.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImageCache.swift; sourceTree = "<group>"; };
 		BFC256AC29A7E96100B65CE7 /* ModalView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModalView.swift; sourceTree = "<group>"; };
 		BFC860352A06B41000E3A7CF /* HomeNameplate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeNameplate.swift; sourceTree = "<group>"; };
 		BFCA383129770851008E30F1 /* CFQError.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CFQError.swift; sourceTree = "<group>"; };
@@ -1033,7 +1031,6 @@
 				BFC256A629A7E32000B65CE7 /* AsyncImage.swift */,
 				BFC256A829A7E35500B65CE7 /* ImageLoader.swift */,
 				CF00B0000000000000000001 /* CoverImageStore.swift */,
-				BFC256AA29A7E37E00B65CE7 /* ImageCache.swift */,
 			);
 			path = AsyncImage;
 			sourceTree = "<group>";
@@ -1796,7 +1793,6 @@
 				6725EB092A244AE600C1829A /* PCDeltaChart.swift in Sources */,
 				6786F0BA2A3C636300CE90C2 /* CommentComposer.swift in Sources */,
 				BFC860362A06B41000E3A7CF /* HomeNameplate.swift in Sources */,
-				BFC256AB29A7E37E00B65CE7 /* ImageCache.swift in Sources */,
 				6786F0B12A3C630300CE90C2 /* UpdaterHelpView.swift in Sources */,
 				676317582A2EE2C300693E4B /* SettingsHomeArrangement.swift in Sources */,
 				BFF4B7CB2A4DED330080C6FC /* WidgetData.swift in Sources */,

@@ -8,7 +8,6 @@
 import SwiftUI
 
 struct HomeNameplate: View {
-    @Environment(\.managedObjectContext) var context
     @ObservedObject var user: CFQNUser
     
     @State private var updateTime = ""
@@ -69,9 +68,9 @@ struct HomeNameplate: View {
                             NavigationLink {
                                 if user.isPremium {
                                     if user.currentMode == 0 {
-                                        PlayerChunithmInfoView(context: _context, user: user)
+                                        PlayerChunithmInfoView(user: user)
                                     } else if user.currentMode == 1 {
-                                        PlayerMaimaiInfoView(context: _context, user: user)
+                                        PlayerMaimaiInfoView(user: user)
                                     }
                                 } else {
                                     NotPremiumView()

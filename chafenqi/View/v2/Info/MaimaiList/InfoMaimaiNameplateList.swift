@@ -8,7 +8,6 @@
 import SwiftUI
 
 struct InfoMaimaiNameplateList: View {
-    @Environment(\.managedObjectContext) var context
     var list: [UserMaimaiNameplateEntry]
     
     @State private var image = [String: UIImage]()
@@ -17,7 +16,7 @@ struct InfoMaimaiNameplateList: View {
         Form {
             ForEach(list, id: \.url) { nameplate in
                 VStack {
-                    AsyncImage(url: URL(string: nameplate.url)!, context: context, placeholder: {
+                    AsyncImage(url: URL(string: nameplate.url)!, placeholder: {
                         ProgressView()
                     }, image: { img in
                         let _ = DispatchQueue.main.async {

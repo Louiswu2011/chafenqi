@@ -20,7 +20,6 @@ struct HomeView: View {
         let showsProgress: Bool
     }
 
-    @Environment(\.managedObjectContext) var context
     @ObserveInjection var inject
     @ObservedObject var user: CFQNUser
     var refreshToken: Int = 0

@@ -36,14 +36,13 @@ struct InfoMaimaiCharacterList: View {
 
 
 struct InfoMaimaiCharacterEntry: View {
-    @Environment(\.managedObjectContext) var context
     var char: UserMaimaiCharacterEntry
     
     @State var image = UIImage()
     
     var body: some View {
         HStack {
-            AsyncImage(url: URL(string: char.url)!, context: context, placeholder: {
+            AsyncImage(url: URL(string: char.url)!, placeholder: {
                 ProgressView()
             }, image: { img in
                 let _ = DispatchQueue.main.async {

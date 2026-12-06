@@ -6,7 +6,6 @@
 //
 
 import Foundation
-import CoreData
 import SwiftUI
 
 struct AsyncImage<Placeholder: View>: View {
@@ -16,13 +15,12 @@ struct AsyncImage<Placeholder: View>: View {
         
         init(
             url: URL,
-            context: NSManagedObjectContext,
             @ViewBuilder placeholder: () -> Placeholder,
             @ViewBuilder image: @escaping (UIImage) -> Image = Image.init(uiImage:)
         ) {
             self.placeholder = placeholder()
             self.image = image
-            _loader = StateObject(wrappedValue: ImageLoader(url: url, context: context))
+            _loader = StateObject(wrappedValue: ImageLoader(url: url))
         }
         
         var body: some View {

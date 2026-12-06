@@ -9,7 +9,6 @@ import SwiftUI
 import CachedAsyncImage
 
 struct PlayerChunithmInfoView: View {
-    @Environment(\.managedObjectContext) var context
     @ObservedObject var user: CFQNUser
     
     @State private var isLoaded = false
@@ -44,7 +43,7 @@ struct PlayerChunithmInfoView: View {
     var body: some View {
         ScrollView {
             if isLoaded {
-                AsyncImage(url: URL(string: avatarUrlString)!, context: context, placeholder: {
+                AsyncImage(url: URL(string: avatarUrlString)!, placeholder: {
                     ProgressView()
                 }, image: { img in
                     let _ = DispatchQueue.main.async {
@@ -80,7 +79,7 @@ struct PlayerChunithmInfoView: View {
                     .padding(.bottom)
                     
                     HStack {
-                        AsyncImage(url: URL(string: skillUrlString)!, context: context, placeholder: {
+                        AsyncImage(url: URL(string: skillUrlString)!, placeholder: {
                             ProgressView()
                         }, image: { img in
                             Image(uiImage: img)

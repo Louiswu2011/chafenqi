@@ -8,7 +8,6 @@
 import SwiftUI
 
 struct WidgetBgCustomSelectionView: View {
-    @Environment(\.managedObjectContext) var context
     @Environment(\.presentationMode) var presentationMode
     
     var availableChuBgs: [UserChunithmNameplateEntry]? = nil
@@ -24,7 +23,7 @@ struct WidgetBgCustomSelectionView: View {
                     HStack {
                         Spacer()
                         VStack(alignment: .center) {
-                            AsyncImage(url: URL(string: nameplate.url)!, context: context, placeholder: {
+                            AsyncImage(url: URL(string: nameplate.url)!, placeholder: {
                                 ProgressView()
                             }, image: { img in
                                 Image(uiImage: img)
@@ -45,7 +44,7 @@ struct WidgetBgCustomSelectionView: View {
             } else if let entries = availableMaiBgs {
                 ForEach(entries, id: \.url) { frame in
                     VStack {
-                        AsyncImage(url: URL(string: frame.url)!, context: context, placeholder: {
+                        AsyncImage(url: URL(string: frame.url)!, placeholder: {
                             ProgressView()
                         }, image: { img in
                             Image(uiImage: img)
@@ -67,7 +66,6 @@ struct WidgetBgCustomSelectionView: View {
 }
 
 struct WidgetCharCustomSelectionView: View {
-    @Environment(\.managedObjectContext) var context
     @Environment(\.presentationMode) var presentationMode
     
     var availableChuChars: [UserChunithmCharacterEntry]?
@@ -81,7 +79,7 @@ struct WidgetCharCustomSelectionView: View {
             if let entries = availableChuChars {
                 ForEach(entries, id: \.name) { character in
                     HStack {
-                        AsyncImage(url: URL(string: character.url)!, context: context, placeholder: {
+                        AsyncImage(url: URL(string: character.url)!, placeholder: {
                             ProgressView()
                         }, image: { img in
                             Image(uiImage: img)
@@ -117,7 +115,7 @@ struct WidgetCharCustomSelectionView: View {
             } else if let entries = availableMaiChars {
                 ForEach(entries, id: \.url) { char in
                     HStack {
-                        AsyncImage(url: URL(string: char.url)!, context: context, placeholder: {
+                        AsyncImage(url: URL(string: char.url)!, placeholder: {
                             ProgressView()
                         }, image: { img in
                             Image(uiImage: img)

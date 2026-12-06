@@ -26,12 +26,11 @@ struct InfoCharacterList: View {
 }
 
 struct InfoCharacterItem: View {
-    @Environment(\.managedObjectContext) var context
     var character: UserChunithmCharacterEntry
     
     var body: some View {
         HStack {
-            AsyncImage(url: URL(string: character.url)!, context: context, placeholder: {
+            AsyncImage(url: URL(string: character.url)!, placeholder: {
                 ProgressView()
             }, image: { img in
                 Image(uiImage: img)

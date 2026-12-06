@@ -8,7 +8,6 @@
 import Combine
 import UIKit
 import SwiftUI
-import CoreData
 
 class ImageLoader: ObservableObject {
     @Published var image: UIImage?
@@ -16,8 +15,8 @@ class ImageLoader: ObservableObject {
     private let url: URL
     private var task: Task<Void, Never>?
     
-    /// `cache` and `context` are kept for source compatibility; loading goes through `CoverImageStore`.
-    init(url: URL, cache: ImageCache? = nil, context: NSManagedObjectContext) {
+    /// Loading goes through `CoverImageStore`.
+    init(url: URL) {
         self.url = url
     }
     

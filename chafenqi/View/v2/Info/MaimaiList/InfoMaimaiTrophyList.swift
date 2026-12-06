@@ -8,7 +8,6 @@
 import SwiftUI
 
 struct InfoMaimaiTrophyList: View {
-    @Environment(\.managedObjectContext) var context
     var list: [UserMaimaiTrophyEntry]
     
     let typeStrings = [

@@ -21,7 +21,6 @@ struct SongStatsDetailView: View {
     
     var diff: Int
     
-    @Environment(\.managedObjectContext) var context
     @Environment(\.colorScheme) var colorScheme
     
     @ObservedObject var user: CFQNUser
@@ -54,10 +53,7 @@ struct SongStatsDetailView: View {
                     .contextMenu {
                         Button {
                             Task {
-                                let fetchRequest = CoverCache.fetchRequest()
-                                fetchRequest.predicate = NSPredicate(format: "imageUrl == %@", coverUrl.absoluteString)
-                                let matches = try? context.fetch(fetchRequest)
-                                if let match = matches?.first?.image, let image = UIImage(data: match) {
+                                if let image = await CoverImageStore.shared.storedImage(for: coverUrl) {
                                     UIImageWriteToSavedPhotosAlbum(image, nil, nil, nil)
                                     alertToast.toast = AlertToast(displayMode: .hud, type: .complete(.green), title: "保存成功")
                                 }

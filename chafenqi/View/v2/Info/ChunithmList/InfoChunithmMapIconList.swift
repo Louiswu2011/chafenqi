@@ -26,12 +26,11 @@ struct InfoChunithmMapIconList: View {
 }
 
 struct InfoChunithmMapIconItem: View {
-    @Environment(\.managedObjectContext) var context
     var mapIcon: UserChunithmMapIconEntry
     
     var body: some View {
         HStack {
-            AsyncImage(url: URL(string: mapIcon.url)!, context: context, placeholder: {
+            AsyncImage(url: URL(string: mapIcon.url)!, placeholder: {
                 ProgressView()
             }, image: { img in
                 Image(uiImage: img)

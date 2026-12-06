@@ -8,7 +8,6 @@
 import SwiftUI
 
 struct RatingShortLook: View {
-    @Environment(\.managedObjectContext) var context
     let screen = CGSize(width: UIScreen.main.bounds.size.width - 30, height: 1000)
     
     @ObservedObject var user: CFQNUser
@@ -202,7 +201,7 @@ struct RatingShortLook: View {
         } label: {
             HStack {
                 ZStack {
-                    AsyncImage(url: coverUrl, context: context, placeholder: {
+                    AsyncImage(url: coverUrl, placeholder: {
                         ProgressView()
                     }, image: { img in
                         Image(uiImage: img)

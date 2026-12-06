@@ -34,6 +34,11 @@ actor CoverImageStore {
         memory.object(forKey: url as NSURL)
     }
 
+    func storedImage(for url: URL) async -> UIImage? {
+        let container = injectedContainer ?? CacheController.shared.container
+        return await Self.readDisk(container: container, key: url.absoluteString)
+    }
+
     func image(for url: URL) async -> UIImage? {
         if let hit = memory.object(forKey: url as NSURL) { return hit }
         if let task = inFlight[url] { return await task.value }
