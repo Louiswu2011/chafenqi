@@ -117,6 +117,7 @@ struct MaimaiChartPreviewView: View {
     @State private var canRetry = false
     @State private var remote: RemoteLaunch?
     @State private var statusText = "下载谱面…"
+    @State private var skinDownloading = false
     @State private var attempt = 0
 
     /// 远程模式下载完成后的加载信息。
@@ -160,6 +161,7 @@ struct MaimaiChartPreviewView: View {
                 VStack(spacing: 16) {
                     ProgressView().progressViewStyle(.circular).tint(.white)
                     Text(statusText).foregroundColor(.white)
+                    if skinDownloading { Text("下载皮肤…").foregroundColor(.white) }
                     Button("返回") { presentationMode.wrappedValue.dismiss() }
                         .buttonStyle(.bordered)
                 }
@@ -211,9 +213,14 @@ struct MaimaiChartPreviewView: View {
             async let audio = store.audioFile(musicId: musicId) { progress in
                 Task { @MainActor in statusText = "下载音频 \(Int(progress * 100))%" }
             }
+            async let skin = store.skinDirectory(onDownloading: {
+                Task { @MainActor in skinDownloading = true }
+            })
             let (text, audioURL) = try await (chart, audio)
+            let skinDir = await skin
+            skinDownloading = false
             let root = MaimaiPreviewResourceStore.defaultRootDirectory
-            let player = try MaimaiPreviewResourceStore.stagePlayer(from: bundleDir, into: root)
+            let player = try MaimaiPreviewResourceStore.stagePlayer(from: bundleDir, into: root, skinDirectory: skinDir)
             let source = MaimaiChartPreviewInjection.script(
                 title: params.title, musicId: musicId, type: params.type, levelIndex: params.levelIndex,
                 audio: "../audio/" + audioURL.lastPathComponent, simai: text)

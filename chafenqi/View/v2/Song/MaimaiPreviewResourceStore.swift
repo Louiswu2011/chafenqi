@@ -6,6 +6,7 @@
 //
 
 import Foundation
+import CryptoKit
 
 enum MaimaiPreviewError: Error, Equatable {
     /// 服务器上没有该谱面/音频（404）。
@@ -27,14 +28,32 @@ struct MaimaiPreviewAvailability: Decodable, Equatable {
     func levels(musicId: Int) -> [Int]? { charts[String(musicId)]?.levels }
 }
 
+struct MaimaiPreviewManifest: Decodable, Equatable {
+    struct Skin: Decodable, Equatable {
+        var version: String
+        var url: String
+        var size: Int
+        var sha256: String
+    }
+    var minPlayerVersion: String?
+    var skin: Skin?
+}
+
 actor MaimaiPreviewResourceStore {
     private let session: URLSession
     private let rootDirectory: URL
+    private let supportDirectory: URL
     private let baseURL: URL
     private var availability: MaimaiPreviewAvailability?
 
     static var defaultRootDirectory: URL {
         FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("MaimaiChartPreview", isDirectory: true)
+    }
+
+    /// 皮肤包放在 Application Support（不会被系统清理，可再下载但体积较大）。
+    static var defaultSupportDirectory: URL {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("MaimaiChartPreview", isDirectory: true)
     }
 
@@ -49,9 +68,11 @@ actor MaimaiPreviewResourceStore {
 
     init(session: URLSession = .shared,
          rootDirectory: URL = MaimaiPreviewResourceStore.defaultRootDirectory,
+         supportDirectory: URL = MaimaiPreviewResourceStore.defaultSupportDirectory,
          baseURL: URL = MaimaiPreviewResourceStore.defaultBaseURL) {
         self.session = session
         self.rootDirectory = rootDirectory
+        self.supportDirectory = supportDirectory
         self.baseURL = baseURL
     }
 
@@ -76,6 +97,73 @@ actor MaimaiPreviewResourceStore {
         }
         availability = parsed
         return parsed
+    }
+
+    // MARK: manifest & skin
+
+    func fetchManifest() async throws -> MaimaiPreviewManifest {
+        let data: Data
+        let response: URLResponse
+        do { (data, response) = try await session.data(for: request("manifest")) }
+        catch { throw MaimaiPreviewError.network }
+        guard let http = response as? HTTPURLResponse, http.statusCode == 200 else { throw MaimaiPreviewError.network }
+        guard let parsed = try? JSONDecoder().decode(MaimaiPreviewManifest.self, from: data) else {
+            throw MaimaiPreviewError.badResponse
+        }
+        return parsed
+    }
+
+    private var skinRoot: URL { supportDirectory.appendingPathComponent("skin", isDirectory: true) }
+
+    /// 本地已安装的最新皮肤版本目录。
+    private func latestInstalledSkin() -> URL? {
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: skinRoot.path)) ?? []
+        let versions = names.filter { !$0.hasPrefix(".") }
+        guard let best = versions.max(by: { $0.compare($1, options: .numeric) == .orderedAscending }) else { return nil }
+        return skinRoot.appendingPathComponent(best, isDirectory: true)
+    }
+
+    /// `url` 以 `/` 开头时按 API 服务器根地址拼接，完整地址直接用。
+    func resolveSkinURL(_ raw: String) -> URL? {
+        URL(string: raw, relativeTo: baseURL)?.absoluteURL
+    }
+
+    /// 返回可用的皮肤目录；任何失败都回退到本地已有版本，再不行返回 nil（播放器用矢量画法）。
+    func skinDirectory(onDownloading: (@Sendable () -> Void)? = nil) async -> URL? {
+        guard let manifest = try? await fetchManifest(), let skin = manifest.skin else { return latestInstalledSkin() }
+        let fm = FileManager.default
+        let target = skinRoot.appendingPathComponent(skin.version, isDirectory: true)
+        if fm.fileExists(atPath: target.path) { return target }
+        guard let zipURL = resolveSkinURL(skin.url) else { return latestInstalledSkin() }
+
+        onDownloading?()
+        var req = URLRequest(url: zipURL)
+        req.cachePolicy = .reloadIgnoringLocalCacheData
+        req.timeoutInterval = 60
+        let temp = skinRoot.appendingPathComponent(".tmp-\(UUID().uuidString)", isDirectory: true)
+        defer { try? fm.removeItem(at: temp) }
+        do {
+            let (data, response) = try await session.data(for: req)
+            guard (response as? HTTPURLResponse)?.statusCode == 200, data.count == skin.size,
+                  Self.sha256Hex(data) == skin.sha256.lowercased() else { return latestInstalledSkin() }
+            let entries = try MaimaiSkinZip.entries(in: data)
+            guard !entries.isEmpty else { return latestInstalledSkin() }
+            try fm.createDirectory(at: temp, withIntermediateDirectories: true)
+            for entry in entries { try entry.data.write(to: temp.appendingPathComponent(entry.name)) }
+            if fm.fileExists(atPath: target.path) { try fm.removeItem(at: target) }
+            try fm.moveItem(at: temp, to: target)
+        } catch {
+            return latestInstalledSkin()
+        }
+        // 删掉旧版本目录和遗留的临时目录。
+        for name in (try? fm.contentsOfDirectory(atPath: skinRoot.path)) ?? [] where name != skin.version {
+            try? fm.removeItem(at: skinRoot.appendingPathComponent(name))
+        }
+        return target
+    }
+
+    private static func sha256Hex(_ data: Data) -> String {
+        SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
     }
 
     // MARK: chart
@@ -191,7 +279,8 @@ actor MaimaiPreviewResourceStore {
     // MARK: player staging
 
     /// 把包里的播放器复制到 `<root>/player/`，以 `BUILD_INFO.json` 的 sha256 判断是否需要重拷。
-    static func stagePlayer(from bundleDirectory: URL, into root: URL) throws -> URL {
+    /// `skinDirectory` 非 nil 时再把皮肤复制到 `player/skin/`，用 `.skin-version` 标记（目录名）判断是否重拷。
+    static func stagePlayer(from bundleDirectory: URL, into root: URL, skinDirectory: URL? = nil) throws -> URL {
         let fm = FileManager.default
         let target = root.appendingPathComponent("player", isDirectory: true)
         func sha(_ dir: URL) -> String? {
@@ -200,10 +289,21 @@ actor MaimaiPreviewResourceStore {
             return obj["sha256"] as? String
         }
         let wanted = sha(bundleDirectory)
-        if let wanted, sha(target) == wanted { return target }
-        try fm.createDirectory(at: root, withIntermediateDirectories: true)
-        if fm.fileExists(atPath: target.path) { try fm.removeItem(at: target) }
-        try fm.copyItem(at: bundleDirectory, to: target)
+        if !(wanted != nil && sha(target) == wanted) {
+            try fm.createDirectory(at: root, withIntermediateDirectories: true)
+            if fm.fileExists(atPath: target.path) { try fm.removeItem(at: target) }
+            try fm.copyItem(at: bundleDirectory, to: target)
+        }
+        if let skinDirectory {
+            let version = skinDirectory.lastPathComponent
+            let skinTarget = target.appendingPathComponent("skin", isDirectory: true)
+            let marker = skinTarget.appendingPathComponent(".skin-version")
+            if (try? String(contentsOf: marker, encoding: .utf8)) != version {
+                if fm.fileExists(atPath: skinTarget.path) { try fm.removeItem(at: skinTarget) }
+                try fm.copyItem(at: skinDirectory, to: skinTarget)
+                try Data(version.utf8).write(to: marker)
+            }
+        }
         return target
     }
 }
