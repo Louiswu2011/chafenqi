@@ -193,6 +193,11 @@
 		C36720514F7C44179704CFD5 /* BinaryImageCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = C853E135C2574825A1F945F7 /* BinaryImageCache.swift */; };
 		CF00B0000000000000000004 /* SongListFilter.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF00B0000000000000000003 /* SongListFilter.swift */; };
 		CF00B0000000000000000006 /* CoverImageStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF00B0000000000000000005 /* CoverImageStoreTests.swift */; };
+		CF00D0000000000000000002 /* SongDetailRedesignTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF00D0000000000000000001 /* SongDetailRedesignTests.swift */; };
+		CF00D0000000000000000004 /* SongDetailLogic.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF00D0000000000000000003 /* SongDetailLogic.swift */; };
+		CF00D0000000000000000006 /* CoverAmbientHeaderBackground.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF00D0000000000000000005 /* CoverAmbientHeaderBackground.swift */; };
+		CF00D0000000000000000008 /* SongRedesignBadges.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF00D0000000000000000007 /* SongRedesignBadges.swift */; };
+		CF00D0000000000000000010 /* SongScoreTrendChartView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF00D0000000000000000009 /* SongScoreTrendChartView.swift */; };
 		CFA111AC3CF34CC29E61C4B1 /* SongCoverURLTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CFA111AC3CF34CC29E61C4B0 /* SongCoverURLTests.swift */; };
 		CF00C0000000000000000002 /* ChartImageGrabberTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF00C0000000000000000001 /* ChartImageGrabberTests.swift */; };
 		CF00B0000000000000000008 /* SongListFilterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF00B0000000000000000007 /* SongListFilterTests.swift */; };
@@ -516,6 +521,11 @@
 		CFA111AC3CF34CC29E61C4B0 /* SongCoverURLTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SongCoverURLTests.swift; sourceTree = "<group>"; };
 		CF00C0000000000000000001 /* ChartImageGrabberTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChartImageGrabberTests.swift; sourceTree = "<group>"; };
 		CF00B0000000000000000007 /* SongListFilterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SongListFilterTests.swift; sourceTree = "<group>"; };
+		CF00D0000000000000000001 /* SongDetailRedesignTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SongDetailRedesignTests.swift; sourceTree = "<group>"; };
+		CF00D0000000000000000003 /* SongDetailLogic.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SongDetailLogic.swift; sourceTree = "<group>"; };
+		CF00D0000000000000000005 /* CoverAmbientHeaderBackground.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoverAmbientHeaderBackground.swift; sourceTree = "<group>"; };
+		CF00D0000000000000000007 /* SongRedesignBadges.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SongRedesignBadges.swift; sourceTree = "<group>"; };
+		CF00D0000000000000000009 /* SongScoreTrendChartView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SongScoreTrendChartView.swift; sourceTree = "<group>"; };
 		BFC256AC29A7E96100B65CE7 /* ModalView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModalView.swift; sourceTree = "<group>"; };
 		BFC860352A06B41000E3A7CF /* HomeNameplate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeNameplate.swift; sourceTree = "<group>"; };
 		BFCA383129770851008E30F1 /* CFQError.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CFQError.swift; sourceTree = "<group>"; };
@@ -1111,9 +1121,21 @@
 			path = Chunithm;
 			sourceTree = "<group>";
 		};
+		CF00D0000000000000000100 /* Redesign */ = {
+			isa = PBXGroup;
+			children = (
+				CF00D0000000000000000003 /* SongDetailLogic.swift */,
+				CF00D0000000000000000005 /* CoverAmbientHeaderBackground.swift */,
+				CF00D0000000000000000007 /* SongRedesignBadges.swift */,
+				CF00D0000000000000000009 /* SongScoreTrendChartView.swift */,
+			);
+			path = Redesign;
+			sourceTree = "<group>";
+		};
 		BFE075A22A078583005248A6 /* Song */ = {
 			isa = PBXGroup;
 			children = (
+				CF00D0000000000000000100 /* Redesign */,
 				BFE99A0A2C7D96C900A67259 /* List */,
 				BF3970F32C205E9600FBEA41 /* Stats */,
 				BF57F3792A3EB2A400E9BE6A /* Charts */,
@@ -1293,6 +1315,7 @@
 				CF00C0000000000000000001 /* ChartImageGrabberTests.swift */,
 				CF00B0000000000000000007 /* SongListFilterTests.swift */,
 				CF15A0000000000000000001 /* MaimaiCustomPerformanceTests.swift */,
+				CF00D0000000000000000001 /* SongDetailRedesignTests.swift */,
 			);
 			path = chafenqiTests;
 			sourceTree = "<group>";
@@ -1775,6 +1798,10 @@
 				671F3B0D2A413E7B002D6C8F /* UpdaterQRCodeView.swift in Sources */,
 				BFE0759D2A0781E9005248A6 /* HomeView.swift in Sources */,
 				BF426D302A08DE5400606799 /* SongDetailView.swift in Sources */,
+				CF00D0000000000000000004 /* SongDetailLogic.swift in Sources */,
+				CF00D0000000000000000006 /* CoverAmbientHeaderBackground.swift in Sources */,
+				CF00D0000000000000000008 /* SongRedesignBadges.swift in Sources */,
+				CF00D0000000000000000010 /* SongScoreTrendChartView.swift in Sources */,
 				CF0A00012D00000100AAAA04 /* MaimaiChartPreviewModel.swift in Sources */,
 				CF0A00012D00000100AAAA06 /* MaimaiChartPreviewView.swift in Sources */,
 				CF0A00012D00000100AAAA12 /* MaimaiPreviewResourceStore.swift in Sources */,
@@ -1977,6 +2004,7 @@
 				AA0000000000000000000B02 /* ProxyToggleTests.swift in Sources */,
 				AA0000000000000000000B01 /* DeeplinkTests.swift in Sources */,
 				CF15B0000000000000000001 /* MaimaiCustomPerformanceTests.swift in Sources */,
+				CF00D0000000000000000002 /* SongDetailRedesignTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -2303,7 +2331,7 @@
 				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;
@@ -2357,7 +2385,7 @@
 				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				SDKROOT = iphoneos;
@@ -2393,7 +2421,7 @@
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown";
-				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
@@ -2442,7 +2470,7 @@
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown";
-				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
@@ -2470,7 +2498,7 @@
 				CURRENT_PROJECT_VERSION = 8;
 				DEVELOPMENT_TEAM = CYVRCL87U4;
 				GENERATE_INFOPLIST_FILE = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 16.2;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				MARKETING_VERSION = 1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = org.nltv.chafenqiTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -2490,7 +2518,7 @@
 				CURRENT_PROJECT_VERSION = 8;
 				DEVELOPMENT_TEAM = CYVRCL87U4;
 				GENERATE_INFOPLIST_FILE = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 16.2;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				MARKETING_VERSION = 1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = org.nltv.chafenqiTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
