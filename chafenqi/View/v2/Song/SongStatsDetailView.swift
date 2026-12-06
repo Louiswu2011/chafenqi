@@ -22,25 +22,15 @@ enum SongStatsTab: Int, CaseIterable, Identifiable, Hashable {
     }
 }
 
-private struct StatsPagerOffsetPreferenceKey: PreferenceKey {
-    static var defaultValue: CGFloat = 0
-    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
-        value = nextValue()
-    }
-}
-
-/// Interactive segmented pill bar whose thumb tracks live swipe progress (0...2) 1:1 at 120fps.
+/// Segmented pill bar; the thumb position is driven only by the active tab.
 struct SongStatsSlidingTabBar: View {
     @Environment(\.colorScheme) private var colorScheme
 
     @Binding var activeTab: SongStatsTab
-    let progress: CGFloat
-    let theme: SongGameTheme
 
     var body: some View {
         let tabs = SongStatsTab.allCases
         let count = CGFloat(tabs.count)
-        let clamped = min(max(progress, 0), count - 1)
 
         GeometryReader { proxy in
             let inset: CGFloat = 3
@@ -55,28 +45,23 @@ struct SongStatsSlidingTabBar: View {
                     .fill(colorScheme == .dark ? Color(.secondarySystemGroupedBackground) : Color.white)
                     .shadow(color: Color.black.opacity(colorScheme == .dark ? 0.30 : 0.10), radius: 3, y: 1)
                     .frame(width: max(0, segmentWidth), height: max(0, proxy.size.height - inset * 2))
-                    .offset(x: inset + clamped * segmentWidth)
+                    .offset(x: inset + CGFloat(activeTab.rawValue) * segmentWidth)
+                    .animation(.spring(response: 0.32, dampingFraction: 0.86), value: activeTab)
 
                 HStack(spacing: 0) {
                     ForEach(tabs) { tab in
-                        let distance = abs(clamped - CGFloat(tab.rawValue))
-                        let emphasis = max(0, 1 - distance)
+                        let selected = tab == activeTab
                         Button {
-                            withAnimation(.spring(response: 0.32, dampingFraction: 0.86)) {
-                                activeTab = tab
-                            }
+                            activeTab = tab
                         } label: {
                             Text(tab.title)
-                                .font(.subheadline.weight(emphasis > 0.5 ? .semibold : .medium))
-                                .foregroundStyle(
-                                    emphasis > 0.5
-                                        ? Color.primary
-                                        : Color.secondary
-                                )
+                                .font(.subheadline.weight(selected ? .semibold : .medium))
+                                .foregroundStyle(selected ? Color.primary : Color.secondary)
                                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                                 .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
+                        .accessibilityAddTraits(selected ? .isSelected : [])
                     }
                 }
                 .padding(inset)
@@ -86,7 +71,7 @@ struct SongStatsSlidingTabBar: View {
     }
 }
 
-/// Swipeable 3-tab body (排行榜 / 谱面分析 / 游玩记录) used inside SongDetailView's persistent hero container
+/// Tap-to-switch 3-tab body (排行榜 / 谱面分析 / 游玩记录) used inside SongDetailView's persistent hero container
 /// and standalone SongStatsDetailView.
 struct SongStatsPagerContent: View {
     @ObservedObject var user: CFQNUser
@@ -109,7 +94,7 @@ struct SongStatsPagerContent: View {
 
     @State private var doneLoadingStat = false
     @State private var doneLoadingLeaderboard = false
-    @State private var pagerProgress: CGFloat
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     init(
         user: CFQNUser,
@@ -133,7 +118,6 @@ struct SongStatsPagerContent: View {
         self.maiRecordsForDiff = maiRecordsForDiff
         self.chuRecordsForDiff = chuRecordsForDiff
         self.fallbackChuRecord = fallbackChuRecord
-        self._pagerProgress = State(initialValue: CGFloat(activeTab.wrappedValue.rawValue))
     }
 
     private var isMaimai: Bool {
@@ -166,18 +150,14 @@ struct SongStatsPagerContent: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            SongStatsSlidingTabBar(
-                activeTab: $activeTab,
-                progress: pagerProgress,
-                theme: theme
-            )
-            .padding(.horizontal, 16)
-            .padding(.bottom, 10)
-            .frame(maxWidth: 680)
+            SongStatsSlidingTabBar(activeTab: $activeTab)
+                .padding(.horizontal, 16)
+                .padding(.bottom, 10)
+                .frame(maxWidth: 680)
 
-            GeometryReader { pagerGeo in
-                let pageWidth = max(1, pagerGeo.size.width)
-                TabView(selection: $activeTab) {
+            ZStack {
+                switch activeTab {
+                case .leaderboard:
                     SongLeaderboardView(
                         doneLoading: $doneLoadingLeaderboard,
                         username: user.username,
@@ -185,19 +165,11 @@ struct SongStatsPagerContent: View {
                         chuLeaderboard: isMaimai ? nil : chuLeaderboard,
                         theme: theme
                     )
-                    .background(
-                        GeometryReader { pageGeo in
-                            Color.clear.preference(
-                                key: StatsPagerOffsetPreferenceKey.self,
-                                value: -pageGeo.frame(in: .named("songStatsPagerSpace")).minX / pageWidth
-                            )
-                        }
-                    )
-                    .tag(SongStatsTab.leaderboard)
+                    .transition(.opacity)
                     #if DEBUG
                     .accessibilityIdentifier("songStats.leaderboard")
                     #endif
-
+                case .stats:
                     SongStatView(
                         doneLoading: $doneLoadingStat,
                         maiStat: isMaimai ? maiStat : nil,
@@ -209,35 +181,25 @@ struct SongStatsPagerContent: View {
                         maiSong: maiSong,
                         diff: selectedLevelIndex
                     )
-                    .tag(SongStatsTab.stats)
+                    .transition(.opacity)
                     #if DEBUG
                     .accessibilityIdentifier("songStats.statistics")
                     #endif
-
+                case .history:
                     SongEntryListView(
                         user: user,
                         maiRecords: isMaimai ? maiRecordsForDiff : nil,
                         chuRecords: isMaimai ? nil : chuRecordsForDiff,
                         theme: theme
                     )
-                    .tag(SongStatsTab.history)
+                    .transition(.opacity)
                     #if DEBUG
                     .accessibilityIdentifier("songStats.records")
                     #endif
                 }
-                .tabViewStyle(.page(indexDisplayMode: .never))
-                .coordinateSpace(name: "songStatsPagerSpace")
-                .onPreferenceChange(StatsPagerOffsetPreferenceKey.self) { rawProgress in
-                    if rawProgress.isFinite {
-                        pagerProgress = min(max(rawProgress, 0), 2)
-                    }
-                }
             }
-        }
-        .onChange(of: activeTab) { _, newTab in
-            withAnimation(.spring(response: 0.28, dampingFraction: 0.88)) {
-                pagerProgress = CGFloat(newTab.rawValue)
-            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .animation(.easeInOut(duration: reduceMotion ? 0.12 : 0.2), value: activeTab)
         }
         .task(id: songTaskKey) {
             await loadStatsAndLeaderboard()

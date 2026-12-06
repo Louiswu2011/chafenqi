@@ -311,4 +311,13 @@ final class SongDetailRedesignTests: XCTestCase {
         XCTAssertEqual(SongDetailLogic.chunithmClearBadgeText(from: "clear"), "CLEAR")
         XCTAssertNil(SongDetailLogic.chunithmClearBadgeText(from: "notclear"))
     }
+
+    // MARK: - Stats pager back gesture
+
+    func testShouldReturnFromStatsAllowsLeftEdgeSwipe() {
+        XCTAssertTrue(SongDetailLogic.shouldReturnFromStats(startX: 10, translation: CGSize(width: 80, height: 10)))
+        XCTAssertFalse(SongDetailLogic.shouldReturnFromStats(startX: 40, translation: CGSize(width: 80, height: 10)))
+        XCTAssertFalse(SongDetailLogic.shouldReturnFromStats(startX: 10, translation: CGSize(width: 80, height: 90)))
+        XCTAssertFalse(SongDetailLogic.shouldReturnFromStats(startX: 10, translation: CGSize(width: 30, height: 0)))
+    }
 }

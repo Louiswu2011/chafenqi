@@ -291,6 +291,7 @@ struct SongDetailView: View {
                                 .frame(maxWidth: .infinity, minHeight: statsHeight, maxHeight: statsHeight)
                                 .transition(.opacity)
                                 .simultaneousGesture(leftEdgeBackGesture)
+                                .accessibilityAction(.escape) { returnToOverview() }
                             }
                         }
                     }
@@ -1178,17 +1179,14 @@ struct SongDetailView: View {
         #endif
     }
 
-    /// Only allow left-edge swipe back to Overview when on the first tab (排行榜),
-    /// so horizontal paging swipes between the 3 tabs never conflict.
+    /// Left-edge swipe returns to Overview from any stats tab (tabs are tap-only, no horizontal paging).
     private var leftEdgeBackGesture: some Gesture {
         DragGesture(minimumDistance: 16, coordinateSpace: .local)
             .onEnded { value in
-                guard activeStatsTab == .leaderboard,
-                      value.startLocation.x <= 28,
-                      value.translation.width > 58,
-                      abs(value.translation.height) < 64 else {
-                    return
-                }
+                guard SongDetailLogic.shouldReturnFromStats(
+                    startX: value.startLocation.x,
+                    translation: value.translation
+                ) else { return }
                 returnToOverview()
             }
     }

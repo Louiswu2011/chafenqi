@@ -586,6 +586,11 @@ struct ChunithmChartToleranceSummary: Equatable, Sendable {
 // MARK: - General Logic Helpers
 
 enum SongDetailLogic {
+    /// Left-edge swipe back from the stats panel to the overview (valid on every tab).
+    static func shouldReturnFromStats(startX: CGFloat, translation: CGSize) -> Bool {
+        startX <= 28 && translation.width > 58 && abs(translation.height) < 64
+    }
+
     static func defaultSelectedDifficulty(
         options: [SongDifficultyOption],
         playedLevelIndices: Set<Int>
