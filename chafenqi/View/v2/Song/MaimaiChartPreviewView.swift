@@ -40,6 +40,30 @@ final class ChartPlayerController: ObservableObject {
     }
 }
 
+/// 预览页期间保持屏幕常亮，离开时恢复进入前的值。
+final class ChartPreviewIdleTimerGuard {
+    private let get: () -> Bool
+    private let set: (Bool) -> Void
+    private var saved: Bool?
+
+    init(get: @escaping () -> Bool = { UIApplication.shared.isIdleTimerDisabled },
+         set: @escaping (Bool) -> Void = { UIApplication.shared.isIdleTimerDisabled = $0 }) {
+        self.get = get
+        self.set = set
+    }
+
+    func enter() {
+        if saved == nil { saved = get() }
+        set(true)
+    }
+
+    func exit() {
+        guard let value = saved else { return }
+        set(value)
+        saved = nil
+    }
+}
+
 private final class WeakScriptMessageHandler: NSObject, WKScriptMessageHandler {
     weak var target: WKScriptMessageHandler?
     init(_ target: WKScriptMessageHandler) { self.target = target }
@@ -110,10 +134,20 @@ struct ChartPlayerWebView: UIViewRepresentable {
     }
 }
 
+private extension View {
+    @ViewBuilder func hideHomeIndicator() -> some View {
+        if #available(iOS 16.0, *) {
+            self.persistentSystemOverlays(.hidden)
+        } else {
+            self
+        }
+    }
+}
+
 struct MaimaiChartPreviewView: View {
     let params: MaimaiChartPreviewParams
 
-    @Environment(\.presentationMode) private var presentationMode
+    @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
     @StateObject private var controller = ChartPlayerController()
     @State private var loading = true
@@ -126,6 +160,7 @@ struct MaimaiChartPreviewView: View {
     @State private var audioSkipped = false
     @State private var audioTask: Task<URL, Error>?
     @State private var attempt = 0
+    @State private var idleGuard = ChartPreviewIdleTimerGuard()
 
     /// 远程模式下载完成后的加载信息。
     private struct RemoteLaunch {
@@ -164,7 +199,7 @@ struct MaimaiChartPreviewView: View {
                                    onMessage: handle,
                                    onLoadFailure: { errorText = $0 },
                                    userScripts: launch.scripts)
-                    .ignoresSafeArea(edges: .bottom)
+                    .ignoresSafeArea()
                 if loading {
                     ProgressView().progressViewStyle(.circular).tint(.white)
                 }
@@ -187,7 +222,7 @@ struct MaimaiChartPreviewView: View {
                         Button("跳过") { skipAudio() }
                             .buttonStyle(.bordered)
                     }
-                    Button("返回") { presentationMode.wrappedValue.dismiss() }
+                    Button("返回") { dismiss() }
                         .buttonStyle(.bordered)
                 }
             } else {
@@ -205,23 +240,24 @@ struct MaimaiChartPreviewView: View {
                             }
                             .buttonStyle(.bordered)
                         }
-                        Button("返回") { presentationMode.wrappedValue.dismiss() }
+                        Button("返回") { dismiss() }
                             .buttonStyle(.bordered)
                     }
                 }
             }
         }
         .task(id: attempt) { await prepareRemote() }
-        .navigationBarHidden(true)
+        .statusBarHidden(true)
+        .hideHomeIndicator()
         .onAppear {
             controller.activateAudioSession()
-            if params.bench { UIApplication.shared.isIdleTimerDisabled = true }
+            idleGuard.enter()
         }
         .onDisappear {
             audioTask?.cancel()
             controller.pause()
             controller.restoreAudioSession()
-            if params.bench { UIApplication.shared.isIdleTimerDisabled = false }
+            idleGuard.exit()
         }
         .onChange(of: scenePhase) { phase in
             if phase != .active { controller.pause() }
@@ -306,7 +342,7 @@ struct MaimaiChartPreviewView: View {
         case .error(let text):
             errorText = text
         case .close:
-            presentationMode.wrappedValue.dismiss()
+            dismiss()
         case .bench(let json):
             ChartBenchOutput.emit(json)
         }
@@ -364,18 +400,6 @@ struct MaimaiChartPreviewEntry: View {
                 Label(noPreview ? "暂无预览" : "选择难度", systemImage: "play.circle")
             }
             .disabled(noPreview)
-            NavigationLink(isActive: $active) {
-                MaimaiChartPreviewView(params: MaimaiChartPreviewParams(musicId: song.musicId,
-                                                                        type: song.type,
-                                                                        levelIndex: selectedLevel,
-                                                                        debug: true,
-                                                                        remote: true,
-                                                                        title: song.title))
-            } label: {
-                EmptyView()
-            }
-            .frame(width: 0, height: 0)
-            .opacity(0)
         }
         HStack {
             Text("播放器开发服务器")
@@ -393,6 +417,14 @@ struct MaimaiChartPreviewEntry: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding([.horizontal, .top])
+        .fullScreenCover(isPresented: $active) {
+            MaimaiChartPreviewView(params: MaimaiChartPreviewParams(musicId: song.musicId,
+                                                                    type: song.type,
+                                                                    levelIndex: selectedLevel,
+                                                                    debug: true,
+                                                                    remote: true,
+                                                                    title: song.title))
+        }
         .task {
             guard !availabilityLoaded else { return }
             if let a = try? await Self.store.fetchAvailability() {
