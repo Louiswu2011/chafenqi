@@ -18,6 +18,32 @@ private struct RecentListViewData {
     let totalFilteredCount: Int
     let hasMore: Bool
     let totalSourceCount: Int
+
+    static let empty = RecentListViewData(
+        sections: [],
+        totalFilteredCount: 0,
+        hasMore: false,
+        totalSourceCount: 0
+    )
+}
+
+@MainActor
+private struct RecentSourceSignature: Equatable {
+    let mode: Int
+    let maiCount: Int
+    let maiFirstTimestamp: Int
+    let chuCount: Int
+    let chuFirstTimestamp: Int
+    let songListCount: Int
+
+    init(user: CFQNUser) {
+        self.mode = user.currentMode
+        self.maiCount = user.maimai.recent.count
+        self.maiFirstTimestamp = user.maimai.recent.first?.timestamp ?? 0
+        self.chuCount = user.chunithm.recent.count
+        self.chuFirstTimestamp = user.chunithm.recent.first?.timestamp ?? 0
+        self.songListCount = user.data.maimai.songlist.count
+    }
 }
 
 struct RecentListView: View {
@@ -26,8 +52,35 @@ struct RecentListView: View {
 
     @State private var filter = RecentPlayFilter()
     @State private var visibleLimit = 30
+    @State private var cachedDuplicateTitles: Set<String>
+    @State private var cachedSongListCount: Int
+    @State private var lastSourceSignature: RecentSourceSignature
+    @State private var viewData: RecentListViewData
 
     private static let pageSize = 30
+
+    init(user: CFQNUser) {
+        self.user = user
+
+        let initialFilter = RecentPlayFilter()
+        let initialLimit = Self.pageSize
+        let songList = user.data.maimai.songlist
+        let duplicateTitles = RecentPlayLogic.duplicateMaimaiTitles(in: songList)
+        let signature = RecentSourceSignature(user: user)
+        let initialData = Self.makeViewData(
+            user: user,
+            duplicateTitles: duplicateTitles,
+            filter: initialFilter,
+            visibleLimit: initialLimit
+        )
+
+        _filter = State(initialValue: initialFilter)
+        _visibleLimit = State(initialValue: initialLimit)
+        _cachedDuplicateTitles = State(initialValue: duplicateTitles)
+        _cachedSongListCount = State(initialValue: songList.count)
+        _lastSourceSignature = State(initialValue: signature)
+        _viewData = State(initialValue: initialData)
+    }
 
     private var isMaimai: Bool {
         user.currentMode == 1
@@ -35,6 +88,10 @@ struct RecentListView: View {
 
     private var theme: SongGameTheme {
         SongGameTheme(isMaimai: isMaimai)
+    }
+
+    private var sourceSignature: RecentSourceSignature {
+        RecentSourceSignature(user: user)
     }
 
     private var difficultyFilterOptions: [(index: Int, label: String)] {
@@ -56,11 +113,175 @@ struct RecentListView: View {
         ]
     }
 
-    private var viewData: RecentListViewData {
-        if isMaimai {
+    var body: some View {
+        Group {
+            if viewData.totalSourceCount == 0 {
+                ContentUnavailableView(
+                    "暂无游玩记录",
+                    systemImage: "clock.arrow.circlepath",
+                    description: Text("传分后可在此查看你的最近动态")
+                )
+            } else if viewData.sections.isEmpty {
+                ContentUnavailableView {
+                    Label("无匹配记录", systemImage: "magnifyingglass")
+                } description: {
+                    Text("没有符合当前搜索或筛选条件的游玩记录")
+                } actions: {
+                    Button("清除筛选") {
+                        filter.resetAll()
+                    }
+                    .buttonStyle(.borderedProminent)
+                }
+            } else {
+                List {
+                    ForEach(viewData.sections) { section in
+                        Section {
+                            ForEach(section.items) { item in
+                                NavigationLink {
+                                    destinationView(for: item.entry)
+                                } label: {
+                                    RecentPlayRowView(item: item, theme: theme)
+                                }
+                            }
+                        } header: {
+                            Text(section.headerText)
+                                .font(.footnote.weight(.semibold))
+                                .foregroundStyle(.secondary)
+                                .textCase(nil)
+                        }
+                    }
+
+                    if viewData.hasMore {
+                        Section {
+                            HStack {
+                                Spacer()
+                                ProgressView()
+                                Spacer()
+                            }
+                            .id(visibleLimit)
+                            .listRowBackground(Color.clear)
+                            .task(id: visibleLimit) {
+                                await Task.yield()
+                                guard !Task.isCancelled else { return }
+                                loadMoreIfNeeded()
+                            }
+                        }
+                    }
+                }
+                .listStyle(.insetGrouped)
+                .refreshable {
+                    await refreshRecords()
+                }
+            }
+        }
+        .navigationTitle("最近动态")
+        .navigationBarTitleDisplayMode(.large)
+        .searchable(
+            text: $filter.query,
+            placement: .navigationBarDrawer(displayMode: .automatic),
+            prompt: "搜索曲名"
+        )
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                filterMenu
+            }
+        }
+        .onAppear {
+            if sourceSignature != lastSourceSignature {
+                rebuildViewData()
+            }
+        }
+        .onChange(of: user.currentMode) { _, _ in
+            if visibleLimit != Self.pageSize {
+                visibleLimit = Self.pageSize
+            } else {
+                rebuildViewData()
+            }
+        }
+        .onChange(of: filter) { _, _ in
+            if visibleLimit != Self.pageSize {
+                visibleLimit = Self.pageSize
+            } else {
+                rebuildViewData()
+            }
+        }
+        .onChange(of: visibleLimit) { _, _ in
+            rebuildViewData()
+        }
+        .onChange(of: sourceSignature) { _, _ in
+            rebuildViewData()
+        }
+        .toast(isPresenting: $alertToast.show) {
+            alertToast.toast
+        }
+        .analyticsScreen(name: "recent_list_screen")
+    }
+
+    private var filterMenu: some View {
+        Menu {
+            Toggle("仅看 NEW RECORD", isOn: $filter.onlyNewRecord)
+            Toggle(isMaimai ? "仅看 FC / AP" : "仅看 FC / AJ", isOn: $filter.onlyFullComboOrBetter)
+
+            Picker("按难度筛选", selection: $filter.difficultyLevelIndex) {
+                Text("全部难度").tag(Int?.none)
+                ForEach(difficultyFilterOptions, id: \.index) { option in
+                    Text(option.label).tag(Optional(option.index))
+                }
+            }
+            .pickerStyle(.menu)
+
+            if filter.isActive {
+                Divider()
+                Button("重置筛选", role: .destructive) {
+                    filter.resetFilters()
+                }
+            }
+        } label: {
+            Label(
+                "筛选",
+                systemImage: filter.isActive
+                    ? "line.3.horizontal.decrease.circle.fill"
+                    : "line.3.horizontal.decrease.circle"
+            )
+        }
+        .accessibilityLabel(Text(filter.isActive ? "筛选（已激活）" : "筛选"))
+    }
+
+    @ViewBuilder
+    private func destinationView(for entry: RecentListEntry) -> some View {
+        switch entry {
+        case .maimai(let maiEntry):
+            RecentDetail(user: user, maiEntry: maiEntry)
+        case .chunithm(let chuEntry):
+            RecentDetail(user: user, chuEntry: chuEntry)
+        }
+    }
+
+    private func rebuildViewData() {
+        let songList = user.data.maimai.songlist
+        if cachedSongListCount != songList.count {
+            cachedDuplicateTitles = RecentPlayLogic.duplicateMaimaiTitles(in: songList)
+            cachedSongListCount = songList.count
+        }
+        lastSourceSignature = sourceSignature
+        viewData = Self.makeViewData(
+            user: user,
+            duplicateTitles: cachedDuplicateTitles,
+            filter: filter,
+            visibleLimit: visibleLimit
+        )
+    }
+
+    private static func makeViewData(
+        user: CFQNUser,
+        duplicateTitles: Set<String>,
+        filter: RecentPlayFilter,
+        visibleLimit: Int
+    ) -> RecentListViewData {
+        if user.currentMode == 1 {
             let built = RecentPlayLogic.buildSections(
                 entries: user.maimai.recent,
-                songList: user.data.maimai.songlist,
+                duplicateTitles: duplicateTitles,
                 filter: filter,
                 visibleLimit: visibleLimit
             )
@@ -135,130 +356,8 @@ struct RecentListView: View {
         )
     }
 
-    var body: some View {
-        let data = viewData
-
-        Group {
-            if data.totalSourceCount == 0 {
-                ContentUnavailableView(
-                    "暂无游玩记录",
-                    systemImage: "clock.arrow.circlepath",
-                    description: Text("传分后可在此查看你的最近动态")
-                )
-            } else if data.sections.isEmpty {
-                ContentUnavailableView {
-                    Label("无匹配记录", systemImage: "magnifyingglass")
-                } description: {
-                    Text("没有符合当前搜索或筛选条件的游玩记录")
-                } actions: {
-                    Button("清除筛选") {
-                        filter.resetAll()
-                    }
-                    .buttonStyle(.borderedProminent)
-                }
-            } else {
-                List {
-                    ForEach(data.sections) { section in
-                        Section {
-                            ForEach(section.items) { item in
-                                NavigationLink {
-                                    destinationView(for: item.entry)
-                                } label: {
-                                    RecentPlayRowView(item: item, theme: theme)
-                                }
-                            }
-                        } header: {
-                            Text(section.headerText)
-                                .font(.footnote.weight(.semibold))
-                                .foregroundStyle(.secondary)
-                                .textCase(nil)
-                        }
-                    }
-
-                    if data.hasMore {
-                        Section {
-                            HStack {
-                                Spacer()
-                                ProgressView()
-                                Spacer()
-                            }
-                            .id(visibleLimit)
-                            .listRowBackground(Color.clear)
-                            .task(id: visibleLimit) {
-                                loadMoreIfNeeded(hasMore: data.hasMore)
-                            }
-                        }
-                    }
-                }
-                .listStyle(.insetGrouped)
-                .refreshable {
-                    await refreshRecords()
-                }
-            }
-        }
-        .navigationTitle("最近动态")
-        .navigationBarTitleDisplayMode(.large)
-        .searchable(
-            text: $filter.query,
-            placement: .navigationBarDrawer(displayMode: .automatic),
-            prompt: "搜索曲名"
-        )
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                filterMenu
-            }
-        }
-        .onChange(of: user.currentMode) { _, _ in
-            visibleLimit = Self.pageSize
-        }
-        .onChange(of: filter) { _, _ in
-            visibleLimit = Self.pageSize
-        }
-        .analyticsScreen(name: "recent_list_screen")
-    }
-
-    private var filterMenu: some View {
-        Menu {
-            Toggle("仅看 NEW RECORD", isOn: $filter.onlyNewRecord)
-            Toggle(isMaimai ? "仅看 FC / AP" : "仅看 FC / AJ", isOn: $filter.onlyFullComboOrBetter)
-
-            Picker("按难度筛选", selection: $filter.difficultyLevelIndex) {
-                Text("全部难度").tag(Int?.none)
-                ForEach(difficultyFilterOptions, id: \.index) { option in
-                    Text(option.label).tag(Optional(option.index))
-                }
-            }
-            .pickerStyle(.menu)
-
-            if filter.isActive {
-                Divider()
-                Button("重置筛选", role: .destructive) {
-                    filter.resetFilters()
-                }
-            }
-        } label: {
-            Label(
-                "筛选",
-                systemImage: filter.isActive
-                    ? "line.3.horizontal.decrease.circle.fill"
-                    : "line.3.horizontal.decrease.circle"
-            )
-        }
-        .accessibilityLabel(Text(filter.isActive ? "筛选（已激活）" : "筛选"))
-    }
-
-    @ViewBuilder
-    private func destinationView(for entry: RecentListEntry) -> some View {
-        switch entry {
-        case .maimai(let maiEntry):
-            RecentDetail(user: user, maiEntry: maiEntry)
-        case .chunithm(let chuEntry):
-            RecentDetail(user: user, chuEntry: chuEntry)
-        }
-    }
-
-    private func loadMoreIfNeeded(hasMore: Bool) {
-        guard hasMore else { return }
+    private func loadMoreIfNeeded() {
+        guard viewData.hasMore else { return }
         visibleLimit += Self.pageSize
     }
 

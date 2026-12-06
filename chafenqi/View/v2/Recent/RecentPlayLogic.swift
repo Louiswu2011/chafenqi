@@ -485,6 +485,34 @@ enum RecentPlayLogic {
         return duplicates
     }
 
+    static func resolveAssociatedMaimaiSong(
+        for entry: UserMaimaiRecentScoreEntry,
+        in songList: [MaimaiSongData]
+    ) -> MaimaiSongData? {
+        if let song = entry.associatedSong {
+            return song
+        }
+        let targetType = entry.type.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !targetType.isEmpty,
+           let exact = songList.first(where: {
+               $0.musicId == entry.musicId
+               && $0.type.trimmingCharacters(in: .whitespacesAndNewlines).caseInsensitiveCompare(targetType) == .orderedSame
+           }) {
+            return exact
+        }
+        return songList.first(where: { $0.musicId == entry.musicId })
+    }
+
+    static func resolveAssociatedChunithmSong(
+        for entry: UserChunithmRecentScoreEntry,
+        in musics: [ChunithmMusicData]
+    ) -> ChunithmMusicData? {
+        if let song = entry.associatedSong {
+            return song
+        }
+        return musics.first(where: { $0.musicID == entry.musicId })
+    }
+
     static func isMaimaiDuplicateDX(entry: UserMaimaiRecentScoreEntry, songList: [MaimaiSongData]) -> Bool {
         guard entry.type.trimmingCharacters(in: .whitespacesAndNewlines).uppercased() == "DX" else {
             return false
@@ -637,8 +665,25 @@ enum RecentPlayLogic {
         calendar: Calendar = .current
     ) -> (sections: [RecentSessionSection<UserMaimaiRecentScoreEntry>], totalFilteredCount: Int, hasMore: Bool) {
         let duplicateTitles = duplicateMaimaiTitles(in: songList)
+        return buildSections(
+            entries: entries,
+            duplicateTitles: duplicateTitles,
+            filter: filter,
+            visibleLimit: visibleLimit,
+            now: now,
+            calendar: calendar
+        )
+    }
 
-        return buildGroupedSections(
+    static func buildSections(
+        entries: [UserMaimaiRecentScoreEntry],
+        duplicateTitles: Set<String>,
+        filter: RecentPlayFilter = RecentPlayFilter(),
+        visibleLimit: Int = 30,
+        now: Date = Date(),
+        calendar: Calendar = .current
+    ) -> (sections: [RecentSessionSection<UserMaimaiRecentScoreEntry>], totalFilteredCount: Int, hasMore: Bool) {
+        buildGroupedSections(
             entries: entries,
             matchesFilter: { filter.matches(maimai: $0) },
             timestampOf: { $0.timestamp },

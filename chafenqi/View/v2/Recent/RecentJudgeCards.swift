@@ -95,6 +95,31 @@ struct RecentFlowLayout: Layout {
     }
 }
 
+struct RecentSolidMetaCapsule: View {
+    @Environment(\.colorScheme) private var colorScheme
+
+    let text: String
+    var isAccent: Bool = false
+    var theme: SongGameTheme = .maimai
+    var neutralForeground: Color = .primary
+
+    var body: some View {
+        Text(text)
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(isAccent ? theme.primaryColor(for: colorScheme) : neutralForeground)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 4)
+            .background {
+                if isAccent {
+                    Capsule().fill(theme.softTintColor(for: colorScheme))
+                } else {
+                    Capsule().fill(Color(.tertiarySystemFill))
+                }
+            }
+            .lineLimit(1)
+    }
+}
+
 struct RecentNewRecordBadge: View {
     @Environment(\.colorScheme) private var colorScheme
 
@@ -342,7 +367,7 @@ struct MaimaiSyncCompanionCard: View {
 
                     RecentFlowLayout(spacing: 6, lineSpacing: 6) {
                         ForEach(Array(summary.players.enumerated()), id: \.offset) { _, player in
-                            SongMetaCapsule(text: player)
+                            RecentSolidMetaCapsule(text: player)
                         }
                     }
                 }

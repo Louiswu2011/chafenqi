@@ -31,6 +31,7 @@ struct RecentShareCardView: View {
     let maimaiJudge: MaimaiRecentJudgeSummary?
     let maimaiSync: MaimaiSyncCompanionSummary?
     let chunithmJudge: ChunithmRecentJudgeSummary?
+    var showLoss: Bool = false
 
     let footerText: String
 
@@ -57,7 +58,7 @@ struct RecentShareCardView: View {
                     MaimaiRecentJudgeCard(
                         summary: maimaiJudge,
                         showLossToggle: false,
-                        showLoss: .constant(false)
+                        showLoss: .constant(showLoss)
                     )
                 }
 
@@ -114,10 +115,11 @@ struct RecentShareCardView: View {
                         )
                     }
                     if let chartTypeTag {
-                        SongMetaCapsule(
+                        RecentSolidMetaCapsule(
                             text: chartTypeTag.text,
                             isAccent: chartTypeTag.isDX,
-                            theme: .maimai
+                            theme: .maimai,
+                            neutralForeground: .secondary
                         )
                     }
                     if !playTimeText.isEmpty {

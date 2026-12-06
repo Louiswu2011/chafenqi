@@ -552,4 +552,66 @@ final class RecentPlayRedesignTests: XCTestCase {
             "查分器 chafenqi"
         )
     }
+
+    // MARK: - 7. Song Resolution Priority & Precomputed Duplicate Titles
+
+    func testResolveAssociatedMaimaiSongPriorityAndFallback() {
+        let embeddedSong = makeMaiSong(musicId: 500, title: "Embedded", type: "SD")
+        let catalogSDSong = makeMaiSong(musicId: 500, title: "Catalog SD", type: "SD")
+        let catalogDXSong = makeMaiSong(musicId: 500, title: "Catalog DX", type: "DX")
+        let catalog = [catalogSDSong, catalogDXSong]
+
+        // 1. Prefer entry.associatedSong when present.
+        let withAssociated = makeMaiEntry(musicId: 500, type: "DX", associatedSong: embeddedSong)
+        let resolvedAssociated = RecentPlayLogic.resolveAssociatedMaimaiSong(for: withAssociated, in: catalog)
+        XCTAssertEqual(resolvedAssociated?.title, "Embedded")
+
+        // 2. When associatedSong is nil, match both musicId and type (case-insensitive).
+        let unassociatedDX = makeMaiEntry(musicId: 500, type: "dx", associatedSong: nil)
+        let resolvedExact = RecentPlayLogic.resolveAssociatedMaimaiSong(for: unassociatedDX, in: catalog)
+        XCTAssertEqual(resolvedExact?.type, "DX")
+        XCTAssertEqual(resolvedExact?.title, "Catalog DX")
+
+        // 3. Fallback to musicId-only match when no exact type match exists.
+        let otherTypeEntry = makeMaiEntry(musicId: 500, type: "UTAGE", associatedSong: nil)
+        let resolvedFallback = RecentPlayLogic.resolveAssociatedMaimaiSong(for: otherTypeEntry, in: catalog)
+        XCTAssertEqual(resolvedFallback?.musicId, 500)
+        XCTAssertEqual(resolvedFallback?.title, "Catalog SD")
+
+        // 4. Unknown musicId returns nil.
+        let missingEntry = makeMaiEntry(musicId: 99999, type: "DX", associatedSong: nil)
+        XCTAssertNil(RecentPlayLogic.resolveAssociatedMaimaiSong(for: missingEntry, in: catalog))
+    }
+
+    func testBuildSectionsWithPrecomputedDuplicateTitles() {
+        let now = makeDate(year: 2026, month: 12, day: 6, hour: 20, minute: 0)
+        let todayTs = Int(makeDate(year: 2026, month: 12, day: 6, hour: 15, minute: 0).timeIntervalSince1970)
+
+        let dupDXSong = makeMaiSong(musicId: 10101, title: "Dup Title", type: "DX")
+        let dupSDSong = makeMaiSong(musicId: 101, title: "Dup Title", type: "SD")
+        let uniqueDXSong = makeMaiSong(musicId: 10202, title: "Unique DX", type: "DX")
+
+        let entries = [
+            makeMaiEntry(timestamp: todayTs, musicId: 10101, type: "DX", associatedSong: dupDXSong),
+            makeMaiEntry(timestamp: todayTs - 30, musicId: 101, type: "SD", associatedSong: dupSDSong),
+            makeMaiEntry(timestamp: todayTs - 60, musicId: 10202, type: "DX", associatedSong: uniqueDXSong)
+        ]
+
+        let duplicateTitles = RecentPlayLogic.duplicateMaimaiTitles(in: [dupDXSong, dupSDSong, uniqueDXSong])
+        XCTAssertEqual(duplicateTitles, Set(["Dup Title"]))
+
+        let built = RecentPlayLogic.buildSections(
+            entries: entries,
+            duplicateTitles: duplicateTitles,
+            filter: RecentPlayFilter(),
+            visibleLimit: 30,
+            now: now,
+            calendar: fixedCalendar
+        )
+
+        XCTAssertEqual(built.totalFilteredCount, 3)
+        XCTAssertFalse(built.hasMore)
+        XCTAssertEqual(built.sections.count, 1)
+        XCTAssertEqual(built.sections[0].items.map(\.showDuplicateDXBadge), [true, false, false])
+    }
 }
