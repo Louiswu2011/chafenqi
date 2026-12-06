@@ -15,7 +15,12 @@ struct OptionalMatchedGeometryModifier: ViewModifier {
 
     func body(content: Content) -> some View {
         if isEnabled {
-            content.matchedGeometryEffect(id: id, in: namespace, properties: properties)
+            content
+                .matchedGeometryEffect(id: id, in: namespace, properties: properties)
+                .transition(.asymmetric(
+                    insertion: .identity,
+                    removal: .opacity.animation(.linear(duration: 0.01))
+                ))
         } else {
             content
         }
@@ -184,6 +189,9 @@ struct DifficultyStripView: View {
                 properties: .frame,
                 enabled: isSelected && !reduceMotion
             )
+            .if(!isSelected) { view in
+                view.transition(.opacity)
+            }
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(isSelected ? [.isSelected] : [])
@@ -254,11 +262,11 @@ struct SongGradeBadge: View {
 
     private var backgroundColor: Color {
         if isGoldTier {
-            return Color(red: 235 / 255, green: 168 / 255, blue: 0)
-                .opacity(colorScheme == .dark ? 0.22 : 0.16)
+            return SongRGBColor(hex: 0xEBA800).swiftUIColor
+                .opacity(colorScheme == .dark ? 0.24 : 0.16)
         } else if isOrangeTier {
-            return Color(red: 245 / 255, green: 130 / 255, blue: 32 / 255)
-                .opacity(colorScheme == .dark ? 0.22 : 0.16)
+            return SongRGBColor(hex: 0xF58220).swiftUIColor
+                .opacity(colorScheme == .dark ? 0.24 : 0.16)
         }
         return Color(.tertiarySystemFill)
     }
@@ -274,7 +282,7 @@ struct SongGradeBadge: View {
                 if normalizedGrade == "SSS+" {
                     Capsule()
                         .strokeBorder(
-                            Color(red: 235 / 255, green: 168 / 255, blue: 0).opacity(0.65),
+                            SongRGBColor(hex: colorScheme == .dark ? 0xFFD147 : 0xEBA800).swiftUIColor.opacity(0.75),
                             lineWidth: 0.9
                         )
                 }
@@ -314,14 +322,14 @@ struct SongStatusBadge: View {
     private var backgroundColor: Color {
         switch style {
         case .judge:
-            return Color(red: 245 / 255, green: 130 / 255, blue: 32 / 255)
-                .opacity(colorScheme == .dark ? 0.22 : 0.15)
+            return SongRGBColor(hex: 0xF58220).swiftUIColor
+                .opacity(colorScheme == .dark ? 0.24 : 0.16)
         case .sync:
-            return Color(red: 20 / 255, green: 174 / 255, blue: 160 / 255)
-                .opacity(colorScheme == .dark ? 0.22 : 0.15)
+            return SongRGBColor(hex: 0x14AEA0).swiftUIColor
+                .opacity(colorScheme == .dark ? 0.24 : 0.16)
         case .clear:
-            return Color(red: 30 / 255, green: 158 / 255, blue: 90 / 255)
-                .opacity(colorScheme == .dark ? 0.22 : 0.15)
+            return SongRGBColor(hex: 0x1E9E5A).swiftUIColor
+                .opacity(colorScheme == .dark ? 0.24 : 0.16)
         }
     }
 

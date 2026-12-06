@@ -108,44 +108,81 @@ private struct LeaderboardPinnedSelfBar: View {
     let theme: SongGameTheme
 
     var body: some View {
-        VStack(spacing: 0) {
-            Divider()
-            HStack(spacing: 12) {
-                LeaderboardRankBadge(rank: rank)
+        let cardShape = RoundedRectangle(cornerRadius: 18, style: .continuous)
 
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: 6) {
-                        Text(displayName)
-                            .font(.subheadline.weight(.bold))
-                            .lineLimit(1)
-                        Text("我")
-                            .font(.caption2.weight(.bold))
-                            .foregroundStyle(theme.primaryColor(for: colorScheme))
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2)
-                            .background(Capsule().fill(theme.softTintColor(for: colorScheme)))
-                    }
-                    if let gapText {
-                        Text(gapText)
-                            .font(.caption2.monospacedDigit())
-                            .foregroundStyle(.secondary)
-                    }
+        HStack(spacing: 12) {
+            LeaderboardRankBadge(rank: rank)
+
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 6) {
+                    Text(displayName)
+                        .font(.subheadline.weight(.bold))
+                        .lineLimit(1)
+                    Text("我")
+                        .font(.caption2.weight(.bold))
+                        .foregroundStyle(theme.primaryColor(for: colorScheme))
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(Capsule().fill(theme.softTintColor(for: colorScheme)))
                 }
-
-                Spacer(minLength: 8)
-
-                Text(scoreText)
-                    .font(.subheadline.weight(.bold).monospacedDigit())
-                if !grade.isEmpty {
-                    SongGradeBadge(grade: grade)
+                if let gapText {
+                    Text(gapText)
+                        .font(.caption2.monospacedDigit())
+                        .foregroundStyle(.secondary)
                 }
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 11)
-            .frame(maxWidth: 680)
-            .frame(maxWidth: .infinity)
-            .background(.regularMaterial)
+
+            Spacer(minLength: 8)
+
+            Text(scoreText)
+                .font(.subheadline.weight(.bold).monospacedDigit())
+            if !grade.isEmpty {
+                SongGradeBadge(grade: grade)
+            }
         }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+        .background {
+            cardShape
+                .fill(.ultraThinMaterial)
+                .overlay {
+                    cardShape.fill(
+                        theme.primaryColor(for: colorScheme)
+                            .opacity(colorScheme == .dark ? 0.10 : 0.06)
+                    )
+                }
+                .overlay {
+                    cardShape.strokeBorder(
+                        colorScheme == .dark
+                            ? Color.white.opacity(0.20)
+                            : Color.black.opacity(0.08),
+                        lineWidth: 0.6
+                    )
+                }
+        }
+        .shadow(
+            color: Color.black.opacity(colorScheme == .dark ? 0.45 : 0.14),
+            radius: 14,
+            x: 0,
+            y: 6
+        )
+        .padding(.horizontal, 16)
+        .padding(.top, 12)
+        .padding(.bottom, 12)
+        .frame(maxWidth: 680)
+        .frame(maxWidth: .infinity)
+        .background(
+            LinearGradient(
+                stops: [
+                    .init(color: Color(.systemGroupedBackground).opacity(0.0), location: 0.0),
+                    .init(color: Color(.systemGroupedBackground).opacity(0.75), location: 0.42),
+                    .init(color: Color(.systemGroupedBackground).opacity(0.95), location: 1.0)
+                ],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            .allowsHitTesting(false)
+        )
     }
 }
 

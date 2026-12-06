@@ -136,6 +136,7 @@ struct SongStatsWorkspaceView: View {
             .padding(.horizontal, 16)
             .padding(.bottom, 10)
             .frame(maxWidth: 680)
+            .transition(.opacity)
 
             Group {
                 switch activeTab {
@@ -190,11 +191,13 @@ struct SongStatsWorkspaceView: View {
         HStack(alignment: .center, spacing: 14) {
             SongArtworkView(
                 image: coverImage,
-                size: 64,
                 cornerRadius: 14,
-                shadowColor: shadowColor
+                shadowColor: shadowColor,
+                isCompact: true
             )
             .heroMatched("cover", in: heroNamespace, properties: .frame, enabled: !reduceMotion)
+            .frame(width: 64, height: 64)
+            .zIndex(10)
             .contextMenu {
                 Button(action: onSaveCover) {
                     Label("保存到相册", systemImage: "square.and.arrow.down")
@@ -356,7 +359,7 @@ struct SongStatsDetailView: View {
                 .ignoresSafeArea()
 
             CoverAmbientHeaderBackground(
-                image: coverLoader.image,
+                ambientImage: coverLoader.ambientImage,
                 palette: coverLoader.palette,
                 theme: theme,
                 height: 240

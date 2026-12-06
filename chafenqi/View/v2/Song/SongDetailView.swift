@@ -219,7 +219,7 @@ struct SongDetailView: View {
                 .ignoresSafeArea()
 
             CoverAmbientHeaderBackground(
-                image: coverLoader.image,
+                ambientImage: coverLoader.ambientImage,
                 palette: coverLoader.palette,
                 theme: theme,
                 height: displayMode.isStats ? 240 : 420
@@ -228,7 +228,7 @@ struct SongDetailView: View {
 
             if !displayMode.isStats {
                 overviewContent
-                    .transition(.opacity)
+                    .transition(.identity)
             } else {
                 SongStatsWorkspaceView(
                     user: user,
@@ -246,7 +246,7 @@ struct SongDetailView: View {
                     onCopyTitle: copyTitle,
                     onSaveCover: saveCoverToPhotos
                 )
-                .transition(.opacity)
+                .transition(.identity)
                 .simultaneousGesture(leftEdgeBackGesture)
             }
         }
@@ -373,8 +373,11 @@ struct SongDetailView: View {
             VStack(spacing: 16) {
                 heroSection
                 myScoreCard
+                    .transition(.opacity.combined(with: .move(edge: .bottom)))
                 historyPreviewCard
+                    .transition(.opacity.combined(with: .move(edge: .bottom)))
                 commentsCard
+                    .transition(.opacity.combined(with: .move(edge: .bottom)))
             }
             .padding(.horizontal, 16)
             .padding(.top, 8)
@@ -389,21 +392,13 @@ struct SongDetailView: View {
         VStack(spacing: 0) {
             SongArtworkView(
                 image: coverLoader.image,
-                size: 184,
                 cornerRadius: 24,
-                shadowColor: shadowColor
+                shadowColor: shadowColor,
+                isCompact: false
             )
-            .if(!reduceMotion) { view in
-                view.visualEffect { content, proxy in
-                    let minY = proxy.frame(in: .scrollView).minY
-                    let pull = min(max(minY, 0), 80)
-                    let scale = 1.0 + pull * 0.0012
-                    return content
-                        .scaleEffect(scale)
-                        .offset(y: minY < 0 ? -minY * 0.08 : 0)
-                }
-            }
             .heroMatched("cover", in: heroNamespace, properties: .frame, enabled: !reduceMotion)
+            .frame(width: 184, height: 184)
+            .zIndex(10)
             .contextMenu {
                 Button(action: saveCoverToPhotos) {
                     Label("保存到相册", systemImage: "square.and.arrow.down")
@@ -448,6 +443,7 @@ struct SongDetailView: View {
 
             metaCapsulesRow
                 .padding(.top, 10)
+                .transition(.opacity)
 
             if !difficultyOptions.isEmpty {
                 DifficultyStripView(
@@ -462,6 +458,7 @@ struct SongDetailView: View {
 
             heroActionRow
                 .padding(.top, 12)
+                .transition(.opacity)
         }
     }
 
@@ -663,9 +660,18 @@ struct SongDetailView: View {
                         .font(.caption.monospacedDigit())
                         .foregroundStyle(.secondary)
                     if dxSummary.stars > 0 {
-                        Text(String(repeating: "✦", count: dxSummary.stars) + String(repeating: "☆", count: 5 - dxSummary.stars))
-                            .font(.caption2)
-                            .foregroundStyle(Color(red: 245 / 255, green: 166 / 255, blue: 35 / 255))
+                        HStack(spacing: 1.5) {
+                            ForEach(0..<5, id: \.self) { starIndex in
+                                Image(systemName: starIndex < dxSummary.stars ? "star.fill" : "star")
+                                    .font(.system(size: 10, weight: .semibold))
+                                    .foregroundStyle(
+                                        starIndex < dxSummary.stars
+                                            ? SongRGBColor(hex: colorScheme == .dark ? 0xFFD147 : 0xF5A623).swiftUIColor
+                                            : Color.secondary.opacity(0.35)
+                                    )
+                            }
+                        }
+                        .accessibilityLabel("\(dxSummary.stars) 星")
                     }
                 }
             } else if entry.dxScore > 0 {

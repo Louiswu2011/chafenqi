@@ -15,6 +15,7 @@ struct SongScoreTrendChartView: View {
     var interactive: Bool = false
 
     @State private var selectedIndex: Int?
+    @State private var animatedIndex: Int?
 
     private var accentColor: Color {
         theme.primaryColor(for: colorScheme)
@@ -25,10 +26,10 @@ struct SongScoreTrendChartView: View {
     }
 
     private var selectedPoint: SongScoreTrendPoint? {
-        guard interactive, let selectedIndex, points.indices.contains(selectedIndex) else {
+        guard interactive, let animatedIndex, points.indices.contains(animatedIndex) else {
             return nil
         }
-        return points[selectedIndex]
+        return points[animatedIndex]
     }
 
     private var yDomain: ClosedRange<Double> {
@@ -135,15 +136,15 @@ struct SongScoreTrendChartView: View {
                     x: .value("局次", point.id),
                     y: .value("成绩", point.score)
                 )
-                .symbolSize(points.count <= 14 ? 32 : 16)
+                .symbolSize(selectedPoint?.id == point.id ? 64 : (points.count <= 14 ? 32 : 16))
                 .foregroundStyle(
-                    selectedPoint?.id == point.id ? accentColor : accentColor.opacity(0.85)
+                    selectedPoint?.id == point.id ? accentColor : accentColor.opacity(0.82)
                 )
             }
 
             if let selected = selectedPoint {
                 RuleMark(x: .value("局次", selected.id))
-                    .lineStyle(StrokeStyle(lineWidth: 1.2, dash: [4, 3]))
+                    .lineStyle(StrokeStyle(lineWidth: 1.4, dash: [4, 3]))
                     .foregroundStyle(accentColor.opacity(0.75))
                     .annotation(
                         position: .top,
@@ -151,7 +152,15 @@ struct SongScoreTrendChartView: View {
                         overflowResolution: .init(x: .fit(to: .chart), y: .disabled)
                     ) {
                         selectionCallout(for: selected)
+                            .transition(.opacity.combined(with: .scale(scale: 0.92)))
                     }
+
+                PointMark(
+                    x: .value("局次", selected.id),
+                    y: .value("成绩", selected.score)
+                )
+                .symbolSize(150)
+                .foregroundStyle(accentColor.opacity(0.22))
             }
         }
         .chartYScale(domain: yDomain)
@@ -193,8 +202,16 @@ struct SongScoreTrendChartView: View {
             }
         }
         .if(interactive) { chart in
-            chart.chartXSelection(value: $selectedIndex)
+            chart
+                .chartXSelection(value: $selectedIndex)
+                .onChange(of: selectedIndex) { _, newValue in
+                    withAnimation(.interactiveSpring(response: 0.22, dampingFraction: 0.86)) {
+                        animatedIndex = newValue
+                    }
+                }
+                .sensoryFeedback(.selection, trigger: selectedIndex)
         }
+        .animation(.interactiveSpring(response: 0.22, dampingFraction: 0.86), value: animatedIndex)
         .frame(height: chartHeight)
     }
 
@@ -213,10 +230,12 @@ struct SongScoreTrendChartView: View {
             Text(formattedFullDate(point.date))
                 .font(.caption2.monospacedDigit())
                 .foregroundStyle(.secondary)
+                .contentTransition(.numericText())
             HStack(spacing: 6) {
                 Text(formattedScore(point.score))
                     .font(.caption.weight(.bold).monospacedDigit())
                     .foregroundStyle(.primary)
+                    .contentTransition(.numericText())
                 SongGradeBadge(grade: point.grade)
             }
         }

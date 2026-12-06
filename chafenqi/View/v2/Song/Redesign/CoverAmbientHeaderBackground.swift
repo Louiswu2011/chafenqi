@@ -5,14 +5,22 @@
 
 import SwiftUI
 import UIKit
+import CoreImage
 
 @MainActor
 final class CoverArtworkLoader: ObservableObject {
+    private struct CachedVisuals {
+        let palette: CoverColorPalette
+        let ambientImage: UIImage?
+    }
+
     @Published private(set) var image: UIImage?
     @Published private(set) var palette: CoverColorPalette?
+    @Published private(set) var ambientImage: UIImage?
 
-    private static let paletteLock = NSLock()
-    private static var paletteCache: [URL: CoverColorPalette] = [:]
+    private static let cacheLock = NSLock()
+    private static var visualCache: [URL: CachedVisuals] = [:]
+    private static let ciContext = CIContext(options: [.useSoftwareRenderer: false])
 
     private var currentURL: URL?
 
@@ -20,15 +28,21 @@ final class CoverArtworkLoader: ObservableObject {
         if currentURL != url {
             currentURL = url
             image = CoverImageStore.shared.cachedImage(for: url)
-            palette = Self.cachedPalette(for: url)
+            if let cached = Self.cachedVisuals(for: url) {
+                palette = cached.palette
+                ambientImage = cached.ambientImage
+            } else {
+                palette = nil
+                ambientImage = nil
+            }
         }
 
         if let existing = image ?? CoverImageStore.shared.cachedImage(for: url) {
             if image !== existing {
                 image = existing
             }
-            if palette == nil {
-                await extractPaletteIfNeeded(from: existing, for: url)
+            if palette == nil || ambientImage == nil {
+                await extractVisualsIfNeeded(from: existing, for: url)
             }
             return
         }
@@ -38,33 +52,72 @@ final class CoverArtworkLoader: ObservableObject {
         }
         guard !Task.isCancelled, currentURL == url else { return }
         image = fetched
-        await extractPaletteIfNeeded(from: fetched, for: url)
+        await extractVisualsIfNeeded(from: fetched, for: url)
     }
 
-    private func extractPaletteIfNeeded(from image: UIImage, for url: URL) async {
-        if let cached = Self.cachedPalette(for: url) {
-            palette = cached
+    private func extractVisualsIfNeeded(from image: UIImage, for url: URL) async {
+        if let cached = Self.cachedVisuals(for: url) {
+            palette = cached.palette
+            ambientImage = cached.ambientImage
             return
         }
-        let computed = await Task.detached(priority: .utility) {
-            Self.computePalette(from: image)
+        let computed = await Task.detached(priority: .utility) { () -> CachedVisuals? in
+            guard let palette = Self.computePalette(from: image) else { return nil }
+            let ambient = Self.renderPreblurredAmbient(from: image)
+            return CachedVisuals(palette: palette, ambientImage: ambient)
         }.value
         guard !Task.isCancelled, currentURL == url, let computed else { return }
-        Self.storePalette(computed, for: url)
-        palette = computed
+        Self.storeVisuals(computed, for: url)
+        palette = computed.palette
+        ambientImage = computed.ambientImage
     }
 
-    private static func cachedPalette(for url: URL) -> CoverColorPalette? {
-        paletteLock.withLock { paletteCache[url] }
+    private static func cachedVisuals(for url: URL) -> CachedVisuals? {
+        cacheLock.withLock { visualCache[url] }
     }
 
-    private static func storePalette(_ palette: CoverColorPalette, for url: URL) {
-        paletteLock.withLock {
-            if paletteCache.count > 200 {
-                paletteCache.removeAll()
+    private static func storeVisuals(_ visuals: CachedVisuals, for url: URL) {
+        cacheLock.withLock {
+            if visualCache.count > 100 {
+                visualCache.removeAll()
             }
-            paletteCache[url] = palette
+            visualCache[url] = visuals
         }
+    }
+
+    /// Pre-render a tiny 64x64 blurred & saturated ambient image off the main thread
+    /// so animating the header height never re-runs live GPU Gaussian blur per frame (keeps 120fps).
+    nonisolated private static func renderPreblurredAmbient(from image: UIImage) -> UIImage? {
+        guard let cgImage = image.cgImage else { return nil }
+        let targetSide: CGFloat = 64
+        let renderer = UIGraphicsImageRenderer(size: CGSize(width: targetSide, height: targetSide))
+        let downsampled = renderer.image { _ in
+            UIImage(cgImage: cgImage).draw(in: CGRect(x: 0, y: 0, width: targetSide, height: targetSide))
+        }
+        guard let smallCG = downsampled.cgImage else { return nil }
+
+        let input = CIImage(cgImage: smallCG)
+        let extent = input.extent
+
+        var current = input
+        if let colorFilter = CIFilter(name: "CIColorControls") {
+            colorFilter.setValue(current, forKey: kCIInputImageKey)
+            colorFilter.setValue(1.25, forKey: kCIInputSaturationKey)
+            if let out = colorFilter.outputImage {
+                current = out
+            }
+        }
+
+        let clamped = current.clampedToExtent()
+        if let blurFilter = CIFilter(name: "CIGaussianBlur") {
+            blurFilter.setValue(clamped, forKey: kCIInputImageKey)
+            blurFilter.setValue(9.5, forKey: kCIInputRadiusKey)
+            if let blurred = blurFilter.outputImage?.cropped(to: extent),
+               let outputCG = ciContext.createCGImage(blurred, from: extent) {
+                return UIImage(cgImage: outputCG)
+            }
+        }
+        return downsampled
     }
 
     nonisolated private static func computePalette(from image: UIImage) -> CoverColorPalette? {
@@ -127,7 +180,7 @@ final class CoverArtworkLoader: ObservableObject {
 struct CoverAmbientHeaderBackground: View {
     @Environment(\.colorScheme) private var colorScheme
 
-    let image: UIImage?
+    let ambientImage: UIImage?
     let palette: CoverColorPalette?
     let theme: SongGameTheme
     let height: CGFloat
@@ -140,101 +193,90 @@ struct CoverAmbientHeaderBackground: View {
     }
 
     var body: some View {
-        ZStack(alignment: .top) {
-            // Layer 1: Enlarged blurred saturated artwork + fallback ambient tint
-            Group {
-                if let image {
-                    Image(uiImage: image)
-                        .resizable()
-                        .scaledToFill()
-                        .frame(height: height + 80)
-                        .frame(maxWidth: .infinity)
-                        .clipped()
-                        .blur(radius: 48)
-                        .saturation(1.22)
-                        .opacity(colorScheme == .dark ? 0.72 : 0.66)
-                } else {
+        // Use Color.clear.overlay so scaledToFill NEVER widens parent ZStack past screen width.
+        Color.clear
+            .frame(height: height)
+            .overlay {
+                ZStack(alignment: .top) {
+                    if let ambientImage {
+                        Image(uiImage: ambientImage)
+                            .resizable()
+                            .interpolation(.high)
+                            .scaledToFill()
+                            .opacity(colorScheme == .dark ? 0.72 : 0.68)
+                    } else {
+                        LinearGradient(
+                            colors: [
+                                ambientTint.opacity(colorScheme == .dark ? 0.45 : 0.35),
+                                ambientTint.opacity(0.08)
+                            ],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                    }
+
+                    // Adaptive contrast scrim dissolving cleanly into systemGroupedBackground
                     LinearGradient(
-                        colors: [
-                            ambientTint.opacity(colorScheme == .dark ? 0.45 : 0.35),
-                            ambientTint.opacity(0.08)
+                        stops: [
+                            .init(
+                                color: colorScheme == .dark
+                                    ? Color.black.opacity(0.30)
+                                    : Color.white.opacity(0.28),
+                                location: 0.0
+                            ),
+                            .init(
+                                color: colorScheme == .dark
+                                    ? Color.black.opacity(0.08)
+                                    : Color.white.opacity(0.06),
+                                location: 0.36
+                            ),
+                            .init(color: Color(.systemGroupedBackground), location: 0.96)
                         ],
                         startPoint: .top,
                         endPoint: .bottom
                     )
                 }
             }
-            .frame(height: height)
             .clipped()
-            .mask(
-                LinearGradient(
-                    stops: [
-                        .init(color: .white, location: 0.0),
-                        .init(color: .white.opacity(0.65), location: 0.45),
-                        .init(color: .white.opacity(0.20), location: 0.78),
-                        .init(color: .clear, location: 1.0)
-                    ],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-            )
-
-            // Layer 2: Adaptive contrast scrim dissolving into systemGroupedBackground
-            LinearGradient(
-                stops: [
-                    .init(
-                        color: colorScheme == .dark
-                            ? Color.black.opacity(0.32)
-                            : Color.white.opacity(0.28),
-                        location: 0.0
-                    ),
-                    .init(
-                        color: colorScheme == .dark
-                            ? Color.black.opacity(0.08)
-                            : Color.white.opacity(0.06),
-                        location: 0.38
-                    ),
-                    .init(color: Color(.systemGroupedBackground), location: 0.96)
-                ],
-                startPoint: .top,
-                endPoint: .bottom
-            )
-            .frame(height: height)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .ignoresSafeArea(edges: .top)
-        .allowsHitTesting(false)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .ignoresSafeArea(edges: .top)
+            .allowsHitTesting(false)
     }
 }
 
+/// Flexible artwork view with NO hardcoded inner frame so matchedGeometryEffect
+/// truly interpolates its size from 184x184 down to 64x64 at 120fps without cross-fading.
 struct SongArtworkView: View {
     @Environment(\.colorScheme) private var colorScheme
 
     let image: UIImage?
-    let size: CGFloat
     let cornerRadius: CGFloat
     let shadowColor: Color
+    var isCompact: Bool = false
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
 
-        ZStack {
-            if let image {
-                Image(uiImage: image)
-                    .resizable()
-                    .scaledToFill()
-            } else {
-                Rectangle()
-                    .fill(Color(.tertiarySystemFill))
-                    .overlay {
-                        Image(systemName: "music.note")
-                            .font(size > 100 ? .largeTitle : .title3)
-                            .foregroundStyle(.secondary)
-                    }
+        GeometryReader { proxy in
+            ZStack {
+                if let image {
+                    Image(uiImage: image)
+                        .resizable()
+                        .scaledToFill()
+                        .frame(width: proxy.size.width, height: proxy.size.height)
+                } else {
+                    Rectangle()
+                        .fill(Color(.tertiarySystemFill))
+                        .overlay {
+                            Image(systemName: "music.note")
+                                .font(isCompact ? .title3 : .largeTitle)
+                                .foregroundStyle(.secondary)
+                        }
+                }
             }
+            .clipShape(shape)
         }
-        .frame(width: size, height: size)
-        .clipShape(shape)
+        .aspectRatio(1, contentMode: .fit)
         .overlay(
             shape.strokeBorder(
                 colorScheme == .dark
@@ -244,10 +286,10 @@ struct SongArtworkView: View {
             )
         )
         .shadow(
-            color: shadowColor.opacity(0.30),
-            radius: size > 100 ? 22 : 10,
+            color: shadowColor.opacity(0.28),
+            radius: isCompact ? 10 : 20,
             x: 0,
-            y: size > 100 ? 10 : 4
+            y: isCompact ? 4 : 10
         )
     }
 }
