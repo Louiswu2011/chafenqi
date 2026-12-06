@@ -186,4 +186,10 @@ struct MiscAuditTests {
         let failing = await CFQServer.Stats.latestIOSBuild { _ in throw URLError(.notConnectedToInternet) }
         #expect(failing == nil)
     }
+
+    @Test func sha256StringMatchesStandardDigests() {
+        #expect("".sha256String == "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855")
+        #expect("hello".sha256String == "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824")
+        #expect("查分器".sha256String == "6179bf0bc47fe493a2aa77568838028023637e637da32fe2e1de98f393fa03c9")
+    }
 }

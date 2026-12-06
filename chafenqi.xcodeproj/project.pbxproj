@@ -82,8 +82,6 @@
 		67B1E94C2A29E1C700DC41D0 /* DeltaPlayList.swift in Sources */ = {isa = PBXBuildFile; fileRef = 67B1E94B2A29E1C700DC41D0 /* DeltaPlayList.swift */; };
 		67B202C12A260110005FD147 /* ChunithmMusicData.swift in Sources */ = {isa = PBXBuildFile; fileRef = 67B202C02A260110005FD147 /* ChunithmMusicData.swift */; };
 		67BA854F2A2D82DA00C0B0EA /* CFQAuxData.swift in Sources */ = {isa = PBXBuildFile; fileRef = 67BA854E2A2D82DA00C0B0EA /* CFQAuxData.swift */; };
-		67C434D82A3AA9B700202605 /* CardStack in Frameworks */ = {isa = PBXBuildFile; productRef = 67C434D72A3AA9B700202605 /* CardStack */; };
-		67C434DC2A3AAAC600202605 /* RandomSongView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 67C434DB2A3AAAC600202605 /* RandomSongView.swift */; };
 		67D622D62A248C2800E7D70E /* CFQFilterOptions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 67D622D52A248C2800E7D70E /* CFQFilterOptions.swift */; };
 		67E95F752A4ACCAC004134C8 /* WidgetKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 67E95F602A4AC77A004134C8 /* WidgetKit.framework */; };
 		67E95F762A4ACCAC004134C8 /* SwiftUI.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 67E95F622A4AC77A004134C8 /* SwiftUI.framework */; };
@@ -145,7 +143,6 @@
 		BF57F3782A3EB0CB00E9BE6A /* SongEntryListView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF57F3772A3EB0CB00E9BE6A /* SongEntryListView.swift */; };
 		BF57F37B2A3EB2C200E9BE6A /* SongScoreTrendChart.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF57F37A2A3EB2C200E9BE6A /* SongScoreTrendChart.swift */; };
 		BF5F2ABB2A7ED38B001F92C9 /* ShareSheetMaker.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF5F2ABA2A7ED38B001F92C9 /* ShareSheetMaker.swift */; };
-		BF66DAF82A0A2FAF00EDB749 /* SwiftlySearch in Frameworks */ = {isa = PBXBuildFile; productRef = BF66DAF72A0A2FAF00EDB749 /* SwiftlySearch */; };
 		BF6FB6EE2C22AD8300DAEBFF /* GoogleService-Info.plist in Resources */ = {isa = PBXBuildFile; fileRef = BF6FB6ED2C22AD8300DAEBFF /* GoogleService-Info.plist */; };
 		BF6FB6EF2C22AD8300DAEBFF /* GoogleService-Info.plist in Resources */ = {isa = PBXBuildFile; fileRef = BF6FB6ED2C22AD8300DAEBFF /* GoogleService-Info.plist */; };
 		BF6FB6F02C22AD8300DAEBFF /* GoogleService-Info.plist in Resources */ = {isa = PBXBuildFile; fileRef = BF6FB6ED2C22AD8300DAEBFF /* GoogleService-Info.plist */; };
@@ -169,7 +166,6 @@
 		BF7E2522296AAD1A00169B57 /* ChunithmDataGrabber.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF7E2521296AAD1A00169B57 /* ChunithmDataGrabber.swift */; };
 		BF82062F29E94794004D32B0 /* CustomAlert.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF82062E29E94794004D32B0 /* CustomAlert.swift */; };
 		BF8D2A802A06382800F60633 /* LoginView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF8D2A7F2A06382800F60633 /* LoginView.swift */; };
-		BF8D2A832A06395F00F60633 /* Crypto in Frameworks */ = {isa = PBXBuildFile; productRef = BF8D2A822A06395F00F60633 /* Crypto */; };
 		BF8D2A852A063A9A00F60633 /* AlertToastModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF8D2A842A063A9A00F60633 /* AlertToastModel.swift */; };
 		BF905CB62AB0CFAF00EEFA87 /* ViewExtension.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF905CB52AB0CFAF00EEFA87 /* ViewExtension.swift */; };
 		BF905CB82AB0D28D00EEFA87 /* FoundationExtension.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF905CB72AB0D28D00EEFA87 /* FoundationExtension.swift */; };
@@ -423,7 +419,6 @@
 		67B1E94B2A29E1C700DC41D0 /* DeltaPlayList.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeltaPlayList.swift; sourceTree = "<group>"; };
 		67B202C02A260110005FD147 /* ChunithmMusicData.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChunithmMusicData.swift; sourceTree = "<group>"; };
 		67BA854E2A2D82DA00C0B0EA /* CFQAuxData.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CFQAuxData.swift; sourceTree = "<group>"; };
-		67C434DB2A3AAAC600202605 /* RandomSongView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RandomSongView.swift; sourceTree = "<group>"; };
 		67D622D52A248C2800E7D70E /* CFQFilterOptions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CFQFilterOptions.swift; sourceTree = "<group>"; };
 		67E95F602A4AC77A004134C8 /* WidgetKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = WidgetKit.framework; path = System/Library/Frameworks/WidgetKit.framework; sourceTree = SDKROOT; };
 		67E95F622A4AC77A004134C8 /* SwiftUI.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = SwiftUI.framework; path = System/Library/Frameworks/SwiftUI.framework; sourceTree = SDKROOT; };
@@ -635,11 +630,8 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				BF8D2A832A06395F00F60633 /* Crypto in Frameworks */,
-				67C434D82A3AA9B700202605 /* CardStack in Frameworks */,
 				BFAF5E8E296F25F100A0B771 /* CachedAsyncImage in Frameworks */,
 				BFEF66EE2D22CF9100E6D263 /* Inject in Frameworks */,
-				BF66DAF82A0A2FAF00EDB749 /* SwiftlySearch in Frameworks */,
 				BF6FB6F92C22AEA200DAEBFF /* FirebaseAnalyticsWithoutAdIdSupport in Frameworks */,
 				BF6FB6F72C22AEA200DAEBFF /* FirebaseAnalyticsSwift in Frameworks */,
 				BF42045829982705008C7E02 /* AlertToast in Frameworks */,
@@ -751,14 +743,6 @@
 				6786F0B52A3C636300CE90C2 /* CommentDetail.swift */,
 			);
 			path = Comment;
-			sourceTree = "<group>";
-		};
-		67C434DA2A3AAABA00202605 /* Tool */ = {
-			isa = PBXGroup;
-			children = (
-				67C434DB2A3AAAC600202605 /* RandomSongView.swift */,
-			);
-			path = Tool;
 			sourceTree = "<group>";
 		};
 		67D622D42A248C1800E7D70E /* Filter */ = {
@@ -1050,7 +1034,6 @@
 				BFA133242A7556DF00593C7B /* Easter */,
 				670269AE2A57DB0800F4BA4A /* Premium */,
 				6786F0B42A3C635D00CE90C2 /* Comment */,
-				67C434DA2A3AAABA00202605 /* Tool */,
 				6757B1FE2A39927D005701A5 /* Custom */,
 				6725EAFD2A243E5A00C1829A /* Delta */,
 				BF45B1D32A096DB60076E437 /* Rating */,
@@ -1475,12 +1458,9 @@
 			packageProductDependencies = (
 				BFAF5E8D296F25F100A0B771 /* CachedAsyncImage */,
 				BF42045729982705008C7E02 /* AlertToast */,
-				BF8D2A822A06395F00F60633 /* Crypto */,
-				BF66DAF72A0A2FAF00EDB749 /* SwiftlySearch */,
 				6725EB062A2440AB00C1829A /* SwiftUICharts */,
 				BF04318D2A3427E900577E6F /* OneSignal */,
 				6757B2022A399577005701A5 /* ColorKit */,
-				67C434D72A3AA9B700202605 /* CardStack */,
 				BF6FB6F62C22AEA200DAEBFF /* FirebaseAnalyticsSwift */,
 				BF6FB6F82C22AEA200DAEBFF /* FirebaseAnalyticsWithoutAdIdSupport */,
 				BF6FB6FA2C22AEA200DAEBFF /* FirebaseCrashlytics */,
@@ -1574,12 +1554,9 @@
 			packageReferences = (
 				BFAF5E8C296F25F100A0B771 /* XCRemoteSwiftPackageReference "swiftui-cached-async-image" */,
 				BF42045629982705008C7E02 /* XCRemoteSwiftPackageReference "AlertToast" */,
-				BF8D2A812A06395F00F60633 /* XCRemoteSwiftPackageReference "swift-crypto" */,
-				BF66DAF62A0A2FAF00EDB749 /* XCRemoteSwiftPackageReference "SwiftlySearch" */,
 				6725EB052A2440AB00C1829A /* XCRemoteSwiftPackageReference "SwiftUICharts" */,
 				BF04318C2A3427E900577E6F /* XCRemoteSwiftPackageReference "OneSignal-XCFramework" */,
 				6757B2012A399577005701A5 /* XCRemoteSwiftPackageReference "ColorKit" */,
-				67C434D62A3AA9B700202605 /* XCRemoteSwiftPackageReference "SwiftUI-CardStackView" */,
 				BF6FB6F52C22AEA200DAEBFF /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */,
 				BFEF66EC2D22CF9100E6D263 /* XCRemoteSwiftPackageReference "Inject" */,
 			);
@@ -1843,7 +1820,6 @@
 				BF905CB82AB0D28D00EEFA87 /* FoundationExtension.swift in Sources */,
 				BFA3190C2A02ED140042B5FB /* CFQData.swift in Sources */,
 				6763175A2A2F111400693E4B /* RatingShortLook.swift in Sources */,
-				67C434DC2A3AAAC600202605 /* RandomSongView.swift in Sources */,
 				BFF936B52D1AC59600679F8A /* TeamBasicInfo.swift in Sources */,
 				BFF936CE2D1AD28800679F8A /* HomeTeam.swift in Sources */,
 				BF5F2ABB2A7ED38B001F92C9 /* ShareSheetMaker.swift in Sources */,
@@ -2631,14 +2607,6 @@
 				kind = branch;
 			};
 		};
-		67C434D62A3AA9B700202605 /* XCRemoteSwiftPackageReference "SwiftUI-CardStackView" */ = {
-			isa = XCRemoteSwiftPackageReference;
-			repositoryURL = "https://github.com/dadalar/SwiftUI-CardStackView.git";
-			requirement = {
-				kind = upToNextMajorVersion;
-				minimumVersion = 0.0.6;
-			};
-		};
 		BF04318C2A3427E900577E6F /* XCRemoteSwiftPackageReference "OneSignal-XCFramework" */ = {
 			isa = XCRemoteSwiftPackageReference;
 			repositoryURL = "https://github.com/OneSignal/OneSignal-XCFramework";
@@ -2655,28 +2623,12 @@
 				minimumVersion = 1.0.0;
 			};
 		};
-		BF66DAF62A0A2FAF00EDB749 /* XCRemoteSwiftPackageReference "SwiftlySearch" */ = {
-			isa = XCRemoteSwiftPackageReference;
-			repositoryURL = "https://github.com/thislooksfun/SwiftlySearch";
-			requirement = {
-				branch = master;
-				kind = branch;
-			};
-		};
 		BF6FB6F52C22AEA200DAEBFF /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */ = {
 			isa = XCRemoteSwiftPackageReference;
 			repositoryURL = "https://github.com/firebase/firebase-ios-sdk";
 			requirement = {
 				kind = upToNextMajorVersion;
 				minimumVersion = 10.28.0;
-			};
-		};
-		BF8D2A812A06395F00F60633 /* XCRemoteSwiftPackageReference "swift-crypto" */ = {
-			isa = XCRemoteSwiftPackageReference;
-			repositoryURL = "https://github.com/apple/swift-crypto.git";
-			requirement = {
-				kind = upToNextMajorVersion;
-				minimumVersion = 2.0.0;
 			};
 		};
 		BFAF5E8C296F25F100A0B771 /* XCRemoteSwiftPackageReference "swiftui-cached-async-image" */ = {
@@ -2708,11 +2660,6 @@
 			package = 6757B2012A399577005701A5 /* XCRemoteSwiftPackageReference "ColorKit" */;
 			productName = ColorKit;
 		};
-		67C434D72A3AA9B700202605 /* CardStack */ = {
-			isa = XCSwiftPackageProductDependency;
-			package = 67C434D62A3AA9B700202605 /* XCRemoteSwiftPackageReference "SwiftUI-CardStackView" */;
-			productName = CardStack;
-		};
 		BF04318D2A3427E900577E6F /* OneSignal */ = {
 			isa = XCSwiftPackageProductDependency;
 			package = BF04318C2A3427E900577E6F /* XCRemoteSwiftPackageReference "OneSignal-XCFramework" */;
@@ -2722,11 +2669,6 @@
 			isa = XCSwiftPackageProductDependency;
 			package = BF42045629982705008C7E02 /* XCRemoteSwiftPackageReference "AlertToast" */;
 			productName = AlertToast;
-		};
-		BF66DAF72A0A2FAF00EDB749 /* SwiftlySearch */ = {
-			isa = XCSwiftPackageProductDependency;
-			package = BF66DAF62A0A2FAF00EDB749 /* XCRemoteSwiftPackageReference "SwiftlySearch" */;
-			productName = SwiftlySearch;
 		};
 		BF6FB6F62C22AEA200DAEBFF /* FirebaseAnalyticsSwift */ = {
 			isa = XCSwiftPackageProductDependency;
@@ -2747,11 +2689,6 @@
 			isa = XCSwiftPackageProductDependency;
 			package = BF6FB6F52C22AEA200DAEBFF /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
 			productName = FirebasePerformance;
-		};
-		BF8D2A822A06395F00F60633 /* Crypto */ = {
-			isa = XCSwiftPackageProductDependency;
-			package = BF8D2A812A06395F00F60633 /* XCRemoteSwiftPackageReference "swift-crypto" */;
-			productName = Crypto;
 		};
 		BFAF5E8D296F25F100A0B771 /* CachedAsyncImage */ = {
 			isa = XCSwiftPackageProductDependency;
