@@ -492,8 +492,19 @@ private struct SongDetailScreen: View {
                         .lineLimit(1)
 
                     if let currentOption {
-                        SongDifficultyPill(option: currentOption, theme: theme)
-                            .padding(.top, 2)
+                        Menu {
+                            statsDifficultyMenuItems
+                        } label: {
+                            HStack(spacing: 4) {
+                                SongDifficultyPill(option: currentOption, theme: theme)
+                                Image(systemName: "chevron.up.chevron.down")
+                                    .font(.caption2.weight(.semibold))
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(Text("切换难度，当前 \(currentOption.fullName)"))
+                        .padding(.top, 2)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -1191,24 +1202,30 @@ private struct SongDetailScreen: View {
         .accessibilityLabel(Text("更多操作"))
     }
 
-    private var statsDifficultyMenu: some View {
-        Menu {
-            ForEach(cachedDifficultyOptions) { option in
-                Button {
-                    withAnimation(reduceMotion ? .easeInOut(duration: 0.15) : .spring(response: 0.28, dampingFraction: 0.85)) {
-                        selectedLevelIndex = option.levelIndex
-                    }
-                } label: {
-                    if option.levelIndex == selectedLevelIndex {
-                        Label("\(option.fullName) \(option.displayValue)", systemImage: "checkmark")
-                    } else {
-                        Text("\(option.fullName) \(option.displayValue)")
-                    }
+    /// Shared by the header pill and the toolbar button (stats state only).
+    @ViewBuilder
+    private var statsDifficultyMenuItems: some View {
+        ForEach(cachedDifficultyOptions) { option in
+            Button {
+                withAnimation(reduceMotion ? .easeInOut(duration: 0.15) : .spring(response: 0.28, dampingFraction: 0.85)) {
+                    selectedLevelIndex = option.levelIndex
+                }
+            } label: {
+                if option.levelIndex == selectedLevelIndex {
+                    Label("\(option.fullName) \(option.displayValue)", systemImage: "checkmark")
+                } else {
+                    Text("\(option.fullName) \(option.displayValue)")
                 }
             }
+        }
+    }
+
+    private var statsDifficultyMenu: some View {
+        Menu {
+            statsDifficultyMenuItems
         } label: {
             HeroToolbarCircleLabel(
-                systemName: "slider.horizontal.3",
+                systemName: "list.bullet",
                 tint: theme.primaryColor(for: colorScheme)
             )
         }
