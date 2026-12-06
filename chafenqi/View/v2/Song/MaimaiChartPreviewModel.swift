@@ -21,6 +21,8 @@ struct MaimaiChartPreviewParams: Equatable {
     var remote: Bool = false
     /// 远程模式下注入播放器的曲名。
     var title: String = ""
+    /// false 时 URL 加 `audio=0`，播放器用静音时钟（时长取最后一个音符结束 + 1 秒）。
+    var audio: Bool = true
 
     /// 播放器只认 "SD" 或 "DX"。除 DX 之外的写法都按 SD 处理。
     static func playerType(from raw: String) -> String {
@@ -37,6 +39,7 @@ struct MaimaiChartPreviewParams: Equatable {
             URLQueryItem(name: "levelIndex", value: String(levelIndex)),
         ]
         if !remote { items.append(URLQueryItem(name: "fallback", value: "sample")) }
+        if !audio { items.append(URLQueryItem(name: "audio", value: "0")) }
         if debug || bench { items.append(URLQueryItem(name: "debug", value: "1")) }
         if bench { items.append(URLQueryItem(name: "bench", value: "1")) }
         if let scale { items.append(URLQueryItem(name: "scale", value: String(scale))) }

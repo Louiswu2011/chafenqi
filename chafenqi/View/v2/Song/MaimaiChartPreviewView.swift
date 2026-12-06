@@ -245,7 +245,7 @@ struct MaimaiChartPreviewView: View {
             let text = try await chart
             let skinDir = await skin
             skinDownloading = false
-            // 音频：跳过或服务器没有音频时，用静音替身进入预览。
+            // 音频：跳过或服务器没有音频时，URL 加 audio=0，由播放器静音播放。
             var audioURL: URL?
             do { audioURL = try await audioTask.value }
             catch MaimaiPreviewError.notFound { audioURL = nil }
@@ -255,16 +255,13 @@ struct MaimaiChartPreviewView: View {
             let root = MaimaiPreviewResourceStore.defaultRootDirectory
             let player = try MaimaiPreviewResourceStore.stagePlayer(from: bundleDir, into: root, skinDirectory: skinDir)
             var scripts: [WKUserScript] = []
-            if audioURL == nil {
-                let duration = MaimaiSimaiDuration.estimate(maidata: text, levelIndex: params.levelIndex)
-                scripts.append(WKUserScript(source: MaimaiChartPreviewInjection.silentAudioScript(duration: duration),
-                                            injectionTime: .atDocumentStart, forMainFrameOnly: true))
-            }
             let source = MaimaiChartPreviewInjection.script(
                 title: params.title, musicId: musicId, type: params.type, levelIndex: params.levelIndex,
-                audio: audioURL.map { "../audio/" + $0.lastPathComponent } ?? "../audio/silent.mp3", simai: text)
+                audio: audioURL.map { "../audio/" + $0.lastPathComponent } ?? "", simai: text)
             scripts.append(WKUserScript(source: source, injectionTime: .atDocumentStart, forMainFrameOnly: true))
-            guard let url = params.makeURL(playerDirectory: player) else { errorText = "预览资源缺失"; return }
+            var launchParams = params
+            launchParams.audio = audioURL != nil
+            guard let url = launchParams.makeURL(playerDirectory: player) else { errorText = "预览资源缺失"; return }
             remote = RemoteLaunch(url: url, readAccessURL: root, scripts: scripts, silent: audioURL == nil)
         } catch MaimaiPreviewError.notFound {
             canRetry = false

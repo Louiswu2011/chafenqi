@@ -52,6 +52,23 @@ final class MaimaiChartPreviewTests: XCTestCase {
         XCTAssertEqual(items.first { $0.name == "type" }?.value, "DX")
     }
 
+    func testURLAudioOffAddsAudioZero() throws {
+        let dir = URL(fileURLWithPath: "/tmp/ChartPlayer", isDirectory: true)
+        let params = MaimaiChartPreviewParams(musicId: 8, type: "DX", levelIndex: 4, remote: true, audio: false)
+        let items = URLComponents(url: try XCTUnwrap(params.makeURL(playerDirectory: dir)), resolvingAgainstBaseURL: false)?.queryItems ?? []
+        XCTAssertEqual(items.first { $0.name == "audio" }?.value, "0")
+        XCTAssertNil(items.first { $0.name == "fallback" })
+    }
+
+    func testURLAudioDefaultOmitsAudio() throws {
+        let dir = URL(fileURLWithPath: "/tmp/ChartPlayer", isDirectory: true)
+        let params = MaimaiChartPreviewParams(musicId: 8, type: "DX", levelIndex: 4, remote: true)
+        XCTAssertTrue(params.audio)
+        let items = URLComponents(url: try XCTUnwrap(params.makeURL(playerDirectory: dir)), resolvingAgainstBaseURL: false)?.queryItems ?? []
+        XCTAssertNil(items.first { $0.name == "audio" })
+        XCTAssertNil(items.first { $0.name == "fallback" })
+    }
+
     func testURLBenchAddsBenchAndDebug() throws {
         let dir = URL(fileURLWithPath: "/tmp/ChartPlayer", isDirectory: true)
         let params = MaimaiChartPreviewParams(musicId: 900002, type: "DX", levelIndex: 3, bench: true)

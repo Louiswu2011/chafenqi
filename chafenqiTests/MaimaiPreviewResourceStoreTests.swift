@@ -248,4 +248,32 @@ final class MaimaiPreviewResourceStoreTests: XCTestCase {
         _ = try MaimaiPreviewResourceStore.stagePlayer(from: b2, into: root)
         XCTAssertEqual(try String(contentsOf: index), "v2")
     }
+
+    func testCancelledDownloadThrowsAndLeavesNoPartFile() async throws {
+        final class Slow: URLProtocol, @unchecked Sendable {
+            override class func canInit(with request: URLRequest) -> Bool { true }
+            override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+            override func startLoading() {
+                let resp = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: "HTTP/1.1",
+                                           headerFields: ["Content-Type": "audio/mpeg", "Content-Length": "1000000"])!
+                client?.urlProtocol(self, didReceive: resp, cacheStoragePolicy: .notAllowed)
+                client?.urlProtocol(self, didLoad: Data(repeating: 1, count: 200_000))
+                // Never finishes: the test cancels.
+            }
+            override func stopLoading() {}
+        }
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("cancel-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [Slow.self]
+        let store = MaimaiPreviewResourceStore(session: URLSession(configuration: config), rootDirectory: root,
+                                               supportDirectory: root, baseURL: URL(string: "http://example.test/p/")!)
+        let task = Task { try await store.audioFile(musicId: 7) { _ in } }
+        try await Task.sleep(nanoseconds: 300_000_000)
+        task.cancel()
+        do { _ = try await task.value; XCTFail("expected throw") }
+        catch { XCTAssertTrue(error is CancellationError, "got \(error)") }
+        let left = (try? FileManager.default.contentsOfDirectory(atPath: root.appendingPathComponent("audio").path)) ?? []
+        XCTAssertTrue(left.isEmpty, "found \(left)")
+    }
 }
