@@ -263,7 +263,8 @@ struct MaimaiLeaderboardView: View {
     }
 
     var body: some View {
-        ScrollViewReader { scrollProxy in
+        let ranks = ranks
+        return ScrollViewReader { scrollProxy in
             ScrollView {
                 LazyVStack(spacing: 0) {
                     ForEach(Array(leaderboard.enumerated()), id: \.offset) { index, item in
@@ -410,7 +411,8 @@ struct ChunithmLeaderboardView: View {
     }
 
     var body: some View {
-        ScrollViewReader { scrollProxy in
+        let ranks = ranks
+        return ScrollViewReader { scrollProxy in
             ScrollView {
                 LazyVStack(spacing: 0) {
                     ForEach(Array(leaderboard.enumerated()), id: \.offset) { index, item in
