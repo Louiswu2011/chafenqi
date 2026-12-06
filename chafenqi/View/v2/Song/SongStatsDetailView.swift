@@ -110,7 +110,13 @@ struct SongStatsWorkspaceView: View {
     }
 
     private var latestChuRecordForDiff: UserChunithmRecentScoreEntry? {
-        chuRecordsForDiff.sorted { $0.timestamp > $1.timestamp }.first ?? fallbackChuRecord
+        if let matched = chuRecordsForDiff.sorted(by: { $0.timestamp > $1.timestamp }).first {
+            return matched
+        }
+        if let fallbackChuRecord, fallbackChuRecord.levelIndex == selectedLevelIndex {
+            return fallbackChuRecord
+        }
+        return nil
     }
 
     var body: some View {

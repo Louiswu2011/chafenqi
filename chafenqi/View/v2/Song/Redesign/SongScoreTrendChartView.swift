@@ -247,15 +247,23 @@ struct SongScoreTrendChartView: View {
         return String(format: "%.0f", score)
     }
 
-    private func formattedShortDate(_ date: Date) -> String {
+    private static let shortDateFormatter: DateFormatter = {
         let formatter = DateFormatter()
         formatter.dateFormat = "MM/dd"
-        return formatter.string(from: date)
+        return formatter
+    }()
+
+    private static let fullDateFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "yy/MM/dd HH:mm"
+        return formatter
+    }()
+
+    private func formattedShortDate(_ date: Date) -> String {
+        Self.shortDateFormatter.string(from: date)
     }
 
     private func formattedFullDate(_ date: Date) -> String {
-        let formatter = DateFormatter()
-        formatter.dateFormat = "yy/MM/dd HH:mm"
-        return formatter.string(from: date)
+        Self.fullDateFormatter.string(from: date)
     }
 }

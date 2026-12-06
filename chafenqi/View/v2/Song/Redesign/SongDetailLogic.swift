@@ -704,13 +704,7 @@ enum SongDetailLogic {
     }
 
     static func formatChunithmScore(_ score: Int) -> String {
-        let formatter = NumberFormatter()
-        formatter.numberStyle = .decimal
-        formatter.usesGroupingSeparator = true
-        formatter.groupingSeparator = ","
-        formatter.groupingSize = 3
-        formatter.locale = Locale(identifier: "en_US")
-        return formatter.string(from: NSNumber(value: score)) ?? String(score)
+        score.formatted(.number.grouping(.automatic).locale(Locale(identifier: "en_US")))
     }
 
     static func formatMaimaiScore(_ achievements: Double) -> String {
