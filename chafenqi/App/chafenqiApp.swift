@@ -89,6 +89,12 @@ struct chafenqiApp: App {
         if let params = Self.chartPreviewBenchParams() {
             NavigationView { MaimaiChartPreviewView(params: params) }
                 .navigationViewStyle(.stack)
+        } else if let params = Self.chartPreviewRemoteParams() {
+            NavigationView { MaimaiChartPreviewView(params: params) }
+                .navigationViewStyle(.stack)
+        } else if let song = Self.chartPreviewEntrySong() {
+            NavigationView { MaimaiChartPreviewEntry(song: song) }
+                .navigationViewStyle(.stack)
         } else {
             RootView(user: newUser, currentTab: $currentTab, refreshToken: refreshToken)
         }
@@ -98,6 +104,24 @@ struct chafenqiApp: App {
     }
 
     #if DEBUG
+    /// 启动参数 `-chartPreviewRemote <musicId> <SD|DX> <levelIndex> [title]`：不登录直接进入远程谱面预览（验收用）。
+    static func chartPreviewRemoteParams(arguments: [String] = ProcessInfo.processInfo.arguments) -> MaimaiChartPreviewParams? {
+        guard let i = arguments.firstIndex(of: "-chartPreviewRemote"), i + 3 < arguments.count,
+              let id = Int(arguments[i + 1]), let level = Int(arguments[i + 3]) else { return nil }
+        let title = i + 4 < arguments.count ? arguments[i + 4] : ""
+        return MaimaiChartPreviewParams(musicId: id, type: arguments[i + 2], levelIndex: level, debug: true, remote: true, title: title)
+    }
+
+    /// 启动参数 `-chartPreviewEntry <musicId> <SD|DX> [title]`：用一首假曲目显示 DEBUG 预览入口（验收用，所有难度都有定数）。
+    static func chartPreviewEntrySong(arguments: [String] = ProcessInfo.processInfo.arguments) -> MaimaiSongData? {
+        guard let i = arguments.firstIndex(of: "-chartPreviewEntry"), i + 2 < arguments.count,
+              let id = Int(arguments[i + 1]) else { return nil }
+        let title = i + 3 < arguments.count ? arguments[i + 3] : "Debug"
+        let info = MaimaiSongData.MaimaiSongBasicInfo(title: title, artist: "", genre: "", bpm: 120, version: 0, isNew: false)
+        return MaimaiSongData(musicId: id, title: title, type: arguments[i + 2], constants: [1, 2, 3, 4, 5],
+                              level: ["1", "2", "3", "4", "5"], charts: [], coverId: id, basicInfo: info)
+    }
+
     /// 启动参数 `-chartPreviewBench [-chartPreviewScale n]`：直接进入谱面预览自动测速，不经过登录。
     static func chartPreviewBenchParams(arguments: [String] = ProcessInfo.processInfo.arguments) -> MaimaiChartPreviewParams? {
         guard arguments.contains("-chartPreviewBench") else { return nil }

@@ -39,7 +39,12 @@ actor MaimaiPreviewResourceStore {
     }
 
     static var defaultBaseURL: URL {
-        URL(string: SharedValues.apiServerAddress + "api/resource/maimai/preview/")!
+        #if DEBUG
+        // 验收用：`-chartPreviewBaseURL <url>` 覆盖服务器地址（模拟断网）。
+        let args = ProcessInfo.processInfo.arguments
+        if let i = args.firstIndex(of: "-chartPreviewBaseURL"), i + 1 < args.count, let url = URL(string: args[i + 1]) { return url }
+        #endif
+        return URL(string: SharedValues.apiServerAddress + "api/resource/maimai/preview/")!
     }
 
     init(session: URLSession = .shared,

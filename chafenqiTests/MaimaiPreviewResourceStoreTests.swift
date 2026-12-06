@@ -212,6 +212,13 @@ final class MaimaiPreviewResourceStoreTests: XCTestCase {
         XCTAssertEqual(items2.first { $0.name == "fallback" }?.value, "sample")
     }
 
+    func testRemoteLaunchArguments() {
+        XCTAssertNil(chafenqiApp.chartPreviewRemoteParams(arguments: ["app"]))
+        let p = chafenqiApp.chartPreviewRemoteParams(arguments: ["app", "-chartPreviewRemote", "11234", "DX", "3", "曲名"])
+        XCTAssertEqual(p, MaimaiChartPreviewParams(musicId: 11234, type: "DX", levelIndex: 3, debug: true, remote: true, title: "曲名"))
+        XCTAssertEqual(chafenqiApp.chartPreviewEntrySong(arguments: ["-chartPreviewEntry", "8", "SD", "T"])?.musicId, 8)
+    }
+
     // MARK: player staging
 
     private func makeBundleDir(sha: String, marker: String) throws -> URL {

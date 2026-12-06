@@ -237,6 +237,13 @@ struct MaimaiChartPreviewView: View {
         switch message {
         case .ready:
             loading = false
+            #if DEBUG
+            // 验收用：`-chartPreviewEval "<js>"` 在播放器 ready 后执行（模拟点击播放、拖动进度条）。
+            let args = ProcessInfo.processInfo.arguments
+            if let i = args.firstIndex(of: "-chartPreviewEval"), i + 1 < args.count {
+                controller.webView?.evaluateJavaScript(args[i + 1], completionHandler: nil)
+            }
+            #endif
         case .error(let text):
             errorText = text
         case .close:
