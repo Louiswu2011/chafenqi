@@ -1,0 +1,770 @@
+//
+//  RecentPlayLogic.swift
+//  chafenqi
+//
+//  Created for chafenqi iOS 17 recent play redesign.
+//
+
+import Foundation
+
+// MARK: - Filter
+
+struct RecentPlayFilter: Equatable, Sendable {
+    var query: String = ""
+    var onlyNewRecord: Bool = false
+    var onlyFullComboOrBetter: Bool = false
+    var difficultyLevelIndex: Int? = nil
+
+    var trimmedQuery: String {
+        query.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    var isActive: Bool {
+        onlyNewRecord || onlyFullComboOrBetter || difficultyLevelIndex != nil
+    }
+
+    var hasAnyCondition: Bool {
+        isActive || !trimmedQuery.isEmpty
+    }
+
+    mutating func resetFilters() {
+        onlyNewRecord = false
+        onlyFullComboOrBetter = false
+        difficultyLevelIndex = nil
+    }
+
+    mutating func resetAll() {
+        query = ""
+        resetFilters()
+    }
+
+    func matches(maimai entry: UserMaimaiRecentScoreEntry) -> Bool {
+        if onlyNewRecord && !entry.newRecord {
+            return false
+        }
+        if onlyFullComboOrBetter {
+            let badge = SongDetailLogic.maimaiJudgeBadgeText(from: entry.judgeStatus)
+            guard let badge, ["FC", "FC+", "AP", "AP+"].contains(badge) else {
+                return false
+            }
+        }
+        if let difficultyLevelIndex, entry.levelIndex != difficultyLevelIndex {
+            return false
+        }
+        return matchesText(
+            title: entry.associatedSong?.title ?? "",
+            artist: entry.associatedSong?.basicInfo.artist ?? ""
+        )
+    }
+
+    func matches(chunithm entry: UserChunithmRecentScoreEntry) -> Bool {
+        if onlyNewRecord && !entry.newRecord {
+            return false
+        }
+        if onlyFullComboOrBetter {
+            let badge = SongDetailLogic.chunithmJudgeBadgeText(from: entry.judgeStatus, compact: true)
+            guard let badge, ["FC", "AJ", "AJC"].contains(badge) else {
+                return false
+            }
+        }
+        if let difficultyLevelIndex, entry.levelIndex != difficultyLevelIndex {
+            return false
+        }
+        return matchesText(
+            title: entry.associatedSong?.title ?? "",
+            artist: entry.associatedSong?.artist ?? ""
+        )
+    }
+
+    private func matchesText(title: String, artist: String) -> Bool {
+        let q = trimmedQuery
+        guard !q.isEmpty else { return true }
+        return title.localizedCaseInsensitiveContains(q) || artist.localizedCaseInsensitiveContains(q)
+    }
+}
+
+// MARK: - List Row & Section Models
+
+enum RecentRowStatusStyle: Equatable, Sendable {
+    case judge
+    case sync
+}
+
+struct RecentListRowItem<Entry>: Identifiable {
+    let id: String
+    let entry: Entry
+    let title: String
+    let artist: String
+    let coverURL: URL
+    let levelIndex: Int
+    let difficultyBadgeText: String
+    let showDuplicateDXBadge: Bool
+    let timeText: String
+    let scoreText: String
+    let isNewRecord: Bool
+    let gradeText: String
+    let statusBadgeText: String?
+    let statusBadgeStyle: RecentRowStatusStyle
+}
+
+struct RecentSessionSection<Entry>: Identifiable {
+    let id: Date
+    let title: String
+    let totalCountInDay: Int
+    let items: [RecentListRowItem<Entry>]
+
+    var headerText: String {
+        "\(title) · \(totalCountInDay) 曲"
+    }
+}
+
+// MARK: - Maimai Judge & Companion Summaries
+
+enum MaimaiJudgeColumn: Int, CaseIterable, Equatable, Sendable {
+    case critical = 0
+    case perfect = 1
+    case great = 2
+    case good = 3
+    case miss = 4
+
+    var headerTitle: String {
+        switch self {
+        case .critical: return "C.PERF"
+        case .perfect: return "PERF"
+        case .great: return "GREAT"
+        case .good: return "GOOD"
+        case .miss: return "MISS"
+        }
+    }
+}
+
+enum MaimaiJudgeNoteKind: Int, CaseIterable, Equatable, Sendable {
+    case tap = 0
+    case hold = 1
+    case slide = 2
+    case touch = 3
+    case brk = 4
+
+    var title: String {
+        switch self {
+        case .tap: return "Tap"
+        case .hold: return "Hold"
+        case .slide: return "Slide"
+        case .touch: return "Touch"
+        case .brk: return "Break"
+        }
+    }
+}
+
+struct MaimaiJudgeCell: Identifiable, Equatable, Sendable {
+    var id: Int { column.rawValue }
+
+    let column: MaimaiJudgeColumn
+    let count: Int?
+    let lossText: String?
+
+    var displayCount: String {
+        count.map(String.init) ?? "-"
+    }
+
+    var isZeroOrEmpty: Bool {
+        count == nil || count == 0
+    }
+}
+
+struct MaimaiJudgeRow: Identifiable, Equatable, Sendable {
+    var id: Int { kind.rawValue }
+
+    let kind: MaimaiJudgeNoteKind
+    let cells: [MaimaiJudgeCell]
+}
+
+struct MaimaiMaxComboInfo: Equatable, Sendable {
+    let current: Int?
+    let total: Int?
+    let isFullCombo: Bool
+    let displayText: String
+
+    init(raw: String) {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        let parts = trimmed.split(separator: "/", omittingEmptySubsequences: false)
+        if parts.count == 2,
+           let cur = Int(parts[0].trimmingCharacters(in: .whitespacesAndNewlines)),
+           let tot = Int(parts[1].trimmingCharacters(in: .whitespacesAndNewlines)) {
+            self.current = cur
+            self.total = tot
+            self.isFullCombo = cur > 0 && cur == tot
+            self.displayText = "\(cur) / \(tot)"
+        } else {
+            self.current = nil
+            self.total = nil
+            self.isFullCombo = false
+            self.displayText = RecentPlayLogic.isPlaceholderText(trimmed) ? "-" : trimmed
+        }
+    }
+}
+
+struct MaimaiRecentJudgeSummary: Equatable, Sendable {
+    let rows: [MaimaiJudgeRow]
+    let hasAnyLossData: Bool
+    let maxCombo: MaimaiMaxComboInfo
+    let dxScoreSummary: MaimaiDXScoreSummary?
+    let rawDXScore: Int
+
+    init(entry: UserMaimaiRecentScoreEntry, chart: MaimaiSongData.MaimaiSongChartData?) {
+        let weights = Self.resolveWeights(from: chart?.notes ?? [])
+
+        let touchParsed = Self.parseCells(rawValues: entry.noteTouch, kind: .touch, weights: weights)
+        let showTouch = entry.type.trimmingCharacters(in: .whitespacesAndNewlines).uppercased() == "DX"
+            || touchParsed.contains(where: { $0.count != nil })
+
+        var builtRows: [MaimaiJudgeRow] = [
+            MaimaiJudgeRow(kind: .tap, cells: Self.parseCells(rawValues: entry.noteTap, kind: .tap, weights: weights)),
+            MaimaiJudgeRow(kind: .hold, cells: Self.parseCells(rawValues: entry.noteHold, kind: .hold, weights: weights)),
+            MaimaiJudgeRow(kind: .slide, cells: Self.parseCells(rawValues: entry.noteSlide, kind: .slide, weights: weights))
+        ]
+        if showTouch {
+            builtRows.append(MaimaiJudgeRow(kind: .touch, cells: touchParsed))
+        }
+        builtRows.append(MaimaiJudgeRow(kind: .brk, cells: Self.parseCells(rawValues: entry.noteBreak, kind: .brk, weights: weights)))
+
+        self.rows = builtRows
+        self.hasAnyLossData = builtRows.contains { row in
+            row.cells.contains { $0.lossText != nil }
+        }
+        self.maxCombo = MaimaiMaxComboInfo(raw: entry.maxCombo)
+        self.dxScoreSummary = MaimaiDXScoreSummary(dxScore: entry.dxScore, notes: chart?.notes ?? [])
+        self.rawDXScore = entry.dxScore
+    }
+
+    private struct LossWeights {
+        let nor: Double
+        let br: Double
+        let hasBreak: Bool
+    }
+
+    private static func resolveWeights(from notes: [Int]) -> LossWeights? {
+        guard notes.count >= 5 else { return nil }
+        let tap = notes[0]
+        let hold = notes[1]
+        let slide = notes[2]
+        let touch = notes[3]
+        let brk = notes[4]
+        let rawWeight = tap + 2 * hold + 3 * slide + touch + 5 * brk
+        guard rawWeight > 0 else { return nil }
+        let nor = 100.0 / Double(rawWeight)
+        let br = brk > 0 ? 1.0 / Double(brk) : 0.0
+        return LossWeights(nor: nor, br: br, hasBreak: brk > 0)
+    }
+
+    private static func parseCells(
+        rawValues: [String],
+        kind: MaimaiJudgeNoteKind,
+        weights: LossWeights?
+    ) -> [MaimaiJudgeCell] {
+        MaimaiJudgeColumn.allCases.map { column in
+            let count = parseCount(rawValues[orNil: column.rawValue])
+            let lossText = formatLoss(kind: kind, column: column, count: count, weights: weights)
+            return MaimaiJudgeCell(column: column, count: count, lossText: lossText)
+        }
+    }
+
+    private static func parseCount(_ raw: String?) -> Int? {
+        guard let raw else { return nil }
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !RecentPlayLogic.isPlaceholderText(trimmed) else { return nil }
+        return Int(trimmed)
+    }
+
+    private static func formatLoss(
+        kind: MaimaiJudgeNoteKind,
+        column: MaimaiJudgeColumn,
+        count: Int?,
+        weights: LossWeights?
+    ) -> String? {
+        guard let weights, let count, count > 0 else { return nil }
+        let c = Double(count)
+        let nor = weights.nor
+        let br = weights.br
+
+        switch kind {
+        case .tap, .touch:
+            switch column {
+            case .great: return String(format: "-%.2f%%", c * nor * 0.2)
+            case .good: return String(format: "-%.2f%%", c * nor * 0.5)
+            case .miss: return String(format: "-%.2f%%", c * nor * 1.0)
+            case .critical, .perfect: return nil
+            }
+        case .hold:
+            switch column {
+            case .great: return String(format: "-%.2f%%", c * nor * 0.4)
+            case .good: return String(format: "-%.2f%%", c * nor * 1.0)
+            case .miss: return String(format: "-%.2f%%", c * nor * 2.0)
+            case .critical, .perfect: return nil
+            }
+        case .slide:
+            switch column {
+            case .great: return String(format: "-%.2f%%", c * nor * 0.6)
+            case .good: return String(format: "-%.2f%%", c * nor * 1.5)
+            case .miss: return String(format: "-%.2f%%", c * nor * 3.0)
+            case .critical, .perfect: return nil
+            }
+        case .brk:
+            guard weights.hasBreak else { return nil }
+            switch column {
+            case .critical: return nil
+            case .perfect: return String(format: "~-%.2f%%", c * br * 0.25)
+            case .great: return String(format: "~-%.2f%%", c * (br * 0.6 + nor))
+            case .good: return String(format: "-%.2f%%", c * (br * 0.7 + nor * 3.0))
+            case .miss: return String(format: "-%.2f%%", c * (br + nor * 5.0))
+            }
+        }
+    }
+}
+
+struct MaimaiSyncCompanionSummary: Equatable, Sendable {
+    let players: [String]
+    let maxSyncText: String?
+
+    init?(entry: UserMaimaiRecentScoreEntry) {
+        let filteredPlayers = entry.players.compactMap { raw -> String? in
+            let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            return RecentPlayLogic.isPlaceholderText(trimmed) ? nil : trimmed
+        }
+        let parsedSync = Self.parseMaxSync(entry.maxSync)
+
+        guard !filteredPlayers.isEmpty || parsedSync != nil else {
+            return nil
+        }
+
+        self.players = filteredPlayers
+        self.maxSyncText = parsedSync
+    }
+
+    private static func parseMaxSync(_ raw: String) -> String? {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !RecentPlayLogic.isPlaceholderText(trimmed) else { return nil }
+        let parts = trimmed.split(separator: "/", omittingEmptySubsequences: false)
+        if parts.count == 2,
+           let left = Int(parts[0].trimmingCharacters(in: .whitespacesAndNewlines)),
+           let right = Int(parts[1].trimmingCharacters(in: .whitespacesAndNewlines)) {
+            if left == 0 && right == 0 {
+                return nil
+            }
+            return "\(left) / \(right)"
+        }
+        return trimmed
+    }
+}
+
+// MARK: - Chunithm Judge Summary
+
+enum ChunithmJudgeKind: Int, CaseIterable, Equatable, Sendable {
+    case critical = 0
+    case justice = 1
+    case attack = 2
+    case miss = 3
+
+    var shortTitle: String {
+        switch self {
+        case .critical: return "J.CRITICAL"
+        case .justice: return "JUSTICE"
+        case .attack: return "ATTACK"
+        case .miss: return "MISS"
+        }
+    }
+
+    var title: String {
+        switch self {
+        case .critical: return "JUSTICE CRITICAL"
+        case .justice: return "JUSTICE"
+        case .attack: return "ATTACK"
+        case .miss: return "MISS"
+        }
+    }
+}
+
+struct ChunithmJudgeSegment: Identifiable, Equatable, Sendable {
+    var id: Int { kind.rawValue }
+
+    let kind: ChunithmJudgeKind
+    let count: Int
+    let ratio: Double
+    let lossPoints: Int?
+    let lossText: String?
+}
+
+struct ChunithmNoteAccuracyItem: Identifiable, Equatable, Sendable {
+    var id: String { label }
+
+    let label: String
+    let valueText: String
+}
+
+struct ChunithmRecentJudgeSummary: Equatable, Sendable {
+    let totalNotes: Int
+    let segments: [ChunithmJudgeSegment]
+    let noteAccuracies: [ChunithmNoteAccuracyItem]
+
+    init(entry: UserChunithmRecentScoreEntry) {
+        let c = max(0, entry.judgeCritical)
+        let j = max(0, entry.judgeJustice)
+        let a = max(0, entry.judgeAttack)
+        let m = max(0, entry.judgeMiss)
+        let total = c + j + a + m
+        self.totalNotes = total
+
+        let tolerance = ChunithmChartToleranceSummary(entry: entry)
+
+        func makeSegment(kind: ChunithmJudgeKind, count: Int, unitLoss: Double?) -> ChunithmJudgeSegment {
+            let ratio = total > 0 ? Double(count) / Double(total) : 0.0
+            let lossPoints: Int?
+            let lossText: String?
+            if count > 0, let unitLoss {
+                let pts = Int((unitLoss * Double(count)).rounded())
+                lossPoints = pts
+                lossText = "-\(SongDetailLogic.formatChunithmScore(pts))"
+            } else {
+                lossPoints = nil
+                lossText = nil
+            }
+            return ChunithmJudgeSegment(
+                kind: kind,
+                count: count,
+                ratio: ratio,
+                lossPoints: lossPoints,
+                lossText: lossText
+            )
+        }
+
+        self.segments = [
+            makeSegment(kind: .critical, count: c, unitLoss: nil),
+            makeSegment(kind: .justice, count: j, unitLoss: tolerance?.justiceLoss),
+            makeSegment(kind: .attack, count: a, unitLoss: tolerance?.attackLoss),
+            makeSegment(kind: .miss, count: m, unitLoss: tolerance?.missLoss)
+        ]
+
+        func cleanAccuracy(_ raw: String) -> String {
+            let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            return trimmed.isEmpty ? "-" : trimmed
+        }
+
+        self.noteAccuracies = [
+            ChunithmNoteAccuracyItem(label: "TAP", valueText: cleanAccuracy(entry.noteTap)),
+            ChunithmNoteAccuracyItem(label: "HOLD", valueText: cleanAccuracy(entry.noteHold)),
+            ChunithmNoteAccuracyItem(label: "SLIDE", valueText: cleanAccuracy(entry.noteSlide)),
+            ChunithmNoteAccuracyItem(label: "AIR", valueText: cleanAccuracy(entry.noteAir)),
+            ChunithmNoteAccuracyItem(label: "FLICK", valueText: cleanAccuracy(entry.noteFlick))
+        ]
+    }
+}
+
+// MARK: - RecentPlayLogic
+
+enum RecentPlayLogic {
+    private static let formatterLock = NSLock()
+    private static var timeFormattersByTimeZone: [String: DateFormatter] = [:]
+
+    private static let maimaiShortNames = ["BAS", "ADV", "EXP", "MAS", "Re:M"]
+    private static let maimaiFullNames = ["Basic", "Advanced", "Expert", "Master", "Re:Master"]
+    private static let chunithmShortNames = ["BAS", "ADV", "EXP", "MAS", "ULT", "WE"]
+    private static let chunithmFullNames = ["Basic", "Advanced", "Expert", "Master", "Ultima", "World's End"]
+
+    static func isPlaceholderText(_ trimmedText: String) -> Bool {
+        trimmedText.isEmpty || trimmedText == "-" || trimmedText == "―" || trimmedText == "—"
+    }
+
+    static func duplicateMaimaiTitles(in songList: [MaimaiSongData]) -> Set<String> {
+        var seen = Set<String>()
+        var duplicates = Set<String>()
+        for song in songList {
+            if !seen.insert(song.title).inserted {
+                duplicates.insert(song.title)
+            }
+        }
+        return duplicates
+    }
+
+    static func isMaimaiDuplicateDX(entry: UserMaimaiRecentScoreEntry, songList: [MaimaiSongData]) -> Bool {
+        guard entry.type.trimmingCharacters(in: .whitespacesAndNewlines).uppercased() == "DX" else {
+            return false
+        }
+        guard let title = entry.associatedSong?.title ?? songList.first(where: { $0.musicId == entry.musicId })?.title,
+              !title.isEmpty else {
+            return false
+        }
+        var count = 0
+        for song in songList where song.title == title {
+            count += 1
+            if count > 1 { return true }
+        }
+        return false
+    }
+
+    static func timeOnlyText(from timestamp: Int, calendar: Calendar = .current) -> String {
+        guard timestamp > 0 else { return "" }
+        let date = Date(timeIntervalSince1970: TimeInterval(timestamp))
+        let tzID = calendar.timeZone.identifier
+        return formatterLock.withLock {
+            let formatter: DateFormatter
+            if let cached = timeFormattersByTimeZone[tzID] {
+                formatter = cached
+            } else {
+                let created = DateFormatter()
+                created.locale = Locale(identifier: "en_US_POSIX")
+                created.timeZone = calendar.timeZone
+                created.dateFormat = "HH:mm"
+                timeFormattersByTimeZone[tzID] = created
+                formatter = created
+            }
+            return formatter.string(from: date)
+        }
+    }
+
+    static func sessionDayTitle(for date: Date, now: Date = Date(), calendar: Calendar = .current) -> String {
+        if calendar.isDate(date, inSameDayAs: now) {
+            return "今天"
+        }
+        if let yesterday = calendar.date(byAdding: .day, value: -1, to: now),
+           calendar.isDate(date, inSameDayAs: yesterday) {
+            return "昨天"
+        }
+        let year = calendar.component(.year, from: date)
+        let currentYear = calendar.component(.year, from: now)
+        let month = calendar.component(.month, from: date)
+        let day = calendar.component(.day, from: date)
+        if year == currentYear {
+            return "\(month) 月 \(day) 日"
+        }
+        return "\(year) 年 \(month) 月 \(day) 日"
+    }
+
+    static func maimaiDifficultyOption(for entry: UserMaimaiRecentScoreEntry) -> SongDifficultyOption {
+        let levelIndex = entry.levelIndex
+        if let song = entry.associatedSong,
+           let option = SongDifficultyOption.maimaiOptions(for: song).first(where: { $0.levelIndex == levelIndex }) {
+            return option
+        }
+        if let song = entry.associatedSong {
+            let info = SongDifficultyOption.maimaiChartInfo(for: song, levelIndex: levelIndex)
+            return SongDifficultyOption(
+                levelIndex: levelIndex,
+                shortName: maimaiShortNames[orNil: levelIndex] ?? entry.difficulty,
+                fullName: maimaiFullNames[orNil: levelIndex] ?? entry.difficulty,
+                levelString: info.level,
+                constant: info.constant,
+                charter: info.charter
+            )
+        }
+        return SongDifficultyOption(
+            levelIndex: levelIndex,
+            shortName: maimaiShortNames[orNil: levelIndex] ?? entry.difficulty,
+            fullName: maimaiFullNames[orNil: levelIndex] ?? entry.difficulty,
+            levelString: "",
+            constant: 0.0,
+            charter: ""
+        )
+    }
+
+    static func chunithmDifficultyOption(for entry: UserChunithmRecentScoreEntry) -> SongDifficultyOption {
+        let levelIndex = entry.levelIndex
+        if let song = entry.associatedSong,
+           let option = SongDifficultyOption.chunithmOptions(for: song).first(where: { $0.levelIndex == levelIndex }) {
+            return option
+        }
+        if let song = entry.associatedSong {
+            let info = SongDifficultyOption.chunithmChartInfo(for: song, levelIndex: levelIndex)
+            return SongDifficultyOption(
+                levelIndex: levelIndex,
+                shortName: chunithmShortNames[orNil: levelIndex] ?? entry.difficulty,
+                fullName: chunithmFullNames[orNil: levelIndex] ?? entry.difficulty,
+                levelString: info.level,
+                constant: info.constant,
+                charter: info.charter
+            )
+        }
+        return SongDifficultyOption(
+            levelIndex: levelIndex,
+            shortName: chunithmShortNames[orNil: levelIndex] ?? entry.difficulty,
+            fullName: chunithmFullNames[orNil: levelIndex] ?? entry.difficulty,
+            levelString: "",
+            constant: 0.0,
+            charter: ""
+        )
+    }
+
+    static func compactDifficultyText(for option: SongDifficultyOption) -> String {
+        let value = option.displayValue
+        if value.isEmpty || value == "-" {
+            return option.shortName
+        }
+        return "\(option.shortName) \(value)"
+    }
+
+    static func maimaiChartTypeTag(for type: String) -> (text: String, isDX: Bool)? {
+        let normalized = type.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        guard !normalized.isEmpty else { return nil }
+        switch normalized {
+        case "DX":
+            return ("DX", true)
+        case "SD":
+            return ("标准", false)
+        default:
+            return (normalized, false)
+        }
+    }
+
+    static func shareFooterText(nickname: String?, username: String?) -> String {
+        let trimmedNickname = nickname?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if !trimmedNickname.isEmpty {
+            return "查分器 chafenqi · \(trimmedNickname)"
+        }
+        let trimmedUsername = username?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if !trimmedUsername.isEmpty {
+            return "查分器 chafenqi · \(trimmedUsername)"
+        }
+        return "查分器 chafenqi"
+    }
+
+    // MARK: - Section Clustering & Pagination
+
+    static func buildSections(
+        entries: [UserMaimaiRecentScoreEntry],
+        songList: [MaimaiSongData],
+        filter: RecentPlayFilter = RecentPlayFilter(),
+        visibleLimit: Int = 30,
+        now: Date = Date(),
+        calendar: Calendar = .current
+    ) -> (sections: [RecentSessionSection<UserMaimaiRecentScoreEntry>], totalFilteredCount: Int, hasMore: Bool) {
+        let duplicateTitles = duplicateMaimaiTitles(in: songList)
+
+        return buildGroupedSections(
+            entries: entries,
+            matchesFilter: { filter.matches(maimai: $0) },
+            timestampOf: { $0.timestamp },
+            makeItem: { entry, sourceIndex in
+                let option = maimaiDifficultyOption(for: entry)
+                let title = entry.associatedSong?.title ?? ""
+                let artist = entry.associatedSong?.basicInfo.artist ?? ""
+                let coverID = entry.associatedSong?.coverId ?? 0
+                let isDupDX = entry.type.trimmingCharacters(in: .whitespacesAndNewlines).uppercased() == "DX"
+                    && !title.isEmpty
+                    && duplicateTitles.contains(title)
+                let judgeText = SongDetailLogic.maimaiJudgeBadgeText(from: entry.judgeStatus)
+                let syncText = SongDetailLogic.maimaiSyncBadgeText(from: entry.syncStatus)
+
+                return RecentListRowItem(
+                    id: "\(entry.timestamp)-\(entry.musicId)-\(entry.levelIndex)-\(sourceIndex)",
+                    entry: entry,
+                    title: title.isEmpty ? "曲目 #\(entry.musicId)" : title,
+                    artist: artist,
+                    coverURL: MaimaiDataGrabber.getSongCoverUrl(coverId: coverID),
+                    levelIndex: entry.levelIndex,
+                    difficultyBadgeText: compactDifficultyText(for: option),
+                    showDuplicateDXBadge: isDupDX,
+                    timeText: timeOnlyText(from: entry.timestamp, calendar: calendar),
+                    scoreText: SongDetailLogic.formatMaimaiScore(entry.achievements),
+                    isNewRecord: entry.newRecord,
+                    gradeText: entry.rateString.displayRate,
+                    statusBadgeText: judgeText ?? syncText,
+                    statusBadgeStyle: judgeText != nil ? .judge : .sync
+                )
+            },
+            visibleLimit: visibleLimit,
+            now: now,
+            calendar: calendar
+        )
+    }
+
+    static func buildSections(
+        entries: [UserChunithmRecentScoreEntry],
+        filter: RecentPlayFilter = RecentPlayFilter(),
+        visibleLimit: Int = 30,
+        now: Date = Date(),
+        calendar: Calendar = .current
+    ) -> (sections: [RecentSessionSection<UserChunithmRecentScoreEntry>], totalFilteredCount: Int, hasMore: Bool) {
+        buildGroupedSections(
+            entries: entries,
+            matchesFilter: { filter.matches(chunithm: $0) },
+            timestampOf: { $0.timestamp },
+            makeItem: { entry, sourceIndex in
+                let option = chunithmDifficultyOption(for: entry)
+                let title = entry.associatedSong?.title ?? ""
+                let artist = entry.associatedSong?.artist ?? ""
+                let musicID = entry.associatedSong?.musicID ?? entry.musicId
+                let judgeText = SongDetailLogic.chunithmJudgeBadgeText(from: entry.judgeStatus, compact: true)
+                let chainText = SongDetailLogic.chunithmChainBadgeText(from: entry.chainStatus, compact: true)
+
+                return RecentListRowItem(
+                    id: "\(entry.timestamp)-\(entry.musicId)-\(entry.levelIndex)-\(sourceIndex)",
+                    entry: entry,
+                    title: title.isEmpty ? "曲目 #\(entry.musicId)" : title,
+                    artist: artist,
+                    coverURL: ChunithmDataGrabber.getSongCoverUrl(musicId: String(musicID)),
+                    levelIndex: entry.levelIndex,
+                    difficultyBadgeText: compactDifficultyText(for: option),
+                    showDuplicateDXBadge: false,
+                    timeText: timeOnlyText(from: entry.timestamp, calendar: calendar),
+                    scoreText: SongDetailLogic.formatChunithmScore(entry.score),
+                    isNewRecord: entry.newRecord,
+                    gradeText: entry.grade.displayRate,
+                    statusBadgeText: judgeText ?? chainText,
+                    statusBadgeStyle: judgeText != nil ? .judge : .sync
+                )
+            },
+            visibleLimit: visibleLimit,
+            now: now,
+            calendar: calendar
+        )
+    }
+
+    private static func buildGroupedSections<Entry>(
+        entries: [Entry],
+        matchesFilter: (Entry) -> Bool,
+        timestampOf: (Entry) -> Int,
+        makeItem: (Entry, Int) -> RecentListRowItem<Entry>,
+        visibleLimit: Int,
+        now: Date,
+        calendar: Calendar
+    ) -> (sections: [RecentSessionSection<Entry>], totalFilteredCount: Int, hasMore: Bool) {
+        var filtered: [(sourceIndex: Int, entry: Entry, dayStart: Date)] = []
+        filtered.reserveCapacity(entries.count)
+        var dayCounts: [Date: Int] = [:]
+
+        for (index, entry) in entries.enumerated() {
+            guard matchesFilter(entry) else { continue }
+            let ts = timestampOf(entry)
+            let dayStart = calendar.startOfDay(for: Date(timeIntervalSince1970: TimeInterval(ts)))
+            dayCounts[dayStart, default: 0] += 1
+            filtered.append((index, entry, dayStart))
+        }
+
+        let totalFilteredCount = filtered.count
+        let clampedLimit = max(0, visibleLimit)
+        let visibleSlice = filtered.prefix(clampedLimit)
+        let hasMore = visibleSlice.count < totalFilteredCount
+
+        var orderedDayKeys: [Date] = []
+        var groupedItems: [Date: [RecentListRowItem<Entry>]] = [:]
+
+        for element in visibleSlice {
+            if groupedItems[element.dayStart] == nil {
+                orderedDayKeys.append(element.dayStart)
+                groupedItems[element.dayStart] = []
+            }
+            groupedItems[element.dayStart]?.append(makeItem(element.entry, element.sourceIndex))
+        }
+
+        let sections = orderedDayKeys.map { dayStart in
+            let items = groupedItems[dayStart] ?? []
+            return RecentSessionSection(
+                id: dayStart,
+                title: sessionDayTitle(for: dayStart, now: now, calendar: calendar),
+                totalCountInDay: dayCounts[dayStart] ?? items.count,
+                items: items
+            )
+        }
+
+        return (sections, totalFilteredCount, hasMore)
+    }
+}

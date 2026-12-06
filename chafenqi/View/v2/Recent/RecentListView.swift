@@ -2,160 +2,476 @@
 //  RecentListView.swift
 //  chafenqi
 //
-//  Created by 刘易斯 on 2023/5/7.
+//  Created for chafenqi iOS 17 recent play redesign.
 //
 
 import SwiftUI
+import AlertToast
+
+private enum RecentListEntry {
+    case maimai(UserMaimaiRecentScoreEntry)
+    case chunithm(UserChunithmRecentScoreEntry)
+}
+
+private struct RecentListViewData {
+    let sections: [RecentSessionSection<RecentListEntry>]
+    let totalFilteredCount: Int
+    let hasMore: Bool
+    let totalSourceCount: Int
+}
 
 struct RecentListView: View {
     @ObservedObject var user: CFQNUser
-    
-    @State private var pageAvailable: Int = 1
-    @State private var currentPage: Int = 1
-    
-    @State private var maiSlice = UserMaimaiRecentScores()
-    @State private var chuSlice = UserChunithmRecentScores()
-    
-    @State private var loaded = false
-    
-    var body: some View {
-        Form {
-            if (user.currentMode == 0) {
-                ForEach(chuSlice, id: \.timestamp) { entry in
-                    NavigationLink {
-                        RecentDetail(user: user, chuEntry: entry)
-                    } label: {
-                        ChunithmRecentEntryView(entry: entry)
+    @ObservedObject private var alertToast = AlertToastModel.shared
+
+    @State private var filter = RecentPlayFilter()
+    @State private var visibleLimit = 30
+
+    private static let pageSize = 30
+
+    private var isMaimai: Bool {
+        user.currentMode == 1
+    }
+
+    private var theme: SongGameTheme {
+        SongGameTheme(isMaimai: isMaimai)
+    }
+
+    private var difficultyFilterOptions: [(index: Int, label: String)] {
+        if isMaimai {
+            return [
+                (0, "Basic"),
+                (1, "Advanced"),
+                (2, "Expert"),
+                (3, "Master"),
+                (4, "Re:Master")
+            ]
+        }
+        return [
+            (0, "Basic"),
+            (1, "Advanced"),
+            (2, "Expert"),
+            (3, "Master"),
+            (4, "Ultima")
+        ]
+    }
+
+    private var viewData: RecentListViewData {
+        if isMaimai {
+            let built = RecentPlayLogic.buildSections(
+                entries: user.maimai.recent,
+                songList: user.data.maimai.songlist,
+                filter: filter,
+                visibleLimit: visibleLimit
+            )
+            let mappedSections = built.sections.map { section in
+                RecentSessionSection(
+                    id: section.id,
+                    title: section.title,
+                    totalCountInDay: section.totalCountInDay,
+                    items: section.items.map { item in
+                        RecentListRowItem(
+                            id: item.id,
+                            entry: RecentListEntry.maimai(item.entry),
+                            title: item.title,
+                            artist: item.artist,
+                            coverURL: item.coverURL,
+                            levelIndex: item.levelIndex,
+                            difficultyBadgeText: item.difficultyBadgeText,
+                            showDuplicateDXBadge: item.showDuplicateDXBadge,
+                            timeText: item.timeText,
+                            scoreText: item.scoreText,
+                            isNewRecord: item.isNewRecord,
+                            gradeText: item.gradeText,
+                            statusBadgeText: item.statusBadgeText,
+                            statusBadgeStyle: item.statusBadgeStyle
+                        )
                     }
-                    .buttonStyle(.plain)
+                )
+            }
+            return RecentListViewData(
+                sections: mappedSections,
+                totalFilteredCount: built.totalFilteredCount,
+                hasMore: built.hasMore,
+                totalSourceCount: user.maimai.recent.count
+            )
+        }
+
+        let built = RecentPlayLogic.buildSections(
+            entries: user.chunithm.recent,
+            filter: filter,
+            visibleLimit: visibleLimit
+        )
+        let mappedSections = built.sections.map { section in
+            RecentSessionSection(
+                id: section.id,
+                title: section.title,
+                totalCountInDay: section.totalCountInDay,
+                items: section.items.map { item in
+                    RecentListRowItem(
+                        id: item.id,
+                        entry: RecentListEntry.chunithm(item.entry),
+                        title: item.title,
+                        artist: item.artist,
+                        coverURL: item.coverURL,
+                        levelIndex: item.levelIndex,
+                        difficultyBadgeText: item.difficultyBadgeText,
+                        showDuplicateDXBadge: item.showDuplicateDXBadge,
+                        timeText: item.timeText,
+                        scoreText: item.scoreText,
+                        isNewRecord: item.isNewRecord,
+                        gradeText: item.gradeText,
+                        statusBadgeText: item.statusBadgeText,
+                        statusBadgeStyle: item.statusBadgeStyle
+                    )
+                }
+            )
+        }
+        return RecentListViewData(
+            sections: mappedSections,
+            totalFilteredCount: built.totalFilteredCount,
+            hasMore: built.hasMore,
+            totalSourceCount: user.chunithm.recent.count
+        )
+    }
+
+    var body: some View {
+        let data = viewData
+
+        Group {
+            if data.totalSourceCount == 0 {
+                ContentUnavailableView(
+                    "暂无游玩记录",
+                    systemImage: "clock.arrow.circlepath",
+                    description: Text("传分后可在此查看你的最近动态")
+                )
+            } else if data.sections.isEmpty {
+                ContentUnavailableView {
+                    Label("无匹配记录", systemImage: "magnifyingglass")
+                } description: {
+                    Text("没有符合当前搜索或筛选条件的游玩记录")
+                } actions: {
+                    Button("清除筛选") {
+                        filter.resetAll()
+                    }
+                    .buttonStyle(.borderedProminent)
                 }
             } else {
-                ForEach(maiSlice, id: \.timestamp) { entry in
-                    NavigationLink {
-                        RecentDetail(user: user, maiEntry: entry)
-                    } label: {
-                        MaimaiRecentEntryView(user: user, entry: entry)
+                List {
+                    ForEach(data.sections) { section in
+                        Section {
+                            ForEach(section.items) { item in
+                                NavigationLink {
+                                    destinationView(for: item.entry)
+                                } label: {
+                                    RecentPlayRowView(item: item, theme: theme)
+                                }
+                            }
+                        } header: {
+                            Text(section.headerText)
+                                .font(.footnote.weight(.semibold))
+                                .foregroundStyle(.secondary)
+                                .textCase(nil)
+                        }
                     }
-                    .buttonStyle(.plain)
+
+                    if data.hasMore {
+                        Section {
+                            HStack {
+                                Spacer()
+                                ProgressView()
+                                Spacer()
+                            }
+                            .id(visibleLimit)
+                            .listRowBackground(Color.clear)
+                            .task(id: visibleLimit) {
+                                loadMoreIfNeeded(hasMore: data.hasMore)
+                            }
+                        }
+                    }
                 }
-            }
-        }
-        .onAppear {
-            if !loaded {
-                let entryCount = user.currentMode == 0 ? user.chunithm.recent.count : user.maimai.recent.count
-                pageAvailable = entryCount / 30
-                currentPage = 0
-                
-                if maiSlice.isEmpty && user.currentMode == 1 {
-                    maiSlice = Array(user.maimai.recent.prefix(30))
-                } else if chuSlice.isEmpty && user.currentMode == 0 {
-                    chuSlice = Array(user.chunithm.recent.prefix(30))
+                .listStyle(.insetGrouped)
+                .refreshable {
+                    await refreshRecords()
                 }
-                loaded = true
-            }
-        }
-        .toolbar {
-            ToolbarItem(placement: .navigationBarTrailing) {
-                Button {
-                    offsetPage(by: -1)
-                } label: {
-                    Image(systemName: "arrow.left")
-                }
-                .disabled(currentPage == 0)
-            }
-            ToolbarItem(placement: .navigationBarTrailing) {
-                Text("\(currentPage + 1) / \(pageAvailable + 1)")
-            }
-            ToolbarItem(placement: .navigationBarTrailing) {
-                Button {
-                    offsetPage(by: 1)
-                } label: {
-                    Image(systemName: "arrow.right")
-                }
-                .disabled(currentPage == pageAvailable)
             }
         }
         .navigationTitle("最近动态")
         .navigationBarTitleDisplayMode(.large)
-        .id(currentPage)
+        .searchable(
+            text: $filter.query,
+            placement: .navigationBarDrawer(displayMode: .automatic),
+            prompt: "搜索曲名"
+        )
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                filterMenu
+            }
+        }
+        .onChange(of: user.currentMode) { _, _ in
+            visibleLimit = Self.pageSize
+        }
+        .onChange(of: filter) { _, _ in
+            visibleLimit = Self.pageSize
+        }
         .analyticsScreen(name: "recent_list_screen")
     }
-    
-    func offsetPage(by value: Int) {
-        currentPage += value
-        if user.currentMode == 0 {
-            chuSlice = Array(user.chunithm.recent[(currentPage * 30)...].prefix(30))
-        } else if user.currentMode == 1 {
-            maiSlice = Array(user.maimai.recent[(currentPage * 30)...].prefix(30))
-        }
-    }
-    
-}
 
-struct MaimaiRecentEntryView: View {
-    @ObservedObject var user: CFQNUser
-    var entry: UserMaimaiRecentScoreEntry
-    
-    var body: some View {
-        HStack {
-            SongCoverView(coverURL: MaimaiDataGrabber.getSongCoverUrl(coverId: entry.associatedSong?.coverId ?? 0), size: 65, cornerRadius: 5, diffColor: maimaiLevelColor[entry.levelIndex])
-                .padding(.trailing, 5)
-            Spacer()
-            VStack {
-                HStack {
-                    Text(entry.timestamp.customDateString)
-                    Spacer()
-                    // TODO: Add badges here
-                }
-                Spacer()
-                HStack(alignment: .bottom) {
-                    let isDX = user.data.maimai.songlist.filter { $0.title == entry.associatedSong?.title ?? "" }.count > 1
-                    Text((isDX ? "[DX]" : "") + (entry.associatedSong?.title ?? ""))
-                        .font(.system(size: 17))
-                        .lineLimit(1)
-                    Spacer()
-                    Text("\(entry.achievements, specifier: "%.4f")%")
-                        .font(.system(size: 17))
-                        .bold()
+    private var filterMenu: some View {
+        Menu {
+            Toggle("仅看 NEW RECORD", isOn: $filter.onlyNewRecord)
+            Toggle(isMaimai ? "仅看 FC / AP" : "仅看 FC / AJ", isOn: $filter.onlyFullComboOrBetter)
+
+            Picker("按难度筛选", selection: $filter.difficultyLevelIndex) {
+                Text("全部难度").tag(Int?.none)
+                ForEach(difficultyFilterOptions, id: \.index) { option in
+                    Text(option.label).tag(Optional(option.index))
                 }
             }
-        }
-        .frame(height: 65)
-    }
-}
+            .pickerStyle(.menu)
 
-struct ChunithmRecentEntryView: View {
-    var entry: UserChunithmRecentScoreEntry
-    
-    var body: some View {
-        HStack {
-            SongCoverView(coverURL: ChunithmDataGrabber.getSongCoverUrl(musicId: String(entry.associatedSong?.musicID ?? 0)), size: 65, cornerRadius: 5, diffColor: chunithmLevelColor[entry.levelIndex])
-                .padding(.trailing, 5)
-            Spacer()
-            VStack {
-                HStack {
-                    Text(entry.timestamp.customDateString)
-                    Spacer()
-                    // TODO: Add badges here
-                }
-                Spacer()
-                HStack(alignment: .bottom) {
-                    Text(entry.associatedSong?.title ?? "")
-                        .font(.system(size: 17))
-                        .lineLimit(1)
-                    Spacer()
-                    Text("\(entry.score)")
-                        .font(.system(size: 17))
-                        .bold()
+            if filter.isActive {
+                Divider()
+                Button("重置筛选", role: .destructive) {
+                    filter.resetFilters()
                 }
             }
+        } label: {
+            Label(
+                "筛选",
+                systemImage: filter.isActive
+                    ? "line.3.horizontal.decrease.circle.fill"
+                    : "line.3.horizontal.decrease.circle"
+            )
         }
-        .frame(height: 65)
+        .accessibilityLabel(Text(filter.isActive ? "筛选（已激活）" : "筛选"))
+    }
+
+    @ViewBuilder
+    private func destinationView(for entry: RecentListEntry) -> some View {
+        switch entry {
+        case .maimai(let maiEntry):
+            RecentDetail(user: user, maiEntry: maiEntry)
+        case .chunithm(let chuEntry):
+            RecentDetail(user: user, chuEntry: chuEntry)
+        }
+    }
+
+    private func loadMoreIfNeeded(hasMore: Bool) {
+        guard hasMore else { return }
+        visibleLimit += Self.pageSize
+    }
+
+    private func refreshRecords() async {
+        do {
+            try await user.refresh()
+        } catch CFQNUserError.StaleRequest {
+            // Superseded by a newer request; ignore silently.
+        } catch is CancellationError {
+            // Pull-to-refresh cancelled by user or navigation; ignore silently.
+        } catch {
+            alertToast.toast = AlertToast(
+                displayMode: .hud,
+                type: .error(.red),
+                title: "刷新失败",
+                subTitle: error.localizedDescription
+            )
+        }
     }
 }
 
-struct RecentListView_Previews: PreviewProvider {
-    static var previews: some View {
+// MARK: - List Row View
+
+private struct RecentPlayRowView<Entry>: View {
+    @Environment(\.colorScheme) private var colorScheme
+
+    let item: RecentListRowItem<Entry>
+    let theme: SongGameTheme
+
+    var body: some View {
+        HStack(spacing: 12) {
+            SongCoverView(
+                coverURL: item.coverURL,
+                size: 52,
+                cornerRadius: 12,
+                withShadow: false
+            )
+
+            VStack(alignment: .leading, spacing: 5) {
+                HStack(spacing: 5) {
+                    if item.showDuplicateDXBadge {
+                        Text("DX")
+                            .font(.system(size: 10, weight: .bold))
+                            .foregroundStyle(SongGameTheme.maimai.primaryColor(for: colorScheme))
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 2)
+                            .background(
+                                Capsule()
+                                    .fill(SongGameTheme.maimai.softTintColor(for: colorScheme))
+                            )
+                            .fixedSize()
+                    }
+
+                    Text(item.title)
+                        .font(.subheadline.weight(.semibold))
+                        .lineLimit(1)
+                }
+
+                HStack(spacing: 6) {
+                    Text(item.difficultyBadgeText)
+                        .font(.caption2.weight(.bold).monospacedDigit())
+                        .foregroundStyle(theme.difficultySolidForegroundColor(for: item.levelIndex))
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(
+                            Capsule()
+                                .fill(theme.difficultyColor(for: item.levelIndex))
+                        )
+                        .lineLimit(1)
+
+                    if !item.timeText.isEmpty {
+                        Text(item.timeText)
+                            .font(.caption.monospacedDigit())
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            VStack(alignment: .trailing, spacing: 5) {
+                Text(item.scoreText)
+                    .font(.subheadline.weight(.bold).monospacedDigit())
+                    .lineLimit(1)
+
+                HStack(spacing: 4) {
+                    if item.isNewRecord {
+                        RecentNewRecordBadge(compact: true)
+                    }
+
+                    if !item.gradeText.isEmpty {
+                        RecentRowCompactGradeBadge(grade: item.gradeText)
+                    }
+
+                    if let statusText = item.statusBadgeText {
+                        RecentRowCompactStatusBadge(
+                            text: statusText,
+                            style: item.statusBadgeStyle
+                        )
+                    }
+                }
+            }
+            .fixedSize(horizontal: true, vertical: false)
+        }
+        .padding(.vertical, 3)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+private struct RecentRowCompactGradeBadge: View {
+    @Environment(\.colorScheme) private var colorScheme
+
+    let grade: String
+
+    private var normalizedGrade: String {
+        grade.displayRate
+    }
+
+    private var isGoldTier: Bool {
+        ["SSS+", "SSS", "SS+", "SS"].contains(normalizedGrade)
+    }
+
+    private var isOrangeTier: Bool {
+        ["S+", "S"].contains(normalizedGrade)
+    }
+
+    private var foregroundColor: Color {
+        if isGoldTier {
+            return colorScheme == .dark
+                ? SongRGBColor(hex: 0xFFD147).swiftUIColor
+                : SongRGBColor(hex: 0xB87400).swiftUIColor
+        } else if isOrangeTier {
+            return colorScheme == .dark
+                ? SongRGBColor(hex: 0xFF9F38).swiftUIColor
+                : SongRGBColor(hex: 0xC65D00).swiftUIColor
+        }
+        return .secondary
+    }
+
+    private var backgroundColor: Color {
+        if isGoldTier {
+            return SongRGBColor(hex: 0xEBA800).swiftUIColor
+                .opacity(colorScheme == .dark ? 0.24 : 0.16)
+        } else if isOrangeTier {
+            return SongRGBColor(hex: 0xF58220).swiftUIColor
+                .opacity(colorScheme == .dark ? 0.24 : 0.16)
+        }
+        return Color(.tertiarySystemFill)
+    }
+
+    var body: some View {
+        Text(normalizedGrade)
+            .font(.system(size: 10, weight: .bold).monospacedDigit())
+            .foregroundStyle(foregroundColor)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 2)
+            .background(Capsule().fill(backgroundColor))
+            .overlay {
+                if normalizedGrade == "SSS+" {
+                    Capsule()
+                        .strokeBorder(
+                            SongRGBColor(hex: colorScheme == .dark ? 0xFFD147 : 0xEBA800).swiftUIColor.opacity(0.75),
+                            lineWidth: 0.75
+                        )
+                }
+            }
+            .lineLimit(1)
+    }
+}
+
+private struct RecentRowCompactStatusBadge: View {
+    @Environment(\.colorScheme) private var colorScheme
+
+    let text: String
+    let style: RecentRowStatusStyle
+
+    private var foregroundColor: Color {
+        switch style {
+        case .judge:
+            return colorScheme == .dark
+                ? SongRGBColor(hex: 0xFF9F38).swiftUIColor
+                : SongRGBColor(hex: 0xC65D00).swiftUIColor
+        case .sync:
+            return colorScheme == .dark
+                ? SongRGBColor(hex: 0x4CD9C9).swiftUIColor
+                : SongRGBColor(hex: 0x0F857B).swiftUIColor
+        }
+    }
+
+    private var backgroundColor: Color {
+        switch style {
+        case .judge:
+            return SongRGBColor(hex: 0xF58220).swiftUIColor
+                .opacity(colorScheme == .dark ? 0.24 : 0.16)
+        case .sync:
+            return SongRGBColor(hex: 0x14AEA0).swiftUIColor
+                .opacity(colorScheme == .dark ? 0.24 : 0.16)
+        }
+    }
+
+    var body: some View {
+        Text(text)
+            .font(.system(size: 10, weight: .bold))
+            .foregroundStyle(foregroundColor)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 2)
+            .background(Capsule().fill(backgroundColor))
+            .lineLimit(1)
+    }
+}
+
+#Preview {
+    NavigationStack {
         RecentListView(user: CFQNUser())
     }
 }
