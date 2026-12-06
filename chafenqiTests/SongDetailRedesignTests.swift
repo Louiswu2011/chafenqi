@@ -320,4 +320,15 @@ final class SongDetailRedesignTests: XCTestCase {
         XCTAssertFalse(SongDetailLogic.shouldReturnFromStats(startX: 10, translation: CGSize(width: 80, height: 90)))
         XCTAssertFalse(SongDetailLogic.shouldReturnFromStats(startX: 10, translation: CGSize(width: 30, height: 0)))
     }
+
+    // MARK: - Stats panel height
+
+    func testStatsPanelHeight() {
+        XCTAssertEqual(SongDetailLogic.statsPanelHeight(containerHeight: 800, headerHeight: 120), 680)
+        XCTAssertEqual(SongDetailLogic.statsPanelHeight(containerHeight: 400, headerHeight: 300), 320)
+        XCTAssertEqual(SongDetailLogic.statsPanelHeight(containerHeight: .nan, headerHeight: 100), 320)
+        XCTAssertEqual(SongDetailLogic.statsPanelHeight(containerHeight: 800, headerHeight: .infinity), 320)
+        XCTAssertEqual(SongDetailLogic.statsPanelHeight(containerHeight: 800, headerHeight: -50), 800)
+        XCTAssertEqual(SongDetailLogic.statsPanelHeight(containerHeight: -10, headerHeight: 0), 320)
+    }
 }

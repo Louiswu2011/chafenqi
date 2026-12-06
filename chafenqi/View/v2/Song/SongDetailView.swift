@@ -31,6 +31,7 @@ struct SongDetailView: View {
     @State private var displayMode: SongDisplayMode = .overview
     @State private var selectedLevelIndex: Int
     @State private var activeStatsTab: SongStatsTab = .leaderboard
+    @State private var heroHeaderHeight: CGFloat = 0
 
     // Pre-cached per-song lookup tables for O(1) 120fps difficulty switching
     @State private var cachedDifficultyOptions: [SongDifficultyOption]
@@ -271,12 +272,20 @@ struct SongDetailView: View {
                                 .padding(.bottom, displayMode.isStats ? 12 : 0)
                                 .frame(maxWidth: 680)
                                 .frame(maxWidth: .infinity)
+                                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
+                                    if height.isFinite, abs(height - heroHeaderHeight) > 0.5 {
+                                        heroHeaderHeight = height
+                                    }
+                                }
 
                             if !displayMode.isStats {
                                 overviewLowerContent(scrollProxy: scrollProxy)
                                     .transition(.opacity)
                             } else {
-                                let statsHeight = max(320, screenProxy.size.height - 88)
+                                let statsHeight = SongDetailLogic.statsPanelHeight(
+                                    containerHeight: screenProxy.size.height,
+                                    headerHeight: heroHeaderHeight
+                                )
                                 SongStatsPagerContent(
                                     user: user,
                                     maiSong: activeMaiSong,

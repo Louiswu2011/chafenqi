@@ -586,6 +586,12 @@ struct ChunithmChartToleranceSummary: Equatable, Sendable {
 // MARK: - General Logic Helpers
 
 enum SongDetailLogic {
+    /// Height of the stats panel below the persistent hero header; never below `minimum`.
+    static func statsPanelHeight(containerHeight: CGFloat, headerHeight: CGFloat, minimum: CGFloat = 320) -> CGFloat {
+        guard containerHeight.isFinite, headerHeight.isFinite else { return minimum }
+        return max(minimum, containerHeight - max(0, headerHeight))
+    }
+
     /// Left-edge swipe back from the stats panel to the overview (valid on every tab).
     static func shouldReturnFromStats(startX: CGFloat, translation: CGSize) -> Bool {
         startX <= 28 && translation.width > 58 && abs(translation.height) < 64
