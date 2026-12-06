@@ -69,7 +69,11 @@ struct SongLeaderboardView: View {
 }
 
 private struct LeaderboardRankBadge: View {
+    @Environment(\.colorScheme) private var colorScheme
+
     let rank: Int
+    var isSelf: Bool = false
+    var theme: SongGameTheme = .maimai
 
     private var medalColor: Color? {
         switch rank {
@@ -90,9 +94,9 @@ private struct LeaderboardRankBadge: View {
                 .background(Capsule().fill(medalColor))
         } else {
             Text(verbatim: "#\(rank)")
-                .font(.subheadline.weight(.semibold).monospacedDigit())
-                .foregroundStyle(.secondary)
-                .frame(minWidth: 46, alignment: .leading)
+                .font(.subheadline.weight(isSelf ? .bold : .semibold).monospacedDigit())
+                .foregroundStyle(isSelf ? theme.primaryColor(for: colorScheme) : .secondary)
+                .frame(minWidth: 44, alignment: .leading)
         }
     }
 }
@@ -106,66 +110,77 @@ private struct LeaderboardPinnedSelfBar: View {
     let grade: String
     let gapText: String?
     let theme: SongGameTheme
+    let onTap: () -> Void
+
+    private var subtitleText: String {
+        if let gapText {
+            return "我的排名 · \(gapText)"
+        }
+        return "我的排名 · 榜首"
+    }
 
     var body: some View {
         let cardShape = RoundedRectangle(cornerRadius: 18, style: .continuous)
 
-        HStack(spacing: 12) {
-            LeaderboardRankBadge(rank: rank)
+        Button(action: onTap) {
+            HStack(spacing: 10) {
+                LeaderboardRankBadge(rank: rank, isSelf: true, theme: theme)
+                    .fixedSize()
 
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 6) {
+                VStack(alignment: .leading, spacing: 2) {
                     Text(displayName)
                         .font(.subheadline.weight(.bold))
+                        .foregroundStyle(.primary)
                         .lineLimit(1)
-                    Text("我")
-                        .font(.caption2.weight(.bold))
-                        .foregroundStyle(theme.primaryColor(for: colorScheme))
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 2)
-                        .background(Capsule().fill(theme.softTintColor(for: colorScheme)))
-                }
-                if let gapText {
-                    Text(gapText)
+                        .truncationMode(.tail)
+
+                    Text(subtitleText)
                         .font(.caption2.monospacedDigit())
                         .foregroundStyle(.secondary)
+                        .lineLimit(1)
                 }
-            }
+                .frame(maxWidth: .infinity, alignment: .leading)
 
-            Spacer(minLength: 8)
-
-            Text(scoreText)
-                .font(.subheadline.weight(.bold).monospacedDigit())
-            if !grade.isEmpty {
-                SongGradeBadge(grade: grade)
+                HStack(spacing: 6) {
+                    Text(scoreText)
+                        .font(.subheadline.weight(.bold).monospacedDigit())
+                        .foregroundStyle(.primary)
+                    if !grade.isEmpty {
+                        SongGradeBadge(grade: grade)
+                    }
+                }
+                .fixedSize()
             }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 12)
+            .background {
+                cardShape
+                    .fill(.ultraThinMaterial)
+                    .overlay {
+                        cardShape.fill(
+                            theme.primaryColor(for: colorScheme)
+                                .opacity(colorScheme == .dark ? 0.12 : 0.07)
+                        )
+                    }
+                    .overlay {
+                        cardShape.strokeBorder(
+                            colorScheme == .dark
+                                ? Color.white.opacity(0.22)
+                                : Color.black.opacity(0.08),
+                            lineWidth: 0.6
+                        )
+                    }
+            }
+            .shadow(
+                color: Color.black.opacity(colorScheme == .dark ? 0.45 : 0.14),
+                radius: 14,
+                x: 0,
+                y: 6
+            )
+            .contentShape(cardShape)
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 12)
-        .background {
-            cardShape
-                .fill(.ultraThinMaterial)
-                .overlay {
-                    cardShape.fill(
-                        theme.primaryColor(for: colorScheme)
-                            .opacity(colorScheme == .dark ? 0.10 : 0.06)
-                    )
-                }
-                .overlay {
-                    cardShape.strokeBorder(
-                        colorScheme == .dark
-                            ? Color.white.opacity(0.20)
-                            : Color.black.opacity(0.08),
-                        lineWidth: 0.6
-                    )
-                }
-        }
-        .shadow(
-            color: Color.black.opacity(colorScheme == .dark ? 0.45 : 0.14),
-            radius: 14,
-            x: 0,
-            y: 6
-        )
+        .buttonStyle(.plain)
+        .accessibilityHint("轻点定位到排行榜中的我的条目")
         .padding(.horizontal, 16)
         .padding(.top, 12)
         .padding(.bottom, 12)
@@ -187,11 +202,12 @@ private struct LeaderboardPinnedSelfBar: View {
 }
 
 struct MaimaiLeaderboardView: View {
-    @Environment(\.colorScheme) private var colorScheme
-
     var leaderboard: CFQMaimaiLeaderboard
     var username: String
     var theme: SongGameTheme = .maimai
+
+    @State private var jumpTrigger = 0
+    @State private var pulseSelfRow = false
 
     private var userRank: Int? {
         SongStatsSummary.findUserRank(
@@ -201,48 +217,73 @@ struct MaimaiLeaderboardView: View {
     }
 
     var body: some View {
-        ScrollView {
-            LazyVStack(spacing: 0) {
-                ForEach(Array(leaderboard.enumerated()), id: \.offset) { index, item in
-                    MaimaiLeaderboardItemView(
-                        index: index,
-                        item: item,
-                        shouldHighlight: item.username == username,
+        ScrollViewReader { scrollProxy in
+            ScrollView {
+                LazyVStack(spacing: 0) {
+                    ForEach(Array(leaderboard.enumerated()), id: \.offset) { index, item in
+                        let isSelf = item.username == username
+                        MaimaiLeaderboardItemView(
+                            index: index,
+                            item: item,
+                            shouldHighlight: isSelf,
+                            isPulsing: isSelf && pulseSelfRow,
+                            theme: theme
+                        )
+                        .id(index)
+
+                        if index < leaderboard.count - 1 {
+                            Divider()
+                                .padding(.leading, 68)
+                        }
+                    }
+                }
+                .background(
+                    RoundedRectangle(cornerRadius: 20, style: .continuous)
+                        .fill(Color(.secondarySystemGroupedBackground))
+                )
+                .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                .padding(.horizontal, 16)
+                .padding(.top, 8)
+                .padding(.bottom, 20)
+                .frame(maxWidth: 680)
+                .frame(maxWidth: .infinity)
+            }
+            .safeAreaInset(edge: .bottom) {
+                if let rank = userRank, leaderboard.indices.contains(rank - 1) {
+                    let entry = leaderboard[rank - 1]
+                    let displayName = (entry.nickname.isEmpty ? entry.username : entry.nickname)
+                        .transformingHalfwidthFullwidth()
+                    let topGap: String? = rank > 1
+                        ? leaderboard.first.map { String(format: "距榜首 -%.4f%%", max(0, $0.achievements - entry.achievements)) }
+                        : nil
+                    LeaderboardPinnedSelfBar(
+                        rank: rank,
+                        displayName: displayName,
+                        scoreText: SongDetailLogic.formatMaimaiScore(entry.achievements),
+                        grade: entry.rateString,
+                        gapText: topGap,
                         theme: theme
-                    )
-                    if index < leaderboard.count - 1 {
-                        Divider()
-                            .padding(.leading, 68)
+                    ) {
+                        jumpTrigger += 1
+                        withAnimation(.spring(response: 0.45, dampingFraction: 0.86)) {
+                            scrollProxy.scrollTo(rank - 1, anchor: .center)
+                        }
+                        triggerSelfPulse()
                     }
                 }
             }
-            .background(
-                RoundedRectangle(cornerRadius: 20, style: .continuous)
-                    .fill(Color(.secondarySystemGroupedBackground))
-            )
-            .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-            .padding(.horizontal, 16)
-            .padding(.top, 8)
-            .padding(.bottom, 20)
-            .frame(maxWidth: 680)
-            .frame(maxWidth: .infinity)
+            .sensoryFeedback(.impact(weight: .light), trigger: jumpTrigger)
         }
-        .safeAreaInset(edge: .bottom) {
-            if let rank = userRank, leaderboard.indices.contains(rank - 1) {
-                let entry = leaderboard[rank - 1]
-                let displayName = (entry.nickname.isEmpty ? entry.username : entry.nickname)
-                    .transformingHalfwidthFullwidth()
-                let topGap: String? = rank > 1
-                    ? leaderboard.first.map { String(format: "距榜首 -%.4f%%", max(0, $0.achievements - entry.achievements)) }
-                    : nil
-                LeaderboardPinnedSelfBar(
-                    rank: rank,
-                    displayName: displayName,
-                    scoreText: SongDetailLogic.formatMaimaiScore(entry.achievements),
-                    grade: entry.rateString,
-                    gapText: topGap,
-                    theme: theme
-                )
+    }
+
+    private func triggerSelfPulse() {
+        withAnimation(.easeInOut(duration: 0.22)) {
+            pulseSelfRow = true
+        }
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 650_000_000)
+            withAnimation(.easeOut(duration: 0.35)) {
+                pulseSelfRow = false
             }
         }
     }
@@ -254,40 +295,39 @@ struct MaimaiLeaderboardItemView: View {
     var index: Int
     var item: CFQMaimaiLeaderboardEntry
     var shouldHighlight: Bool
+    var isPulsing: Bool = false
     var theme: SongGameTheme = .maimai
 
     var body: some View {
         let displayName = (item.nickname.isEmpty ? item.username : item.nickname)
             .transformingHalfwidthFullwidth()
 
-        HStack(spacing: 12) {
-            LeaderboardRankBadge(rank: index + 1)
-                .frame(width: 46, alignment: .leading)
+        HStack(spacing: 10) {
+            LeaderboardRankBadge(rank: index + 1, isSelf: shouldHighlight, theme: theme)
+                .frame(width: 44, alignment: .leading)
+
+            Text(displayName)
+                .font(shouldHighlight ? .subheadline.weight(.bold) : .subheadline.weight(.medium))
+                .foregroundStyle(shouldHighlight ? theme.primaryColor(for: colorScheme) : .primary)
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .frame(maxWidth: .infinity, alignment: .leading)
 
             HStack(spacing: 6) {
-                Text(displayName)
-                    .font(shouldHighlight ? .subheadline.weight(.bold) : .subheadline.weight(.medium))
-                    .lineLimit(1)
-                if shouldHighlight {
-                    Text("我")
-                        .font(.caption2.weight(.bold))
-                        .foregroundStyle(theme.primaryColor(for: colorScheme))
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 2)
-                        .background(Capsule().fill(theme.softTintColor(for: colorScheme)))
-                }
+                Text(SongDetailLogic.formatMaimaiScore(item.achievements))
+                    .font(.subheadline.weight(shouldHighlight ? .bold : .semibold).monospacedDigit())
+
+                SongGradeBadge(grade: item.rateString)
             }
-
-            Spacer(minLength: 8)
-
-            Text(SongDetailLogic.formatMaimaiScore(item.achievements))
-                .font(.subheadline.weight(shouldHighlight ? .bold : .semibold).monospacedDigit())
-
-            SongGradeBadge(grade: item.rateString)
+            .fixedSize()
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, 14)
         .padding(.vertical, 12)
-        .background(shouldHighlight ? theme.softTintColor(for: colorScheme).opacity(0.65) : .clear)
+        .background(
+            shouldHighlight
+                ? theme.softTintColor(for: colorScheme).opacity(isPulsing ? 1.4 : 0.72)
+                : .clear
+        )
     }
 }
 
@@ -295,6 +335,9 @@ struct ChunithmLeaderboardView: View {
     var leaderboard: CFQChunithmLeaderboard
     var username: String
     var theme: SongGameTheme = .chunithm
+
+    @State private var jumpTrigger = 0
+    @State private var pulseSelfRow = false
 
     private var userRank: Int? {
         SongStatsSummary.findUserRank(
@@ -304,49 +347,74 @@ struct ChunithmLeaderboardView: View {
     }
 
     var body: some View {
-        ScrollView {
-            LazyVStack(spacing: 0) {
-                ForEach(Array(leaderboard.enumerated()), id: \.offset) { index, item in
-                    ChunithmLeaderboardItemView(
-                        index: index,
-                        item: item,
-                        shouldHighlight: item.username == username,
+        ScrollViewReader { scrollProxy in
+            ScrollView {
+                LazyVStack(spacing: 0) {
+                    ForEach(Array(leaderboard.enumerated()), id: \.offset) { index, item in
+                        let isSelf = item.username == username
+                        ChunithmLeaderboardItemView(
+                            index: index,
+                            item: item,
+                            shouldHighlight: isSelf,
+                            isPulsing: isSelf && pulseSelfRow,
+                            theme: theme
+                        )
+                        .id(index)
+
+                        if index < leaderboard.count - 1 {
+                            Divider()
+                                .padding(.leading, 68)
+                        }
+                    }
+                }
+                .background(
+                    RoundedRectangle(cornerRadius: 20, style: .continuous)
+                        .fill(Color(.secondarySystemGroupedBackground))
+                )
+                .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                .padding(.horizontal, 16)
+                .padding(.top, 8)
+                .padding(.bottom, 20)
+                .frame(maxWidth: 680)
+                .frame(maxWidth: .infinity)
+            }
+            .safeAreaInset(edge: .bottom) {
+                if let rank = userRank, leaderboard.indices.contains(rank - 1) {
+                    let entry = leaderboard[rank - 1]
+                    let displayName = (entry.nickname.isEmpty ? entry.username : entry.nickname)
+                        .transformingHalfwidthFullwidth()
+                    let rankStr = chunithmGradeString(for: entry)
+                    let topGap: String? = rank > 1
+                        ? leaderboard.first.map { "距榜首 -\(SongDetailLogic.formatChunithmScore(max(0, $0.score - entry.score)))" }
+                        : nil
+                    LeaderboardPinnedSelfBar(
+                        rank: rank,
+                        displayName: displayName,
+                        scoreText: SongDetailLogic.formatChunithmScore(entry.score),
+                        grade: rankStr,
+                        gapText: topGap,
                         theme: theme
-                    )
-                    if index < leaderboard.count - 1 {
-                        Divider()
-                            .padding(.leading, 68)
+                    ) {
+                        jumpTrigger += 1
+                        withAnimation(.spring(response: 0.45, dampingFraction: 0.86)) {
+                            scrollProxy.scrollTo(rank - 1, anchor: .center)
+                        }
+                        triggerSelfPulse()
                     }
                 }
             }
-            .background(
-                RoundedRectangle(cornerRadius: 20, style: .continuous)
-                    .fill(Color(.secondarySystemGroupedBackground))
-            )
-            .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-            .padding(.horizontal, 16)
-            .padding(.top, 8)
-            .padding(.bottom, 20)
-            .frame(maxWidth: 680)
-            .frame(maxWidth: .infinity)
+            .sensoryFeedback(.impact(weight: .light), trigger: jumpTrigger)
         }
-        .safeAreaInset(edge: .bottom) {
-            if let rank = userRank, leaderboard.indices.contains(rank - 1) {
-                let entry = leaderboard[rank - 1]
-                let displayName = (entry.nickname.isEmpty ? entry.username : entry.nickname)
-                    .transformingHalfwidthFullwidth()
-                let rankStr = chunithmGradeString(for: entry)
-                let topGap: String? = rank > 1
-                    ? leaderboard.first.map { "距榜首 -\(SongDetailLogic.formatChunithmScore(max(0, $0.score - entry.score)))" }
-                    : nil
-                LeaderboardPinnedSelfBar(
-                    rank: rank,
-                    displayName: displayName,
-                    scoreText: SongDetailLogic.formatChunithmScore(entry.score),
-                    grade: rankStr,
-                    gapText: topGap,
-                    theme: theme
-                )
+    }
+
+    private func triggerSelfPulse() {
+        withAnimation(.easeInOut(duration: 0.22)) {
+            pulseSelfRow = true
+        }
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 650_000_000)
+            withAnimation(.easeOut(duration: 0.35)) {
+                pulseSelfRow = false
             }
         }
     }
@@ -366,6 +434,7 @@ struct ChunithmLeaderboardItemView: View {
     var index: Int
     var item: CFQChunithmLeaderboardEntry
     var shouldHighlight: Bool
+    var isPulsing: Bool = false
     var theme: SongGameTheme = .chunithm
 
     private var gradeString: String? {
@@ -378,35 +447,33 @@ struct ChunithmLeaderboardItemView: View {
         let displayName = (item.nickname.isEmpty ? item.username : item.nickname)
             .transformingHalfwidthFullwidth()
 
-        HStack(spacing: 12) {
-            LeaderboardRankBadge(rank: index + 1)
-                .frame(width: 46, alignment: .leading)
+        HStack(spacing: 10) {
+            LeaderboardRankBadge(rank: index + 1, isSelf: shouldHighlight, theme: theme)
+                .frame(width: 44, alignment: .leading)
+
+            Text(displayName)
+                .font(shouldHighlight ? .subheadline.weight(.bold) : .subheadline.weight(.medium))
+                .foregroundStyle(shouldHighlight ? theme.primaryColor(for: colorScheme) : .primary)
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .frame(maxWidth: .infinity, alignment: .leading)
 
             HStack(spacing: 6) {
-                Text(displayName)
-                    .font(shouldHighlight ? .subheadline.weight(.bold) : .subheadline.weight(.medium))
-                    .lineLimit(1)
-                if shouldHighlight {
-                    Text("我")
-                        .font(.caption2.weight(.bold))
-                        .foregroundStyle(theme.primaryColor(for: colorScheme))
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 2)
-                        .background(Capsule().fill(theme.softTintColor(for: colorScheme)))
+                Text(SongDetailLogic.formatChunithmScore(item.score))
+                    .font(.subheadline.weight(shouldHighlight ? .bold : .semibold).monospacedDigit())
+
+                if let gradeString {
+                    SongGradeBadge(grade: gradeString)
                 }
             }
-
-            Spacer(minLength: 8)
-
-            Text(SongDetailLogic.formatChunithmScore(item.score))
-                .font(.subheadline.weight(shouldHighlight ? .bold : .semibold).monospacedDigit())
-
-            if let gradeString {
-                SongGradeBadge(grade: gradeString)
-            }
+            .fixedSize()
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, 14)
         .padding(.vertical, 12)
-        .background(shouldHighlight ? theme.softTintColor(for: colorScheme).opacity(0.65) : .clear)
+        .background(
+            shouldHighlight
+                ? theme.softTintColor(for: colorScheme).opacity(isPulsing ? 1.4 : 0.72)
+                : .clear
+        )
     }
 }

@@ -22,26 +22,85 @@ enum SongStatsTab: Int, CaseIterable, Identifiable, Hashable {
     }
 }
 
-struct SongStatsWorkspaceView: View {
+private struct StatsPagerOffsetPreferenceKey: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        value = nextValue()
+    }
+}
+
+/// Interactive segmented pill bar whose thumb tracks live swipe progress (0...2) 1:1 at 120fps.
+struct SongStatsSlidingTabBar: View {
     @Environment(\.colorScheme) private var colorScheme
 
+    @Binding var activeTab: SongStatsTab
+    let progress: CGFloat
+    let theme: SongGameTheme
+
+    var body: some View {
+        let tabs = SongStatsTab.allCases
+        let count = CGFloat(tabs.count)
+        let clamped = min(max(progress, 0), count - 1)
+
+        GeometryReader { proxy in
+            let inset: CGFloat = 3
+            let innerWidth = max(0, proxy.size.width - inset * 2)
+            let segmentWidth = innerWidth / count
+
+            ZStack(alignment: .leading) {
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(Color(.tertiarySystemFill))
+
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(colorScheme == .dark ? Color(.secondarySystemGroupedBackground) : Color.white)
+                    .shadow(color: Color.black.opacity(colorScheme == .dark ? 0.30 : 0.10), radius: 3, y: 1)
+                    .frame(width: max(0, segmentWidth), height: max(0, proxy.size.height - inset * 2))
+                    .offset(x: inset + clamped * segmentWidth)
+
+                HStack(spacing: 0) {
+                    ForEach(tabs) { tab in
+                        let distance = abs(clamped - CGFloat(tab.rawValue))
+                        let emphasis = max(0, 1 - distance)
+                        Button {
+                            withAnimation(.spring(response: 0.32, dampingFraction: 0.86)) {
+                                activeTab = tab
+                            }
+                        } label: {
+                            Text(tab.title)
+                                .font(.subheadline.weight(emphasis > 0.5 ? .semibold : .medium))
+                                .foregroundStyle(
+                                    emphasis > 0.5
+                                        ? Color.primary
+                                        : Color.secondary
+                                )
+                                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(inset)
+            }
+        }
+        .frame(height: 36)
+    }
+}
+
+/// Swipeable 3-tab body (排行榜 / 谱面分析 / 游玩记录) used inside SongDetailView's persistent hero container
+/// and standalone SongStatsDetailView.
+struct SongStatsPagerContent: View {
     @ObservedObject var user: CFQNUser
     var maiSong: MaimaiSongData?
     var chuSong: ChunithmMusicData?
 
-    let difficultyOptions: [SongDifficultyOption]
-    @Binding var selectedLevelIndex: Int
+    let selectedLevelIndex: Int
     @Binding var activeTab: SongStatsTab
 
-    let coverImage: UIImage?
-    let coverURL: URL
-    let shadowColor: Color
-    let heroNamespace: Namespace.ID
-    let reduceMotion: Bool
-
+    var maiBestEntry: UserMaimaiBestScoreEntry?
+    var chuBestEntry: UserChunithmBestScoreEntry?
+    var maiRecordsForDiff: UserMaimaiRecentScores
+    var chuRecordsForDiff: UserChunithmRecentScores
     var fallbackChuRecord: UserChunithmRecentScoreEntry? = nil
-    var onCopyTitle: () -> Void
-    var onSaveCover: () -> Void
 
     @State private var maiStat = CFQMusicStat()
     @State private var chuStat = CFQMusicStat()
@@ -50,6 +109,32 @@ struct SongStatsWorkspaceView: View {
 
     @State private var doneLoadingStat = false
     @State private var doneLoadingLeaderboard = false
+    @State private var pagerProgress: CGFloat
+
+    init(
+        user: CFQNUser,
+        maiSong: MaimaiSongData?,
+        chuSong: ChunithmMusicData?,
+        selectedLevelIndex: Int,
+        activeTab: Binding<SongStatsTab>,
+        maiBestEntry: UserMaimaiBestScoreEntry?,
+        chuBestEntry: UserChunithmBestScoreEntry?,
+        maiRecordsForDiff: UserMaimaiRecentScores,
+        chuRecordsForDiff: UserChunithmRecentScores,
+        fallbackChuRecord: UserChunithmRecentScoreEntry? = nil
+    ) {
+        self.user = user
+        self.maiSong = maiSong
+        self.chuSong = chuSong
+        self.selectedLevelIndex = selectedLevelIndex
+        self._activeTab = activeTab
+        self.maiBestEntry = maiBestEntry
+        self.chuBestEntry = chuBestEntry
+        self.maiRecordsForDiff = maiRecordsForDiff
+        self.chuRecordsForDiff = chuRecordsForDiff
+        self.fallbackChuRecord = fallbackChuRecord
+        self._pagerProgress = State(initialValue: CGFloat(activeTab.wrappedValue.rawValue))
+    }
 
     private var isMaimai: Bool {
         maiSong != nil
@@ -57,18 +142,6 @@ struct SongStatsWorkspaceView: View {
 
     private var theme: SongGameTheme {
         SongGameTheme(isMaimai: isMaimai)
-    }
-
-    private var title: String {
-        maiSong?.title ?? chuSong?.title ?? ""
-    }
-
-    private var artist: String {
-        maiSong?.basicInfo.artist ?? chuSong?.artist ?? ""
-    }
-
-    private var currentOption: SongDifficultyOption? {
-        difficultyOptions.first(where: { $0.levelIndex == selectedLevelIndex }) ?? difficultyOptions.first
     }
 
     private var songTaskKey: String {
@@ -79,34 +152,6 @@ struct SongStatsWorkspaceView: View {
             return "chu-\(chuSong.musicID)-\(selectedLevelIndex)"
         }
         return "none-\(selectedLevelIndex)"
-    }
-
-    private var maiBestEntry: UserMaimaiBestScoreEntry? {
-        guard let song = maiSong else { return nil }
-        return user.maimai.best.first {
-            $0.associatedSong?.musicId == song.musicId && $0.levelIndex == selectedLevelIndex
-        }
-    }
-
-    private var chuBestEntry: UserChunithmBestScoreEntry? {
-        guard let song = chuSong else { return nil }
-        return user.chunithm.best.first {
-            $0.associatedSong?.musicID == song.musicID && $0.levelIndex == selectedLevelIndex
-        }
-    }
-
-    private var maiRecordsForDiff: UserMaimaiRecentScores {
-        guard let song = maiSong else { return [] }
-        return user.maimai.recent.filter {
-            $0.associatedSong?.musicId == song.musicId && $0.levelIndex == selectedLevelIndex
-        }
-    }
-
-    private var chuRecordsForDiff: UserChunithmRecentScores {
-        guard let song = chuSong else { return [] }
-        return user.chunithm.recent.filter {
-            $0.associatedSong?.musicID == song.musicID && $0.levelIndex == selectedLevelIndex
-        }
     }
 
     private var latestChuRecordForDiff: UserChunithmRecentScoreEntry? {
@@ -121,26 +166,18 @@ struct SongStatsWorkspaceView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            compactHeader
-                .padding(.horizontal, 16)
-                .padding(.top, 8)
-                .padding(.bottom, 12)
-                .frame(maxWidth: 680)
-
-            Picker("", selection: $activeTab) {
-                ForEach(SongStatsTab.allCases) { tab in
-                    Text(tab.title).tag(tab)
-                }
-            }
-            .pickerStyle(.segmented)
+            SongStatsSlidingTabBar(
+                activeTab: $activeTab,
+                progress: pagerProgress,
+                theme: theme
+            )
             .padding(.horizontal, 16)
             .padding(.bottom, 10)
             .frame(maxWidth: 680)
-            .transition(.opacity)
 
-            Group {
-                switch activeTab {
-                case .leaderboard:
+            GeometryReader { pagerGeo in
+                let pageWidth = max(1, pagerGeo.size.width)
+                TabView(selection: $activeTab) {
                     SongLeaderboardView(
                         doneLoading: $doneLoadingLeaderboard,
                         username: user.username,
@@ -148,10 +185,19 @@ struct SongStatsWorkspaceView: View {
                         chuLeaderboard: isMaimai ? nil : chuLeaderboard,
                         theme: theme
                     )
+                    .background(
+                        GeometryReader { pageGeo in
+                            Color.clear.preference(
+                                key: StatsPagerOffsetPreferenceKey.self,
+                                value: -pageGeo.frame(in: .named("songStatsPagerSpace")).minX / pageWidth
+                            )
+                        }
+                    )
+                    .tag(SongStatsTab.leaderboard)
                     #if DEBUG
                     .accessibilityIdentifier("songStats.leaderboard")
                     #endif
-                case .stats:
+
                     SongStatView(
                         doneLoading: $doneLoadingStat,
                         maiStat: isMaimai ? maiStat : nil,
@@ -163,73 +209,38 @@ struct SongStatsWorkspaceView: View {
                         maiSong: maiSong,
                         diff: selectedLevelIndex
                     )
+                    .tag(SongStatsTab.stats)
                     #if DEBUG
                     .accessibilityIdentifier("songStats.statistics")
                     #endif
-                case .history:
+
                     SongEntryListView(
                         user: user,
                         maiRecords: isMaimai ? maiRecordsForDiff : nil,
                         chuRecords: isMaimai ? nil : chuRecordsForDiff,
                         theme: theme
                     )
+                    .tag(SongStatsTab.history)
                     #if DEBUG
                     .accessibilityIdentifier("songStats.records")
                     #endif
                 }
+                .tabViewStyle(.page(indexDisplayMode: .never))
+                .coordinateSpace(name: "songStatsPagerSpace")
+                .onPreferenceChange(StatsPagerOffsetPreferenceKey.self) { rawProgress in
+                    if rawProgress.isFinite {
+                        pagerProgress = min(max(rawProgress, 0), 2)
+                    }
+                }
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .transition(.opacity)
-            .animation(.easeInOut(duration: 0.18), value: activeTab)
+        }
+        .onChange(of: activeTab) { _, newTab in
+            withAnimation(.spring(response: 0.28, dampingFraction: 0.88)) {
+                pagerProgress = CGFloat(newTab.rawValue)
+            }
         }
         .task(id: songTaskKey) {
             await loadStatsAndLeaderboard()
-        }
-    }
-
-    private var compactHeader: some View {
-        HStack(alignment: .center, spacing: 14) {
-            SongArtworkView(
-                image: coverImage,
-                cornerRadius: 14,
-                shadowColor: shadowColor,
-                isCompact: true
-            )
-            .heroMatched("cover", in: heroNamespace, properties: .frame, enabled: !reduceMotion)
-            .frame(width: 64, height: 64)
-            .zIndex(10)
-            .contextMenu {
-                Button(action: onSaveCover) {
-                    Label("保存到相册", systemImage: "square.and.arrow.down")
-                }
-            }
-
-            VStack(alignment: .leading, spacing: 4) {
-                Text(title)
-                    .font(.headline.bold())
-                    .lineLimit(2)
-                    .minimumScaleFactor(0.85)
-                    .heroMatched("title", in: heroNamespace, properties: .position, enabled: !reduceMotion)
-                    .contextMenu {
-                        Button(action: onCopyTitle) {
-                            Label("复制曲名", systemImage: "doc.on.doc")
-                        }
-                    }
-
-                Text(artist)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .heroMatched("artist", in: heroNamespace, properties: .position, enabled: !reduceMotion)
-
-                if let currentOption {
-                    SongDifficultyPill(option: currentOption, theme: theme)
-                        .padding(.top, 2)
-                        .heroMatched("diff", in: heroNamespace, properties: .frame, enabled: !reduceMotion)
-                }
-            }
-
-            Spacer(minLength: 0)
         }
     }
 
@@ -281,6 +292,7 @@ struct SongStatsWorkspaceView: View {
     }
 }
 
+/// Backward-compatible standalone entry shell.
 struct SongStatsDetailView: View {
     var maiSong: MaimaiSongData?
     var chuSong: ChunithmMusicData?
@@ -297,10 +309,8 @@ struct SongStatsDetailView: View {
     @ObservedObject private var alertToast = AlertToastModel.shared
 
     @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    @StateObject private var coverLoader = CoverArtworkLoader()
-    @Namespace private var localNamespace
+    @StateObject private var coverLoader: CoverArtworkLoader
     @State private var selectedLevelIndex: Int
     @State private var activeTab: SongStatsTab = .leaderboard
 
@@ -323,6 +333,16 @@ struct SongStatsDetailView: View {
         self.diff = diff
         self.user = user
         _selectedLevelIndex = State(initialValue: diff)
+
+        let url: URL?
+        if let maiSong {
+            url = MaimaiDataGrabber.getSongCoverUrl(coverId: maiSong.coverId)
+        } else if let chuSong {
+            url = ChunithmDataGrabber.getSongCoverUrl(musicId: String(chuSong.musicID))
+        } else {
+            url = nil
+        }
+        _coverLoader = StateObject(wrappedValue: CoverArtworkLoader(initialURL: url))
     }
 
     private var theme: SongGameTheme {
@@ -349,8 +369,20 @@ struct SongStatsDetailView: View {
         return []
     }
 
+    private var currentOption: SongDifficultyOption? {
+        difficultyOptions.first(where: { $0.levelIndex == selectedLevelIndex }) ?? difficultyOptions.first
+    }
+
     private var shadowColor: Color {
         coverLoader.palette?.shadowColor(for: colorScheme) ?? theme.primaryColor(for: colorScheme)
+    }
+
+    private var title: String {
+        maiSong?.title ?? chuSong?.title ?? ""
+    }
+
+    private var artist: String {
+        maiSong?.basicInfo.artist ?? chuSong?.artist ?? ""
     }
 
     var body: some View {
@@ -365,34 +397,59 @@ struct SongStatsDetailView: View {
                 height: 240
             )
 
-            SongStatsWorkspaceView(
-                user: user,
-                maiSong: maiSong,
-                chuSong: chuSong,
-                difficultyOptions: difficultyOptions,
-                selectedLevelIndex: $selectedLevelIndex,
-                activeTab: $activeTab,
-                coverImage: coverLoader.image,
-                coverURL: coverURL,
-                shadowColor: shadowColor,
-                heroNamespace: localNamespace,
-                reduceMotion: reduceMotion,
-                fallbackChuRecord: chuRecord,
-                onCopyTitle: {
-                    let title = maiSong?.title ?? chuSong?.title ?? ""
-                    guard !title.isEmpty else { return }
-                    UIPasteboard.general.string = title
-                    alertToast.toast = AlertToast(displayMode: .hud, type: .complete(.green), title: "已复制到剪贴板")
-                },
-                onSaveCover: {
-                    Task {
-                        if let image = await CoverImageStore.shared.image(for: coverURL) {
-                            UIImageWriteToSavedPhotosAlbum(image, nil, nil, nil)
-                            alertToast.toast = AlertToast(displayMode: .hud, type: .complete(.green), title: "保存成功")
+            VStack(spacing: 0) {
+                HStack(alignment: .center, spacing: 14) {
+                    SongArtworkView(
+                        image: coverLoader.image,
+                        size: 64,
+                        cornerRadius: 14,
+                        shadowColor: shadowColor,
+                        isCompact: true
+                    )
+
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(title)
+                            .font(.headline.bold())
+                            .lineLimit(2)
+                            .minimumScaleFactor(0.85)
+                        Text(artist)
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                        if let currentOption {
+                            SongDifficultyPill(option: currentOption, theme: theme)
+                                .padding(.top, 2)
                         }
                     }
+
+                    Spacer(minLength: 0)
                 }
-            )
+                .padding(.horizontal, 16)
+                .padding(.top, 8)
+                .padding(.bottom, 12)
+                .frame(maxWidth: 680)
+
+                SongStatsPagerContent(
+                    user: user,
+                    maiSong: maiSong,
+                    chuSong: chuSong,
+                    selectedLevelIndex: selectedLevelIndex,
+                    activeTab: $activeTab,
+                    maiBestEntry: maiSong.flatMap { s in
+                        user.maimai.best.first { $0.associatedSong?.musicId == s.musicId && $0.levelIndex == selectedLevelIndex }
+                    },
+                    chuBestEntry: chuSong.flatMap { s in
+                        user.chunithm.best.first { $0.associatedSong?.musicID == s.musicID && $0.levelIndex == selectedLevelIndex }
+                    },
+                    maiRecordsForDiff: maiSong.map { s in
+                        user.maimai.recent.filter { $0.associatedSong?.musicId == s.musicId && $0.levelIndex == selectedLevelIndex }
+                    } ?? [],
+                    chuRecordsForDiff: chuSong.map { s in
+                        user.chunithm.recent.filter { $0.associatedSong?.musicID == s.musicID && $0.levelIndex == selectedLevelIndex }
+                    } ?? [],
+                    fallbackChuRecord: chuRecord
+                )
+            }
         }
         .navigationTitle("排行与分析")
         .navigationBarTitleDisplayMode(.inline)

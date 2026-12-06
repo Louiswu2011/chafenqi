@@ -8,11 +8,17 @@ import AlertToast
 
 private enum SongDisplayMode: Equatable {
     case overview
-    case stats(SongStatsTab)
+    case stats
 
     var isStats: Bool {
-        if case .stats = self { return true }
-        return false
+        self == .stats
+    }
+}
+
+private struct CompactHeaderHeightPreferenceKey: PreferenceKey {
+    static var defaultValue: CGFloat = 96
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        value = nextValue()
     }
 }
 
@@ -33,9 +39,18 @@ struct SongDetailView: View {
     @State private var selectedLevelIndex: Int
     @State private var activeStatsTab: SongStatsTab = .leaderboard
 
-    @StateObject private var coverLoader = CoverArtworkLoader()
+    // Pre-cached per-song lookup tables for O(1) 120fps difficulty switching
+    @State private var cachedDifficultyOptions: [SongDifficultyOption]
+    @State private var cachedSiblingMaiSong: MaimaiSongData?
+    @State private var cachedMaiBestByDiff: [Int: UserMaimaiBestScoreEntry]
+    @State private var cachedChuBestByDiff: [Int: UserChunithmBestScoreEntry]
+    @State private var cachedMaiRecentByDiff: [Int: UserMaimaiRecentScores]
+    @State private var cachedChuRecentByDiff: [Int: UserChunithmRecentScores]
+
+    @StateObject private var coverLoader: CoverArtworkLoader
     @Namespace private var heroNamespace
 
+    @State private var compactHeaderHeight: CGFloat = 96
     @State private var showInlineTitle = false
     @State private var isSyncingFav = false
     @State private var loved = false
@@ -74,12 +89,59 @@ struct SongDetailView: View {
         self.initialLevelIndex = initialLevelIndex
 
         _currentMaiSong = State(initialValue: maiSong)
-        let resolvedInitial = Self.resolveInitialLevelIndex(
-            user: user,
-            maiSong: maiSong,
-            chuSong: chuSong,
-            requested: initialLevelIndex
-        )
+
+        let options: [SongDifficultyOption]
+        let sibling: MaimaiSongData?
+        var maiBestMap: [Int: UserMaimaiBestScoreEntry] = [:]
+        var chuBestMap: [Int: UserChunithmBestScoreEntry] = [:]
+        var maiRecentMap: [Int: UserMaimaiRecentScores] = [:]
+        var chuRecentMap: [Int: UserChunithmRecentScores] = [:]
+        let initialURL: URL?
+
+        if let song = maiSong {
+            options = SongDifficultyOption.maimaiOptions(for: song)
+            sibling = SongDetailLogic.siblingMaimaiSong(for: song, in: user.data.maimai.songlist)
+            for entry in user.maimai.best where entry.associatedSong?.musicId == song.musicId {
+                maiBestMap[entry.levelIndex] = entry
+            }
+            for entry in user.maimai.recent where entry.associatedSong?.musicId == song.musicId {
+                maiRecentMap[entry.levelIndex, default: []].append(entry)
+            }
+            initialURL = MaimaiDataGrabber.getSongCoverUrl(coverId: song.coverId)
+        } else if let song = chuSong {
+            options = SongDifficultyOption.chunithmOptions(for: song)
+            sibling = nil
+            for entry in user.chunithm.best where entry.associatedSong?.musicID == song.musicID {
+                chuBestMap[entry.levelIndex] = entry
+            }
+            for entry in user.chunithm.recent where entry.associatedSong?.musicID == song.musicID {
+                chuRecentMap[entry.levelIndex, default: []].append(entry)
+            }
+            initialURL = ChunithmDataGrabber.getSongCoverUrl(musicId: String(song.musicID))
+        } else {
+            options = []
+            sibling = nil
+            initialURL = nil
+        }
+
+        _cachedDifficultyOptions = State(initialValue: options)
+        _cachedSiblingMaiSong = State(initialValue: sibling)
+        _cachedMaiBestByDiff = State(initialValue: maiBestMap)
+        _cachedChuBestByDiff = State(initialValue: chuBestMap)
+        _cachedMaiRecentByDiff = State(initialValue: maiRecentMap)
+        _cachedChuRecentByDiff = State(initialValue: chuRecentMap)
+        _coverLoader = StateObject(wrappedValue: CoverArtworkLoader(initialURL: initialURL))
+
+        let playedIndices: Set<Int> = maiSong != nil ? Set(maiBestMap.keys) : Set(chuBestMap.keys)
+        let resolvedInitial: Int
+        if let requested = initialLevelIndex, options.contains(where: { $0.levelIndex == requested }) {
+            resolvedInitial = requested
+        } else {
+            resolvedInitial = SongDetailLogic.defaultSelectedDifficulty(
+                options: options,
+                playedLevelIndices: playedIndices
+            ) ?? 3
+        }
         _selectedLevelIndex = State(initialValue: resolvedInitial)
     }
 
@@ -146,55 +208,28 @@ struct SongDetailView: View {
         return URL(string: "http://127.0.0.1")!
     }
 
-    private var difficultyOptions: [SongDifficultyOption] {
-        if let song = activeMaiSong {
-            return SongDifficultyOption.maimaiOptions(for: song)
-        }
-        if let song = chuSong {
-            return SongDifficultyOption.chunithmOptions(for: song)
-        }
-        return []
-    }
-
     private var currentOption: SongDifficultyOption? {
-        difficultyOptions.first(where: { $0.levelIndex == selectedLevelIndex }) ?? difficultyOptions.first
+        cachedDifficultyOptions.first(where: { $0.levelIndex == selectedLevelIndex }) ?? cachedDifficultyOptions.first
     }
 
     private var shadowColor: Color {
         coverLoader.palette?.shadowColor(for: colorScheme) ?? theme.primaryColor(for: colorScheme)
     }
 
-    private var siblingMaiSong: MaimaiSongData? {
-        guard let song = activeMaiSong else { return nil }
-        return SongDetailLogic.siblingMaimaiSong(for: song, in: user.data.maimai.songlist)
-    }
-
     private var currentMaiBestEntry: UserMaimaiBestScoreEntry? {
-        guard let song = activeMaiSong else { return nil }
-        return user.maimai.best.first {
-            $0.associatedSong?.musicId == song.musicId && $0.levelIndex == selectedLevelIndex
-        }
+        cachedMaiBestByDiff[selectedLevelIndex]
     }
 
     private var currentChuBestEntry: UserChunithmBestScoreEntry? {
-        guard let song = chuSong else { return nil }
-        return user.chunithm.best.first {
-            $0.associatedSong?.musicID == song.musicID && $0.levelIndex == selectedLevelIndex
-        }
+        cachedChuBestByDiff[selectedLevelIndex]
     }
 
     private var currentMaiRecentEntries: UserMaimaiRecentScores {
-        guard let song = activeMaiSong else { return [] }
-        return user.maimai.recent.filter {
-            $0.associatedSong?.musicId == song.musicId && $0.levelIndex == selectedLevelIndex
-        }
+        cachedMaiRecentByDiff[selectedLevelIndex] ?? []
     }
 
     private var currentChuRecentEntries: UserChunithmRecentScores {
-        guard let song = chuSong else { return [] }
-        return user.chunithm.recent.filter {
-            $0.associatedSong?.musicID == song.musicID && $0.levelIndex == selectedLevelIndex
-        }
+        cachedChuRecentByDiff[selectedLevelIndex] ?? []
     }
 
     private var commentMusicId: Int {
@@ -207,7 +242,7 @@ struct SongDetailView: View {
 
     private var transitionAnimation: Animation {
         reduceMotion
-            ? .easeInOut(duration: 0.2)
+            ? .easeInOut(duration: 0.22)
             : .spring(response: 0.42, dampingFraction: 0.86)
     }
 
@@ -226,28 +261,64 @@ struct SongDetailView: View {
             )
             .animation(transitionAnimation, value: displayMode.isStats)
 
-            if !displayMode.isStats {
-                overviewContent
-                    .transition(.identity)
-            } else {
-                SongStatsWorkspaceView(
-                    user: user,
-                    maiSong: activeMaiSong,
-                    chuSong: chuSong,
-                    difficultyOptions: difficultyOptions,
-                    selectedLevelIndex: $selectedLevelIndex,
-                    activeTab: $activeStatsTab,
-                    coverImage: coverLoader.image,
-                    coverURL: coverURL,
-                    shadowColor: shadowColor,
-                    heroNamespace: heroNamespace,
-                    reduceMotion: reduceMotion,
-                    fallbackChuRecord: currentChuRecentEntries.sorted { $0.timestamp > $1.timestamp }.first,
-                    onCopyTitle: copyTitle,
-                    onSaveCover: saveCoverToPhotos
-                )
-                .transition(.identity)
-                .simultaneousGesture(leftEdgeBackGesture)
+            GeometryReader { screenProxy in
+                ScrollViewReader { scrollProxy in
+                    ScrollView {
+                        VStack(spacing: 0) {
+                            Color.clear
+                                .frame(height: 0)
+                                .id("songDetailTop")
+
+                            // Single persistent hero header: Cover, Title, Artist NEVER leave the tree,
+                            // so shrinking 184 -> 64 and gliding center -> top-left runs natively at 120fps.
+                            persistentHeroHeader
+                                .padding(.horizontal, 16)
+                                .padding(.top, 8)
+                                .padding(.bottom, displayMode.isStats ? 12 : 0)
+                                .frame(maxWidth: 680)
+                                .frame(maxWidth: .infinity)
+                                .background(
+                                    GeometryReader { headerGeo in
+                                        Color.clear.preference(
+                                            key: CompactHeaderHeightPreferenceKey.self,
+                                            value: displayMode.isStats ? headerGeo.size.height : compactHeaderHeight
+                                        )
+                                    }
+                                )
+
+                            if !displayMode.isStats {
+                                overviewLowerContent(scrollProxy: scrollProxy)
+                                    .transition(.opacity.combined(with: .offset(y: 16)))
+                            } else {
+                                SongStatsPagerContent(
+                                    user: user,
+                                    maiSong: activeMaiSong,
+                                    chuSong: chuSong,
+                                    selectedLevelIndex: selectedLevelIndex,
+                                    activeTab: $activeStatsTab,
+                                    maiBestEntry: currentMaiBestEntry,
+                                    chuBestEntry: currentChuBestEntry,
+                                    maiRecordsForDiff: currentMaiRecentEntries,
+                                    chuRecordsForDiff: currentChuRecentEntries
+                                )
+                                .frame(
+                                    maxWidth: .infinity,
+                                    minHeight: max(320, screenProxy.size.height - compactHeaderHeight),
+                                    maxHeight: max(320, screenProxy.size.height - compactHeaderHeight)
+                                )
+                                .transition(.opacity.combined(with: .offset(y: 20)))
+                                .simultaneousGesture(leftEdgeBackGesture)
+                            }
+                        }
+                    }
+                    .scrollDisabled(displayMode.isStats)
+                    .coordinateSpace(name: "songDetailScroll")
+                    .onPreferenceChange(CompactHeaderHeightPreferenceKey.self) { height in
+                        if height > 60 {
+                            compactHeaderHeight = height
+                        }
+                    }
+                }
             }
         }
         .navigationTitle("")
@@ -355,6 +426,7 @@ struct SongDetailView: View {
             }
         }
         .task(id: songIdentity) {
+            rebuildCaches()
             await loadSongResources()
         }
         .task(id: coverURL) {
@@ -366,100 +438,105 @@ struct SongDetailView: View {
         )
     }
 
-    // MARK: - Overview Content
+    // MARK: - Single Persistent Hero Header (120fps AnyLayout Morph)
 
-    private var overviewContent: some View {
-        ScrollView {
-            VStack(spacing: 16) {
-                heroSection
-                myScoreCard
-                    .transition(.opacity.combined(with: .move(edge: .bottom)))
-                historyPreviewCard
-                    .transition(.opacity.combined(with: .move(edge: .bottom)))
-                commentsCard
-                    .transition(.opacity.combined(with: .move(edge: .bottom)))
-            }
-            .padding(.horizontal, 16)
-            .padding(.top, 8)
-            .padding(.bottom, 32)
-            .frame(maxWidth: 680)
-            .frame(maxWidth: .infinity)
-        }
-        .coordinateSpace(name: "songDetailScroll")
-    }
+    private var persistentHeroHeader: some View {
+        let isCompact = displayMode.isStats
+        let heroLayout = isCompact
+            ? AnyLayout(HStackLayout(alignment: .center, spacing: 14))
+            : AnyLayout(VStackLayout(alignment: .center, spacing: 0))
 
-    private var heroSection: some View {
-        VStack(spacing: 0) {
+        return heroLayout {
             SongArtworkView(
                 image: coverLoader.image,
-                cornerRadius: 24,
+                size: isCompact ? 64 : 184,
+                cornerRadius: isCompact ? 14 : 24,
                 shadowColor: shadowColor,
-                isCompact: false
+                isCompact: isCompact
             )
-            .heroMatched("cover", in: heroNamespace, properties: .frame, enabled: !reduceMotion)
-            .frame(width: 184, height: 184)
-            .zIndex(10)
             .contextMenu {
                 Button(action: saveCoverToPhotos) {
                     Label("保存到相册", systemImage: "square.and.arrow.down")
                 }
             }
 
-            Text(title)
-                .font(.title2.bold())
-                .multilineTextAlignment(.center)
-                .lineLimit(2)
-                .minimumScaleFactor(0.85)
-                .padding(.top, 14)
-                .heroMatched("title", in: heroNamespace, properties: .position, enabled: !reduceMotion)
-                .background(
-                    GeometryReader { proxy in
-                        let passed = proxy.frame(in: .named("songDetailScroll")).maxY < 24
-                        Color.clear
-                            .onAppear {
-                                if showInlineTitle != passed {
-                                    showInlineTitle = passed
+            VStack(alignment: isCompact ? .leading : .center, spacing: isCompact ? 3 : 4) {
+                Text(title)
+                    .font(isCompact ? .headline.bold() : .title2.bold())
+                    .multilineTextAlignment(isCompact ? .leading : .center)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.85)
+                    .padding(.top, isCompact ? 0 : 14)
+                    .background(
+                        GeometryReader { proxy in
+                            let passed = !isCompact && proxy.frame(in: .named("songDetailScroll")).maxY < 24
+                            Color.clear
+                                .onAppear {
+                                    if showInlineTitle != passed {
+                                        showInlineTitle = passed
+                                    }
                                 }
-                            }
-                            .onChange(of: passed) { _, newValue in
-                                withAnimation(.easeInOut(duration: 0.18)) {
-                                    showInlineTitle = newValue
+                                .onChange(of: passed) { _, newValue in
+                                    withAnimation(.easeInOut(duration: 0.18)) {
+                                        showInlineTitle = newValue
+                                    }
                                 }
-                            }
+                        }
+                    )
+                    .contextMenu {
+                        Button(action: copyTitle) {
+                            Label("复制曲名", systemImage: "doc.on.doc")
+                        }
                     }
-                )
-                .contextMenu {
-                    Button(action: copyTitle) {
-                        Label("复制曲名", systemImage: "doc.on.doc")
-                    }
+
+                Text(artist)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+
+                if isCompact, let currentOption {
+                    SongDifficultyPill(option: currentOption, theme: theme)
+                        .padding(.top, 2)
+                        .heroMatched("diff", in: heroNamespace, properties: .frame, enabled: !reduceMotion)
+                }
+            }
+            .frame(maxWidth: isCompact ? .infinity : nil, alignment: isCompact ? .leading : .center)
+        }
+        .frame(maxWidth: .infinity, alignment: isCompact ? .leading : .center)
+    }
+
+    // MARK: - Overview Lower Sections
+
+    @ViewBuilder
+    private func overviewLowerContent(scrollProxy: ScrollViewProxy) -> some View {
+        VStack(spacing: 16) {
+            VStack(spacing: 0) {
+                metaCapsulesRow
+                    .padding(.top, 10)
+
+                if !cachedDifficultyOptions.isEmpty {
+                    DifficultyStripView(
+                        options: cachedDifficultyOptions,
+                        selectedLevelIndex: $selectedLevelIndex,
+                        theme: theme,
+                        heroNamespace: heroNamespace,
+                        reduceMotion: reduceMotion
+                    )
+                    .padding(.top, 14)
                 }
 
-            Text(artist)
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-                .padding(.top, 3)
-                .heroMatched("artist", in: heroNamespace, properties: .position, enabled: !reduceMotion)
-
-            metaCapsulesRow
-                .padding(.top, 10)
-                .transition(.opacity)
-
-            if !difficultyOptions.isEmpty {
-                DifficultyStripView(
-                    options: difficultyOptions,
-                    selectedLevelIndex: $selectedLevelIndex,
-                    theme: theme,
-                    heroNamespace: heroNamespace,
-                    reduceMotion: reduceMotion
-                )
-                .padding(.top, 14)
+                heroActionRow(scrollProxy: scrollProxy)
+                    .padding(.top, 12)
             }
 
-            heroActionRow
-                .padding(.top, 12)
-                .transition(.opacity)
+            myScoreCard
+            historyPreviewCard(scrollProxy: scrollProxy)
+            commentsCard
         }
+        .padding(.horizontal, 16)
+        .padding(.bottom, 32)
+        .frame(maxWidth: 680)
+        .frame(maxWidth: .infinity)
     }
 
     private var metaCapsulesRow: some View {
@@ -494,7 +571,7 @@ struct SongDetailView: View {
         }
     }
 
-    private var heroActionRow: some View {
+    private func heroActionRow(scrollProxy: ScrollViewProxy) -> some View {
         let primaryShape = RoundedRectangle(cornerRadius: 14, style: .continuous)
         let primaryBg = theme.primaryColor(for: colorScheme)
         let primaryFg = theme.primaryButtonForegroundColor(for: colorScheme)
@@ -530,7 +607,7 @@ struct SongDetailView: View {
             #endif
 
             Button {
-                enterStats(tab: .leaderboard)
+                enterStats(tab: .leaderboard, scrollProxy: scrollProxy)
             } label: {
                 HStack(spacing: 6) {
                     Image(systemName: "chart.bar.xaxis")
@@ -605,12 +682,17 @@ struct SongDetailView: View {
 
                 Divider()
 
-                HStack {
+                HStack(alignment: .top) {
                     Spacer()
-                    Text("谱师 \(charterLabel)")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
+                    VStack(alignment: .trailing, spacing: 3) {
+                        Text("谱师")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        Text(charterLabel)
+                            .font(.subheadline.weight(.medium))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                    }
                 }
             }
         }
@@ -619,7 +701,6 @@ struct SongDetailView: View {
             RoundedRectangle(cornerRadius: 20, style: .continuous)
                 .fill(Color(.secondarySystemGroupedBackground))
         )
-        .animation(reduceMotion ? nil : .spring(response: 0.25, dampingFraction: 0.88), value: selectedLevelIndex)
     }
 
     @ViewBuilder
@@ -653,39 +734,58 @@ struct SongDetailView: View {
 
         Divider()
 
-        HStack(spacing: 10) {
-            if let dxSummary {
-                HStack(spacing: 6) {
-                    Text("DX分数 \(dxSummary.score) / \(dxSummary.maxScore)")
-                        .font(.caption.monospacedDigit())
-                        .foregroundStyle(.secondary)
-                    if dxSummary.stars > 0 {
-                        HStack(spacing: 1.5) {
-                            ForEach(0..<5, id: \.self) { starIndex in
-                                Image(systemName: starIndex < dxSummary.stars ? "star.fill" : "star")
-                                    .font(.system(size: 10, weight: .semibold))
-                                    .foregroundStyle(
-                                        starIndex < dxSummary.stars
-                                            ? SongRGBColor(hex: colorScheme == .dark ? 0xFFD147 : 0xF5A623).swiftUIColor
-                                            : Color.secondary.opacity(0.35)
-                                    )
-                            }
-                        }
-                        .accessibilityLabel("\(dxSummary.stars) 星")
-                    }
-                }
-            } else if entry.dxScore > 0 {
-                Text("DX分数 \(entry.dxScore)")
-                    .font(.caption.monospacedDigit())
+        // Title-above-value 2-column layout prevents long charter names or DX scores from wrapping into 3 rows.
+        HStack(alignment: .top, spacing: 16) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("DX 分数")
+                    .font(.caption)
                     .foregroundStyle(.secondary)
+
+                if let dxSummary {
+                    HStack(spacing: 6) {
+                        Text("\(dxSummary.score) / \(dxSummary.maxScore)")
+                            .font(.subheadline.weight(.semibold).monospacedDigit())
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.82)
+
+                        if dxSummary.stars > 0 {
+                            HStack(spacing: 1.5) {
+                                ForEach(0..<5, id: \.self) { starIndex in
+                                    Image(systemName: starIndex < dxSummary.stars ? "star.fill" : "star")
+                                        .font(.system(size: 10, weight: .semibold))
+                                        .foregroundStyle(
+                                            starIndex < dxSummary.stars
+                                                ? SongRGBColor(hex: colorScheme == .dark ? 0xFFD147 : 0xF5A623).swiftUIColor
+                                                : Color.secondary.opacity(0.35)
+                                        )
+                                }
+                            }
+                            .fixedSize()
+                            .accessibilityLabel("\(dxSummary.stars) 星")
+                        }
+                    }
+                } else if entry.dxScore > 0 {
+                    Text("\(entry.dxScore)")
+                        .font(.subheadline.weight(.semibold).monospacedDigit())
+                } else {
+                    Text("-")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
 
-            Spacer(minLength: 8)
-
-            Text("谱师 \(charter)")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
+            VStack(alignment: .trailing, spacing: 4) {
+                Text("谱师")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Text(charter)
+                    .font(.subheadline.weight(.medium))
+                    .multilineTextAlignment(.trailing)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.78)
+            }
+            .frame(maxWidth: .infinity, alignment: .trailing)
         }
     }
 
@@ -720,32 +820,41 @@ struct SongDetailView: View {
 
         Divider()
 
-        HStack(spacing: 10) {
-            Text("谱师 \(charter)")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-
-            Spacer(minLength: 8)
-
-            if entry.lastModified > 0 {
-                Text("更新于 \(SongDetailLogic.relativeTimeText(from: entry.lastModified))")
-                    .font(.caption.monospacedDigit())
+        HStack(alignment: .top, spacing: 16) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("更新时间")
+                    .font(.caption)
                     .foregroundStyle(.secondary)
+                Text(entry.lastModified > 0 ? SongDetailLogic.relativeTimeText(from: entry.lastModified) : "-")
+                    .font(.subheadline.weight(.medium).monospacedDigit())
+                    .lineLimit(1)
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            VStack(alignment: .trailing, spacing: 4) {
+                Text("谱师")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Text(charter)
+                    .font(.subheadline.weight(.medium))
+                    .multilineTextAlignment(.trailing)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.78)
+            }
+            .frame(maxWidth: .infinity, alignment: .trailing)
         }
     }
 
     // MARK: - History Preview Card
 
-    private var historyPreviewCard: some View {
+    private func historyPreviewCard(scrollProxy: ScrollViewProxy) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
                 Text("游玩记录")
                     .font(.headline)
                 Spacer()
                 Button {
-                    enterStats(tab: .history)
+                    enterStats(tab: .history, scrollProxy: scrollProxy)
                 } label: {
                     HStack(spacing: 3) {
                         Text("查看全部")
@@ -1006,9 +1115,9 @@ struct SongDetailView: View {
                 Label("在 Bilibili 搜索谱面确认", systemImage: "magnifyingglass")
             }
 
-            if difficultyOptions.count > 1 {
+            if cachedDifficultyOptions.count > 1 {
                 Menu {
-                    ForEach(difficultyOptions) { option in
+                    ForEach(cachedDifficultyOptions) { option in
                         Button("\(option.fullName) \(option.displayValue)") {
                             openBilibiliSearch(for: option.levelIndex)
                         }
@@ -1018,7 +1127,7 @@ struct SongDetailView: View {
                 }
             }
 
-            if let sibling = siblingMaiSong {
+            if let sibling = cachedSiblingMaiSong {
                 Divider()
                 Button {
                     switchToMaimaiSong(sibling)
@@ -1048,7 +1157,7 @@ struct SongDetailView: View {
 
     private var statsDifficultyMenu: some View {
         Menu {
-            ForEach(difficultyOptions) { option in
+            ForEach(cachedDifficultyOptions) { option in
                 Button {
                     withAnimation(reduceMotion ? .easeInOut(duration: 0.15) : .spring(response: 0.28, dampingFraction: 0.85)) {
                         selectedLevelIndex = option.levelIndex
@@ -1073,12 +1182,15 @@ struct SongDetailView: View {
         #endif
     }
 
+    /// Only allow left-edge swipe back to Overview when on the first tab (排行榜),
+    /// so horizontal paging swipes between the 3 tabs never conflict.
     private var leftEdgeBackGesture: some Gesture {
-        DragGesture(minimumDistance: 14, coordinateSpace: .local)
+        DragGesture(minimumDistance: 16, coordinateSpace: .local)
             .onEnded { value in
-                guard value.startLocation.x <= 44,
-                      value.translation.width > 56,
-                      abs(value.translation.height) < 70 else {
+                guard activeStatsTab == .leaderboard,
+                      value.startLocation.x <= 28,
+                      value.translation.width > 58,
+                      abs(value.translation.height) < 64 else {
                     return
                 }
                 returnToOverview()
@@ -1107,10 +1219,12 @@ struct SongDetailView: View {
         return "谱面预览"
     }
 
-    private func enterStats(tab: SongStatsTab) {
+    private func enterStats(tab: SongStatsTab, scrollProxy: ScrollViewProxy) {
         activeStatsTab = tab
+        showInlineTitle = false
         withAnimation(transitionAnimation) {
-            displayMode = .stats(tab)
+            scrollProxy.scrollTo("songDetailTop", anchor: .top)
+            displayMode = .stats
         }
     }
 
@@ -1120,15 +1234,50 @@ struct SongDetailView: View {
         }
     }
 
+    private func rebuildCaches() {
+        if let song = activeMaiSong {
+            cachedDifficultyOptions = SongDifficultyOption.maimaiOptions(for: song)
+            cachedSiblingMaiSong = SongDetailLogic.siblingMaimaiSong(for: song, in: user.data.maimai.songlist)
+            var bestMap: [Int: UserMaimaiBestScoreEntry] = [:]
+            for entry in user.maimai.best where entry.associatedSong?.musicId == song.musicId {
+                bestMap[entry.levelIndex] = entry
+            }
+            var recentMap: [Int: UserMaimaiRecentScores] = [:]
+            for entry in user.maimai.recent where entry.associatedSong?.musicId == song.musicId {
+                recentMap[entry.levelIndex, default: []].append(entry)
+            }
+            cachedMaiBestByDiff = bestMap
+            cachedMaiRecentByDiff = recentMap
+        } else if let song = chuSong {
+            cachedDifficultyOptions = SongDifficultyOption.chunithmOptions(for: song)
+            cachedSiblingMaiSong = nil
+            var bestMap: [Int: UserChunithmBestScoreEntry] = [:]
+            for entry in user.chunithm.best where entry.associatedSong?.musicID == song.musicID {
+                bestMap[entry.levelIndex] = entry
+            }
+            var recentMap: [Int: UserChunithmRecentScores] = [:]
+            for entry in user.chunithm.recent where entry.associatedSong?.musicID == song.musicID {
+                recentMap[entry.levelIndex, default: []].append(entry)
+            }
+            cachedChuBestByDiff = bestMap
+            cachedChuRecentByDiff = recentMap
+        }
+    }
+
     private func switchToMaimaiSong(_ sibling: MaimaiSongData) {
+        let newOptions = SongDifficultyOption.maimaiOptions(for: sibling)
+        var bestMap: [Int: UserMaimaiBestScoreEntry] = [:]
+        for entry in user.maimai.best where entry.associatedSong?.musicId == sibling.musicId {
+            bestMap[entry.levelIndex] = entry
+        }
+        let targetDiff = SongDetailLogic.defaultSelectedDifficulty(
+            options: newOptions,
+            playedLevelIndices: Set(bestMap.keys)
+        ) ?? 3
+
         withAnimation(reduceMotion ? .easeInOut(duration: 0.18) : .spring(response: 0.3, dampingFraction: 0.86)) {
             currentMaiSong = sibling
-            selectedLevelIndex = Self.resolveInitialLevelIndex(
-                user: user,
-                maiSong: sibling,
-                chuSong: nil,
-                requested: nil
-            )
+            selectedLevelIndex = targetDiff
         }
     }
 
@@ -1208,7 +1357,7 @@ struct SongDetailView: View {
     }
 
     private func openBilibiliSearch(for levelIndex: Int) {
-        let label = difficultyOptions.first(where: { $0.levelIndex == levelIndex })?.fullName
+        let label = cachedDifficultyOptions.first(where: { $0.levelIndex == levelIndex })?.fullName
             ?? (isMaimai ? maimaiLevelLabel[levelIndex] : chunithmLevelLabel[levelIndex])
             ?? ""
         guard let url = SongDetailLogic.bilibiliSearchURL(
@@ -1283,14 +1432,13 @@ struct SongDetailView: View {
     }
 
     private func ensureValidSelectedDifficulty() {
-        let validIndices = Set(difficultyOptions.map(\.levelIndex))
+        let validIndices = Set(cachedDifficultyOptions.map(\.levelIndex))
         if !validIndices.isEmpty && !validIndices.contains(selectedLevelIndex) {
-            selectedLevelIndex = Self.resolveInitialLevelIndex(
-                user: user,
-                maiSong: activeMaiSong,
-                chuSong: chuSong,
-                requested: initialLevelIndex
-            )
+            let played: Set<Int> = isMaimai ? Set(cachedMaiBestByDiff.keys) : Set(cachedChuBestByDiff.keys)
+            selectedLevelIndex = SongDetailLogic.defaultSelectedDifficulty(
+                options: cachedDifficultyOptions,
+                playedLevelIndices: played
+            ) ?? 3
         }
     }
 
@@ -1346,41 +1494,6 @@ struct SongDetailView: View {
         } else {
             loved = previous
         }
-    }
-
-    private static func resolveInitialLevelIndex(
-        user: CFQNUser,
-        maiSong: MaimaiSongData?,
-        chuSong: ChunithmMusicData?,
-        requested: Int?
-    ) -> Int {
-        if let song = maiSong {
-            let options = SongDifficultyOption.maimaiOptions(for: song)
-            if let requested, options.contains(where: { $0.levelIndex == requested }) {
-                return requested
-            }
-            let played = Set(
-                user.maimai.best
-                    .filter { $0.associatedSong?.musicId == song.musicId }
-                    .map(\.levelIndex)
-            )
-            return SongDetailLogic.defaultSelectedDifficulty(options: options, playedLevelIndices: played) ?? 3
-        }
-
-        if let song = chuSong {
-            let options = SongDifficultyOption.chunithmOptions(for: song)
-            if let requested, options.contains(where: { $0.levelIndex == requested }) {
-                return requested
-            }
-            let played = Set(
-                user.chunithm.best
-                    .filter { $0.associatedSong?.musicID == song.musicID }
-                    .map(\.levelIndex)
-            )
-            return SongDetailLogic.defaultSelectedDifficulty(options: options, playedLevelIndices: played) ?? 3
-        }
-
-        return requested ?? 3
     }
 }
 

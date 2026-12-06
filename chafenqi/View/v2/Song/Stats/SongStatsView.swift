@@ -136,36 +136,56 @@ private struct SongRankDistributionCard: View {
                 Divider()
 
                 HStack(alignment: .top, spacing: 16) {
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text("平均成绩")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(.secondary)
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack(spacing: 6) {
+                            Text("平均成绩")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(.secondary)
+                            if let avg = summary.averageScore, let userBestScore {
+                                let delta = userBestScore - avg
+                                let deltaText = isMaimai
+                                    ? String(format: "%@%.2f%%", delta >= 0 ? "+" : "", delta)
+                                    : String(format: "%@%.0f", delta >= 0 ? "+" : "", delta)
+                                Text(deltaText)
+                                    .font(.caption2.weight(.bold).monospacedDigit())
+                                    .foregroundStyle(
+                                        delta >= 0
+                                            ? (colorScheme == .dark
+                                                ? SongRGBColor(hex: 0x4CD98A).swiftUIColor
+                                                : SongRGBColor(hex: 0x1E9E5A).swiftUIColor)
+                                            : Color.secondary
+                                    )
+                                    .padding(.horizontal, 6)
+                                    .padding(.vertical, 2)
+                                    .background(
+                                        Capsule().fill(
+                                            delta >= 0
+                                                ? SongRGBColor(hex: 0x1E9E5A).swiftUIColor
+                                                    .opacity(colorScheme == .dark ? 0.22 : 0.14)
+                                                : Color(.tertiarySystemFill)
+                                        )
+                                    )
+                            }
+                        }
                         Text(formattedScore(summary.averageScore))
                             .font(.headline.weight(.bold).monospacedDigit())
-                        if let avg = summary.averageScore, let userBestScore {
-                            let delta = userBestScore - avg
-                            let deltaText = isMaimai
-                                ? String(format: "%@%.4f%%", delta >= 0 ? "+" : "", delta)
-                                : String(format: "%@%.0f", delta >= 0 ? "+" : "", delta)
-                            Text(delta >= 0 ? "高于均分 \(deltaText)" : "低于均分 \(deltaText)")
-                                .font(.caption2.monospacedDigit())
-                                .foregroundStyle(delta >= 0 ? Color.green : Color.secondary)
-                        }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
 
-                    VStack(alignment: .trailing, spacing: 3) {
-                        Text("全服最高分")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(.secondary)
+                    VStack(alignment: .trailing, spacing: 4) {
+                        HStack(spacing: 6) {
+                            if !summary.highestPlayerDisplay.isEmpty {
+                                Text(summary.highestPlayerDisplay.transformingHalfwidthFullwidth())
+                                    .font(.caption2)
+                                    .foregroundStyle(.tertiary)
+                                    .lineLimit(1)
+                            }
+                            Text("全服最高分")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(.secondary)
+                        }
                         Text(summary.highestScore > 0 ? formattedScore(summary.highestScore) : "-")
                             .font(.headline.weight(.bold).monospacedDigit())
-                        if !summary.highestPlayerDisplay.isEmpty {
-                            Text(summary.highestPlayerDisplay.transformingHalfwidthFullwidth())
-                                .font(.caption2)
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
-                        }
                     }
                     .frame(maxWidth: .infinity, alignment: .trailing)
                 }
