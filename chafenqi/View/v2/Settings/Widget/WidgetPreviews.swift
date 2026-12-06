@@ -14,7 +14,6 @@ fileprivate var nameplateMaiColorTop = Color(red: 167, green: 243, blue: 254)
 fileprivate var nameplateMaiColorBottom = Color(red: 93, green: 166, blue: 247)
 
 struct WidgetMediumPreview: View {
-    @Environment(\.managedObjectContext) var context
     
     var previewType: WidgetPreviewTypeOption
     @Binding var config: WidgetData.Customization
@@ -31,7 +30,6 @@ struct WidgetMediumPreview: View {
 }
 
 struct WidgetLargePreview: View {
-    @Environment(\.managedObjectContext) var context
     
     var previewType: WidgetPreviewTypeOption
     @Binding var config: WidgetData.Customization
@@ -48,7 +46,6 @@ struct WidgetLargePreview: View {
 }
 
 struct WidgetPreviewCharacter: View {
-    @Environment(\.managedObjectContext) var context
     
     var previewType: WidgetPreviewTypeOption
     @Binding var config: WidgetData.Customization
@@ -60,7 +57,7 @@ struct WidgetPreviewCharacter: View {
             HStack {
                 Spacer()
                 if previewType == .chunithm, let charUrlString = config.chuCharUrl, let charUrl = URL(string: charUrlString) {
-                    AsyncImage(url: charUrl, context: context, placeholder: {
+                    AsyncImage(url: charUrl, placeholder: {
                         ProgressView()
                     }, image: { img in
                         Image(uiImage: img)
@@ -70,7 +67,7 @@ struct WidgetPreviewCharacter: View {
                     .mask(RoundedRectangle(cornerRadius: 5))
                     .frame(width: size == 0 ? 85 : 105)
                 } else if previewType == .maimai, let charUrlString = config.maiCharUrl, let charUrl = URL(string: charUrlString) {
-                    AsyncImage(url: charUrl, context: context, placeholder: {
+                    AsyncImage(url: charUrl, placeholder: {
                         ProgressView()
                     }, image: { img in
                         Image(uiImage: img)
@@ -85,7 +82,6 @@ struct WidgetPreviewCharacter: View {
 }
 
 struct WidgetPreviewInfo: View {
-    @Environment(\.managedObjectContext) var context
     
     var previewType: WidgetPreviewTypeOption
     @Binding var config: WidgetData.Customization
@@ -150,7 +146,6 @@ struct WidgetPreviewInfo: View {
 }
 
 struct WidgetPreviewBackground: View {
-    @Environment(\.managedObjectContext) var context
     
     var previewType: WidgetPreviewTypeOption
     @Binding var config: WidgetData.Customization
@@ -160,7 +155,7 @@ struct WidgetPreviewBackground: View {
         Group {
             if previewType == .chunithm {
                 if let url = config.chuBgUrl, !url.isEmpty, size == 1 {
-                    AsyncImage(url: URL(string: url)!, context: context, placeholder: {
+                    AsyncImage(url: URL(string: url)!, placeholder: {
                         ProgressView()
                     }, image: { image in
                         Image(uiImage: image)
@@ -175,7 +170,7 @@ struct WidgetPreviewBackground: View {
                 }
             } else if previewType == .maimai {
                 if let url = config.maiBgUrl, !url.isEmpty, size == 1 {
-                    AsyncImage(url: URL(string: url)!, context: context, placeholder: {
+                    AsyncImage(url: URL(string: url)!, placeholder: {
                         ProgressView()
                     }, image: { image in
                         Image(uiImage: image)

@@ -26,12 +26,11 @@ struct InfoChunithmTicketList: View {
 }
 
 struct InfoChunithmTicketItem: View {
-    @Environment(\.managedObjectContext) var context
     var ticket: UserChunithmTicketEntry
     
     var body: some View {
         HStack {
-            AsyncImage(url: URL(string: ticket.url)!, context: context, placeholder: {
+            AsyncImage(url: URL(string: ticket.url)!, placeholder: {
                 ProgressView()
             }, image: { img in
                 Image(uiImage: img)

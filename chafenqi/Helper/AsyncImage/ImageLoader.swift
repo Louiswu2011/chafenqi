@@ -8,16 +8,16 @@
 import Combine
 import UIKit
 import SwiftUI
-import CoreData
 
+@MainActor
 class ImageLoader: ObservableObject {
     @Published var image: UIImage?
     
     private let url: URL
     private var task: Task<Void, Never>?
     
-    /// `cache` and `context` are kept for source compatibility; loading goes through `CoverImageStore`.
-    init(url: URL, cache: ImageCache? = nil, context: NSManagedObjectContext) {
+    /// Loading goes through `CoverImageStore`.
+    init(url: URL) {
         self.url = url
     }
     
@@ -34,10 +34,8 @@ class ImageLoader: ObservableObject {
         let url = self.url
         task = Task { [weak self] in
             let result = await CoverImageStore.shared.image(for: url)
-            await MainActor.run {
-                self?.image = result
-                self?.task = nil
-            }
+            self?.image = result
+            self?.task = nil
         }
     }
     

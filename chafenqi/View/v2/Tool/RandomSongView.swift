@@ -75,7 +75,6 @@ struct RandomSongView: View {
 }
 
 struct SongThumbnailView: View {
-    @Environment(\.managedObjectContext) var context
     
     @ObservedObject var user: CFQNUser
     @State var chuSong: ChunithmMusicData?
@@ -90,7 +89,7 @@ struct SongThumbnailView: View {
     var body: some View {
         VStack {
             ZStack {
-                AsyncImage(url: coverURL, context: context, placeholder: {
+                AsyncImage(url: coverURL, placeholder: {
                     ProgressView()
                         .clipped()
                 }, image: { img in

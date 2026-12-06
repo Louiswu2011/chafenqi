@@ -35,12 +35,9 @@ struct chafenqiApp: App {
     
     @Environment(\.scenePhase) var scenePhase
     
-    let cacheController = CacheController.shared
-    
     var body: some Scene {
         WindowGroup {
             rootContent
-                .environment(\.managedObjectContext, cacheController.container.viewContext)
                 .onOpenURL { url in
                     if url.action == .refresh {
                         currentTab = .home

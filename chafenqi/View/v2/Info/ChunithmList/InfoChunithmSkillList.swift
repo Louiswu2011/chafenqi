@@ -22,12 +22,11 @@ struct InfoSkillList: View {
 }
 
 struct InfoSkillItem: View {
-    @Environment(\.managedObjectContext) var context
     var skill: UserChunithmSkillEntry
     
     var body: some View {
         HStack {
-            AsyncImage(url: URL(string: skill.url)!, context: context, placeholder: {
+            AsyncImage(url: URL(string: skill.url)!, placeholder: {
                 ProgressView()
             }, image: { img in
                 Image(uiImage: img)

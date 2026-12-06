@@ -6,12 +6,10 @@
 //
 
 import SwiftUI
-import CoreData
 import AlertToast
 
 struct RecentDetail: View {
     @Environment(\.colorScheme) var colorScheme
-    @Environment(\.managedObjectContext) var context
     
     @ObservedObject var user: CFQNUser
     @ObservedObject var alertToast = AlertToastModel.shared
@@ -162,7 +160,6 @@ struct RecentDetail: View {
 }
 
 struct RecentBaseDetail: View {
-    @Environment(\.managedObjectContext) var context
     
     @ObservedObject var alertToast = AlertToastModel.shared
     
@@ -193,10 +190,7 @@ struct RecentBaseDetail: View {
                     .contextMenu {
                         Button {
                             Task {
-                                let fetchRequest = CoverCache.fetchRequest()
-                                fetchRequest.predicate = NSPredicate(format: "imageUrl == %@", coverUrl.absoluteString)
-                                let matches = try? context.fetch(fetchRequest)
-                                if let match = matches?.first?.image, let image = UIImage(data: match) {
+                                if let image = await CoverImageStore.shared.storedImage(for: coverUrl) {
                                     UIImageWriteToSavedPhotosAlbum(image, nil, nil, nil)
                                     alertToast.toast = AlertToast(displayMode: .hud, type: .complete(.green), title: "保存成功")
                                 }

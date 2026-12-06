@@ -9,7 +9,6 @@ import SwiftUI
 import ColorKit
 
 struct CharacterCapsule: View {
-    @Environment(\.managedObjectContext) var context
     @State var imageURL: String
     @State var level: String
     
@@ -24,7 +23,7 @@ struct CharacterCapsule: View {
                     .foregroundColor(didLoad ? Color(uiColor: dominantColors[2]).opacity(0.6) : .clear)
                     .frame(width: 80, height: 125)
                 VStack {
-                    AsyncImage(url: URL(string: imageURL)!, context: context, placeholder: {
+                    AsyncImage(url: URL(string: imageURL)!, placeholder: {
                         ProgressView()
                     }, image: { img in
                         let _ = DispatchQueue.main.async {

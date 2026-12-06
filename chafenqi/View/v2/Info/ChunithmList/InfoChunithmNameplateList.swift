@@ -8,7 +8,6 @@
 import SwiftUI
 
 struct InfoChunithmNameplateList: View {
-    @Environment(\.managedObjectContext) var context
     var list = [UserChunithmNameplateEntry]()
     
     @State private var image = [String: UIImage]()
@@ -20,7 +19,7 @@ struct InfoChunithmNameplateList: View {
                     HStack {
                         Spacer()
                         VStack(alignment: .center) {
-                            AsyncImage(url: URL(string: nameplate.url)!, context: context, placeholder: {
+                            AsyncImage(url: URL(string: nameplate.url)!, placeholder: {
                                 ProgressView()
                             }, image: { img in
                                 let _ = DispatchQueue.main.async {

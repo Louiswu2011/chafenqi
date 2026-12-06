@@ -29,7 +29,6 @@ let maiRankDesc = ["SSS+", "SSS", "SS+", "SS", "S+", "S", "其他"]
 let maiStatusDesc = ["AP+", "AP", "FC+", "FC", "Clear"]
 
 struct PlayerMaimaiInfoView: View {
-    @Environment(\.managedObjectContext) var context
     @ObservedObject var user: CFQNUser
     
     @State private var currentLoadout: [UserMaimaiCharacterEntry] = []
@@ -40,7 +39,7 @@ struct PlayerMaimaiInfoView: View {
     var body: some View {
         ScrollView {
             if user.isPremium && !user.maimai.extra.nameplates.isEmpty {
-//                AsyncImage(url: URL(string: user.maimai.extra.frames.first { $0.selected  == 1 }!.image)!, context: context, placeholder: {
+//                AsyncImage(url: URL(string: user.maimai.extra.frames.first { $0.selected  == 1 }!.image)!, placeholder: {
 //                    ProgressView()
 //                }, image: { img in
 //                    let _ = DispatchQueue.main.async {
@@ -54,7 +53,7 @@ struct PlayerMaimaiInfoView: View {
                 VStack(spacing: 5) {
                     ZStack {
                         VStack(alignment: .trailing) {
-                            AsyncImage(url: URL(string: user.maimai.extra.nameplates.first { $0.current }!.url)!, context: context, placeholder: {
+                            AsyncImage(url: URL(string: user.maimai.extra.nameplates.first { $0.current }!.url)!, placeholder: {
                                 ProgressView()
                             }, image: { img in
                                 let _ = DispatchQueue.main.async {
@@ -98,7 +97,7 @@ struct PlayerMaimaiInfoView: View {
                         
                         HStack {
                             if let charUrl = URL(string: user.maimai.info.last?.charUrl ?? "") {
-                                AsyncImage(url: charUrl, context: context, placeholder: {
+                                AsyncImage(url: charUrl, placeholder: {
                                     ProgressView()
                                 }, image: { img in
                                     let _ = DispatchQueue.main.async {

@@ -6,11 +6,9 @@
 //
 
 import SwiftUI
-import CoreData
 
 struct SongCoverView: View {
     @Environment(\.colorScheme) var colorScheme
-    @Environment(\.managedObjectContext) var context
     
     var coverURL: URL
     var size: CGFloat
@@ -23,7 +21,7 @@ struct SongCoverView: View {
     var body: some View {
         ZStack {
             if (withShadow) {
-                AsyncImage(url: coverURL, context: context, placeholder: {
+                AsyncImage(url: coverURL, placeholder: {
                     ProgressView()
                 }, image: {
                     Image(uiImage: $0)
@@ -35,7 +33,7 @@ struct SongCoverView: View {
                 .cornerRadius(cornerRadius)
                 .shadow(color: switchShadowColor ? (colorScheme == .dark ? Color.white.opacity(0.33) : Color.black.opacity(0.33)) : Color.black.opacity(0.33), radius: 5)
             } else {
-                AsyncImage(url: coverURL, context: context, placeholder: {
+                AsyncImage(url: coverURL, placeholder: {
                     ProgressView()
                 }, image: {
                     Image(uiImage: $0)

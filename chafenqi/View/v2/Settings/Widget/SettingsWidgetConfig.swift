@@ -6,7 +6,6 @@
 //
 
 import SwiftUI
-import CoreData
 import WidgetKit
 
 enum WidgetBackgroundOption: String, CaseIterable, Identifiable, Hashable {

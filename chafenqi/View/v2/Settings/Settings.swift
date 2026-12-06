@@ -15,7 +15,6 @@ struct Settings: View {
     
     @ObservedObject var toastManager = AlertToastManager.shared
     @ObservedObject var alertToast = AlertToastModel.shared
-    @ObservedObject var cacheController = CacheController.shared
     
     @ObservedObject var user: CFQNUser
     
@@ -174,8 +173,8 @@ struct Settings: View {
                 }
                 Button {
                     let purgeCacheAlert = Alert(title: Text("确定要清空吗？"), message: Text("将清空所有图片缓存，该操作不可逆。"), primaryButton: .cancel(Text("取消")), secondaryButton: .destructive(Text("清空"), action: {
-                        DispatchQueue.main.async {
-                            cacheController.clearCache()
+                        Task {
+                            await CacheController.shared.clearCache()
                         }
                     }))
                     alertToast.alert = purgeCacheAlert

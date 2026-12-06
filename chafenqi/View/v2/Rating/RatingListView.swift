@@ -8,7 +8,6 @@
 import SwiftUI
 
 struct RatingListView: View {
-    @Environment(\.managedObjectContext) var context
     @ObservedObject var user: CFQNUser
     
     @State private var image: UIImage? = nil

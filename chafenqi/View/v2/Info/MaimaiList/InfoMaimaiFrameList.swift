@@ -8,7 +8,6 @@
 import SwiftUI
 
 struct InfoMaimaiFrameList: View {
-    @Environment(\.managedObjectContext) var context
     var list: [UserMaimaiFrameEntry]
     
     @State var group = [String: [UserMaimaiFrameEntry]]()
@@ -36,14 +35,13 @@ struct InfoMaimaiFrameList: View {
 }
 
 struct InfoMaimaiFrameEntry: View {
-    @Environment(\.managedObjectContext) var context
     var frame: UserMaimaiFrameEntry
     
     @State var image = UIImage()
     
     var body: some View {
         VStack {
-            AsyncImage(url: URL(string: frame.url)!, context: context, placeholder: {
+            AsyncImage(url: URL(string: frame.url)!, placeholder: {
                 ProgressView()
             }, image: { img in
                 Image(uiImage: img)

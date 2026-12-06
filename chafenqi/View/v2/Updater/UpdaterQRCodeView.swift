@@ -7,7 +7,6 @@
 
 import SwiftUI
 import AlertToast
-import CoreData
 
 struct UpdaterQRCodeView: View {
     @State private var toastModel = AlertToastModel.shared
