@@ -108,16 +108,8 @@ private struct LeaderboardPinnedSelfBar: View {
     let displayName: String
     let scoreText: String
     let grade: String
-    let gapText: String?
     let theme: SongGameTheme
     let onTap: () -> Void
-
-    private var subtitleText: String {
-        if let gapText {
-            return "我的排名 · \(gapText)"
-        }
-        return "我的排名 · 榜首"
-    }
 
     var body: some View {
         let cardShape = RoundedRectangle(cornerRadius: 18, style: .continuous)
@@ -127,19 +119,12 @@ private struct LeaderboardPinnedSelfBar: View {
                 LeaderboardRankBadge(rank: rank, isSelf: true, theme: theme)
                     .fixedSize()
 
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(displayName)
-                        .font(.subheadline.weight(.bold))
-                        .foregroundStyle(.primary)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-
-                    Text(subtitleText)
-                        .font(.caption2.monospacedDigit())
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
+                Text(displayName)
+                    .font(.subheadline.weight(.bold))
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .frame(maxWidth: .infinity, alignment: .leading)
 
                 HStack(spacing: 6) {
                     Text(scoreText)
@@ -152,7 +137,7 @@ private struct LeaderboardPinnedSelfBar: View {
                 .fixedSize()
             }
             .padding(.horizontal, 14)
-            .padding(.vertical, 12)
+            .padding(.vertical, 13)
             .background {
                 cardShape
                     .fill(.ultraThinMaterial)
@@ -253,15 +238,11 @@ struct MaimaiLeaderboardView: View {
                     let entry = leaderboard[rank - 1]
                     let displayName = (entry.nickname.isEmpty ? entry.username : entry.nickname)
                         .transformingHalfwidthFullwidth()
-                    let topGap: String? = rank > 1
-                        ? leaderboard.first.map { String(format: "距榜首 -%.4f%%", max(0, $0.achievements - entry.achievements)) }
-                        : nil
                     LeaderboardPinnedSelfBar(
                         rank: rank,
                         displayName: displayName,
                         scoreText: SongDetailLogic.formatMaimaiScore(entry.achievements),
                         grade: entry.rateString,
-                        gapText: topGap,
                         theme: theme
                     ) {
                         jumpTrigger += 1
@@ -384,15 +365,11 @@ struct ChunithmLeaderboardView: View {
                     let displayName = (entry.nickname.isEmpty ? entry.username : entry.nickname)
                         .transformingHalfwidthFullwidth()
                     let rankStr = chunithmGradeString(for: entry)
-                    let topGap: String? = rank > 1
-                        ? leaderboard.first.map { "距榜首 -\(SongDetailLogic.formatChunithmScore(max(0, $0.score - entry.score)))" }
-                        : nil
                     LeaderboardPinnedSelfBar(
                         rank: rank,
                         displayName: displayName,
                         scoreText: SongDetailLogic.formatChunithmScore(entry.score),
                         grade: rankStr,
-                        gapText: topGap,
                         theme: theme
                     ) {
                         jumpTrigger += 1

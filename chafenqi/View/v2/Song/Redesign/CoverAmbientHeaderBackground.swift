@@ -230,16 +230,18 @@ struct CoverAmbientHeaderBackground: View {
     }
 
     var body: some View {
-        // Color.clear.overlay guarantees scaledToFill never expands ZStack width beyond screen width.
+        // Keep the ambient artwork at a fixed 440pt size anchored to top and only animate
+        // the clipping height so scaledToFill never rescales or double-jumps mid-transition.
         Color.clear
             .frame(height: height)
-            .overlay {
+            .overlay(alignment: .top) {
                 ZStack(alignment: .top) {
                     if let ambientImage {
                         Image(uiImage: ambientImage)
                             .resizable()
                             .interpolation(.high)
                             .scaledToFill()
+                            .frame(height: 440)
                             .opacity(colorScheme == .dark ? 0.72 : 0.68)
                     } else {
                         LinearGradient(
@@ -250,6 +252,7 @@ struct CoverAmbientHeaderBackground: View {
                             startPoint: .top,
                             endPoint: .bottom
                         )
+                        .frame(height: 440)
                     }
 
                     LinearGradient(
@@ -271,6 +274,7 @@ struct CoverAmbientHeaderBackground: View {
                         startPoint: .top,
                         endPoint: .bottom
                     )
+                    .frame(height: height)
                 }
             }
             .clipped()

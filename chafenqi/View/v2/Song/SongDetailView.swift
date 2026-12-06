@@ -15,13 +15,6 @@ private enum SongDisplayMode: Equatable {
     }
 }
 
-private struct CompactHeaderHeightPreferenceKey: PreferenceKey {
-    static var defaultValue: CGFloat = 96
-    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
-        value = nextValue()
-    }
-}
-
 struct SongDetailView: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.openURL) private var openURL
@@ -46,11 +39,12 @@ struct SongDetailView: View {
     @State private var cachedChuBestByDiff: [Int: UserChunithmBestScoreEntry]
     @State private var cachedMaiRecentByDiff: [Int: UserMaimaiRecentScores]
     @State private var cachedChuRecentByDiff: [Int: UserChunithmRecentScores]
+    @State private var cachedMaiHistoryByDiff: [Int: SongHistorySummary<UserMaimaiRecentScoreEntry>]
+    @State private var cachedChuHistoryByDiff: [Int: SongHistorySummary<UserChunithmRecentScoreEntry>]
 
     @StateObject private var coverLoader: CoverArtworkLoader
     @Namespace private var heroNamespace
 
-    @State private var compactHeaderHeight: CGFloat = 96
     @State private var showInlineTitle = false
     @State private var isSyncingFav = false
     @State private var loved = false
@@ -130,6 +124,8 @@ struct SongDetailView: View {
         _cachedChuBestByDiff = State(initialValue: chuBestMap)
         _cachedMaiRecentByDiff = State(initialValue: maiRecentMap)
         _cachedChuRecentByDiff = State(initialValue: chuRecentMap)
+        _cachedMaiHistoryByDiff = State(initialValue: maiRecentMap.mapValues { SongHistorySummary.maimai($0) })
+        _cachedChuHistoryByDiff = State(initialValue: chuRecentMap.mapValues { SongHistorySummary.chunithm($0) })
         _coverLoader = StateObject(wrappedValue: CoverArtworkLoader(initialURL: initialURL))
 
         let playedIndices: Set<Int> = maiSong != nil ? Set(maiBestMap.keys) : Set(chuBestMap.keys)
@@ -242,8 +238,8 @@ struct SongDetailView: View {
 
     private var transitionAnimation: Animation {
         reduceMotion
-            ? .easeInOut(duration: 0.22)
-            : .spring(response: 0.42, dampingFraction: 0.86)
+            ? .easeInOut(duration: 0.20)
+            : .spring(response: 0.36, dampingFraction: 1.0)
     }
 
     // MARK: - Body
@@ -257,9 +253,8 @@ struct SongDetailView: View {
                 ambientImage: coverLoader.ambientImage,
                 palette: coverLoader.palette,
                 theme: theme,
-                height: displayMode.isStats ? 240 : 420
+                height: displayMode.isStats ? 230 : 420
             )
-            .animation(transitionAnimation, value: displayMode.isStats)
 
             GeometryReader { screenProxy in
                 ScrollViewReader { scrollProxy in
@@ -269,27 +264,19 @@ struct SongDetailView: View {
                                 .frame(height: 0)
                                 .id("songDetailTop")
 
-                            // Single persistent hero header: Cover, Title, Artist NEVER leave the tree,
-                            // so shrinking 184 -> 64 and gliding center -> top-left runs natively at 120fps.
+                            // Only the cover shrinks & glides (184 -> 64); text stays crisp in-place with zero blur.
                             persistentHeroHeader
                                 .padding(.horizontal, 16)
                                 .padding(.top, 8)
                                 .padding(.bottom, displayMode.isStats ? 12 : 0)
                                 .frame(maxWidth: 680)
                                 .frame(maxWidth: .infinity)
-                                .background(
-                                    GeometryReader { headerGeo in
-                                        Color.clear.preference(
-                                            key: CompactHeaderHeightPreferenceKey.self,
-                                            value: displayMode.isStats ? headerGeo.size.height : compactHeaderHeight
-                                        )
-                                    }
-                                )
 
                             if !displayMode.isStats {
                                 overviewLowerContent(scrollProxy: scrollProxy)
-                                    .transition(.opacity.combined(with: .offset(y: 16)))
+                                    .transition(.opacity)
                             } else {
+                                let statsHeight = max(320, screenProxy.size.height - 88)
                                 SongStatsPagerContent(
                                     user: user,
                                     maiSong: activeMaiSong,
@@ -301,23 +288,14 @@ struct SongDetailView: View {
                                     maiRecordsForDiff: currentMaiRecentEntries,
                                     chuRecordsForDiff: currentChuRecentEntries
                                 )
-                                .frame(
-                                    maxWidth: .infinity,
-                                    minHeight: max(320, screenProxy.size.height - compactHeaderHeight),
-                                    maxHeight: max(320, screenProxy.size.height - compactHeaderHeight)
-                                )
-                                .transition(.opacity.combined(with: .offset(y: 20)))
+                                .frame(maxWidth: .infinity, minHeight: statsHeight, maxHeight: statsHeight)
+                                .transition(.opacity)
                                 .simultaneousGesture(leftEdgeBackGesture)
                             }
                         }
                     }
                     .scrollDisabled(displayMode.isStats)
                     .coordinateSpace(name: "songDetailScroll")
-                    .onPreferenceChange(CompactHeaderHeightPreferenceKey.self) { height in
-                        if height > 60 {
-                            compactHeaderHeight = height
-                        }
-                    }
                 }
             }
         }
@@ -337,11 +315,6 @@ struct SongDetailView: View {
                         accessibilityLabel: "返回歌曲详情",
                         action: returnToOverview
                     )
-                }
-
-                ToolbarItem(placement: .principal) {
-                    Text(activeStatsTab.title)
-                        .font(.headline)
                 }
 
                 ToolbarItem(placement: .topBarTrailing) {
@@ -438,15 +411,16 @@ struct SongDetailView: View {
         )
     }
 
-    // MARK: - Single Persistent Hero Header (120fps AnyLayout Morph)
+    // MARK: - Persistent Cover Header (Only Cover Shrinks & Glides; Text Stays Crisp)
 
     private var persistentHeroHeader: some View {
         let isCompact = displayMode.isStats
-        let heroLayout = isCompact
-            ? AnyLayout(HStackLayout(alignment: .center, spacing: 14))
-            : AnyLayout(VStackLayout(alignment: .center, spacing: 0))
 
-        return heroLayout {
+        return HStack(alignment: .center, spacing: isCompact ? 14 : 0) {
+            if !isCompact {
+                Spacer(minLength: 0)
+            }
+
             SongArtworkView(
                 image: coverLoader.image,
                 size: isCompact ? 64 : 184,
@@ -460,16 +434,52 @@ struct SongDetailView: View {
                 }
             }
 
-            VStack(alignment: isCompact ? .leading : .center, spacing: isCompact ? 3 : 4) {
+            if isCompact {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(title)
+                        .font(.headline.bold())
+                        .lineLimit(2)
+                        .minimumScaleFactor(0.85)
+                        .contextMenu {
+                            Button(action: copyTitle) {
+                                Label("复制曲名", systemImage: "doc.on.doc")
+                            }
+                        }
+
+                    Text(artist)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+
+                    if let currentOption {
+                        SongDifficultyPill(option: currentOption, theme: theme)
+                            .padding(.top, 2)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .transition(.opacity)
+            } else {
+                Spacer(minLength: 0)
+            }
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    // MARK: - Overview Lower Sections
+
+    @ViewBuilder
+    private func overviewLowerContent(scrollProxy: ScrollViewProxy) -> some View {
+        VStack(spacing: 16) {
+            VStack(spacing: 0) {
                 Text(title)
-                    .font(isCompact ? .headline.bold() : .title2.bold())
-                    .multilineTextAlignment(isCompact ? .leading : .center)
+                    .font(.title2.bold())
+                    .multilineTextAlignment(.center)
                     .lineLimit(2)
                     .minimumScaleFactor(0.85)
-                    .padding(.top, isCompact ? 0 : 14)
+                    .padding(.top, 14)
                     .background(
                         GeometryReader { proxy in
-                            let passed = !isCompact && proxy.frame(in: .named("songDetailScroll")).maxY < 24
+                            let passed = proxy.frame(in: .named("songDetailScroll")).maxY < 24
                             Color.clear
                                 .onAppear {
                                     if showInlineTitle != passed {
@@ -493,24 +503,8 @@ struct SongDetailView: View {
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
+                    .padding(.top, 4)
 
-                if isCompact, let currentOption {
-                    SongDifficultyPill(option: currentOption, theme: theme)
-                        .padding(.top, 2)
-                        .heroMatched("diff", in: heroNamespace, properties: .frame, enabled: !reduceMotion)
-                }
-            }
-            .frame(maxWidth: isCompact ? .infinity : nil, alignment: isCompact ? .leading : .center)
-        }
-        .frame(maxWidth: .infinity, alignment: isCompact ? .leading : .center)
-    }
-
-    // MARK: - Overview Lower Sections
-
-    @ViewBuilder
-    private func overviewLowerContent(scrollProxy: ScrollViewProxy) -> some View {
-        VStack(spacing: 16) {
-            VStack(spacing: 0) {
                 metaCapsulesRow
                     .padding(.top, 10)
 
@@ -893,7 +887,7 @@ struct SongDetailView: View {
                 }
                 .padding(.vertical, 4)
             } else if isMaimai {
-                let summary = SongHistorySummary.maimai(currentMaiRecentEntries)
+                let summary = cachedMaiHistoryByDiff[selectedLevelIndex] ?? SongHistorySummary.maimai([])
                 if summary.playCount == 0 {
                     emptyHistoryInlineView
                 } else {
@@ -903,6 +897,7 @@ struct SongDetailView: View {
                         isMaimai: true,
                         interactive: false
                     )
+                    .transaction { $0.animation = nil }
                     Divider()
                     ForEach(Array(summary.recentPreview.enumerated()), id: \.offset) { index, record in
                         NavigationLink {
@@ -931,7 +926,7 @@ struct SongDetailView: View {
                     }
                 }
             } else {
-                let summary = SongHistorySummary.chunithm(currentChuRecentEntries)
+                let summary = cachedChuHistoryByDiff[selectedLevelIndex] ?? SongHistorySummary.chunithm([])
                 if summary.playCount == 0 {
                     emptyHistoryInlineView
                 } else {
@@ -941,6 +936,7 @@ struct SongDetailView: View {
                         isMaimai: false,
                         interactive: false
                     )
+                    .transaction { $0.animation = nil }
                     Divider()
                     ForEach(Array(summary.recentPreview.enumerated()), id: \.offset) { index, record in
                         NavigationLink {
@@ -991,7 +987,7 @@ struct SongDetailView: View {
     // MARK: - Comments Card
 
     private var commentsCard: some View {
-        let latestComments = Array(comments.sorted { $0.timestamp > $1.timestamp }.prefix(2))
+        let latestComments = Array(comments.prefix(2))
 
         return VStack(alignment: .leading, spacing: 12) {
             HStack {
@@ -1248,6 +1244,7 @@ struct SongDetailView: View {
             }
             cachedMaiBestByDiff = bestMap
             cachedMaiRecentByDiff = recentMap
+            cachedMaiHistoryByDiff = recentMap.mapValues { SongHistorySummary.maimai($0) }
         } else if let song = chuSong {
             cachedDifficultyOptions = SongDifficultyOption.chunithmOptions(for: song)
             cachedSiblingMaiSong = nil
@@ -1261,6 +1258,7 @@ struct SongDetailView: View {
             }
             cachedChuBestByDiff = bestMap
             cachedChuRecentByDiff = recentMap
+            cachedChuHistoryByDiff = recentMap.mapValues { SongHistorySummary.chunithm($0) }
         }
     }
 
@@ -1399,7 +1397,7 @@ struct SongDetailView: View {
                 musicId: commentMusicId
             )
             guard !Task.isCancelled else { return }
-            comments = loaded
+            comments = loaded.sorted { $0.timestamp > $1.timestamp }
         } catch {
             print("[SongDetailView] Failed to load comments:", error)
         }

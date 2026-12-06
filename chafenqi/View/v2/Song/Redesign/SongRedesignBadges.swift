@@ -149,7 +149,7 @@ struct DifficultyStripView: View {
         let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
 
         Button {
-            withAnimation(reduceMotion ? .easeInOut(duration: 0.15) : .spring(response: 0.28, dampingFraction: 0.85)) {
+            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.16)) {
                 selectedLevelIndex = option.levelIndex
             }
         } label: {
@@ -173,24 +173,13 @@ struct DifficultyStripView: View {
             .frame(height: 48)
             .background {
                 if isSelected {
-                    shape
-                        .fill(baseColor)
-                        .shadow(color: baseColor.opacity(0.28), radius: 6, y: 3)
+                    shape.fill(baseColor)
                 } else {
                     shape
-                        .fill(.ultraThinMaterial)
+                        .fill(Color(.secondarySystemGroupedBackground).opacity(colorScheme == .dark ? 0.72 : 0.78))
                         .overlay(shape.fill(baseColor.opacity(colorScheme == .dark ? 0.22 : 0.14)))
-                        .overlay(shape.strokeBorder(baseColor.opacity(0.32), lineWidth: 0.5))
+                        .overlay(shape.strokeBorder(baseColor.opacity(0.30), lineWidth: 0.5))
                 }
-            }
-            .heroMatched(
-                "diff",
-                in: heroNamespace,
-                properties: .frame,
-                enabled: isSelected && !reduceMotion
-            )
-            .if(!isSelected) { view in
-                view.transition(.opacity)
             }
         }
         .buttonStyle(.plain)
