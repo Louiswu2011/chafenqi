@@ -118,6 +118,9 @@ struct MaimaiChartPreviewView: View {
     @State private var remote: RemoteLaunch?
     @State private var statusText = "下载谱面…"
     @State private var skinDownloading = false
+    @State private var audioPercent: Int?
+    @State private var audioSkipped = false
+    @State private var audioTask: Task<URL, Error>?
     @State private var attempt = 0
 
     /// 远程模式下载完成后的加载信息。
@@ -125,6 +128,7 @@ struct MaimaiChartPreviewView: View {
         var url: URL
         var readAccessURL: URL
         var scripts: [WKUserScript]
+        var silent = false
     }
 
     private var playerDirectory: URL? {
@@ -157,11 +161,25 @@ struct MaimaiChartPreviewView: View {
                 if loading {
                     ProgressView().progressViewStyle(.circular).tint(.white)
                 }
+                if launch.silent {
+                    Text("无音频")
+                        .font(.caption)
+                        .foregroundColor(.white)
+                        .padding(.horizontal, 8).padding(.vertical, 3)
+                        .background(Color.black.opacity(0.6), in: Capsule())
+                        .padding(.trailing, 12)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                        .allowsHitTesting(false)
+                }
             } else if params.remote && errorText == nil {
                 VStack(spacing: 16) {
                     ProgressView().progressViewStyle(.circular).tint(.white)
                     Text(statusText).foregroundColor(.white)
                     if skinDownloading { Text("下载皮肤…").foregroundColor(.white) }
+                    if audioPercent != nil && !audioSkipped {
+                        Button("跳过") { skipAudio() }
+                            .buttonStyle(.bordered)
+                    }
                     Button("返回") { presentationMode.wrappedValue.dismiss() }
                         .buttonStyle(.bordered)
                 }
@@ -193,6 +211,7 @@ struct MaimaiChartPreviewView: View {
             if params.bench { UIApplication.shared.isIdleTimerDisabled = true }
         }
         .onDisappear {
+            audioTask?.cancel()
             controller.pause()
             controller.restoreAudioSession()
             if params.bench { UIApplication.shared.isIdleTimerDisabled = false }
@@ -208,25 +227,45 @@ struct MaimaiChartPreviewView: View {
         guard let bundleDir = playerDirectory else { errorText = "预览资源缺失"; return }
         let store = Self.sharedStore
         let musicId = params.musicId
+        audioSkipped = false
+        audioPercent = nil
+        let audioTask = Task { try await store.audioFile(musicId: musicId) { progress in
+            Task { @MainActor in
+                statusText = "下载音频 \(Int(progress * 100))%"
+                audioPercent = Int(progress * 100)
+            }
+        } }
+        self.audioTask = audioTask
+        defer { audioTask.cancel() }
         do {
             async let chart = store.chartText(musicId: musicId)
-            async let audio = store.audioFile(musicId: musicId) { progress in
-                Task { @MainActor in statusText = "下载音频 \(Int(progress * 100))%" }
-            }
             async let skin = store.skinDirectory(onDownloading: {
                 Task { @MainActor in skinDownloading = true }
             })
-            let (text, audioURL) = try await (chart, audio)
+            let text = try await chart
             let skinDir = await skin
             skinDownloading = false
+            // 音频：跳过或服务器没有音频时，用静音替身进入预览。
+            var audioURL: URL?
+            do { audioURL = try await audioTask.value }
+            catch MaimaiPreviewError.notFound { audioURL = nil }
+            catch is CancellationError {
+                if !audioSkipped { return }
+            }
             let root = MaimaiPreviewResourceStore.defaultRootDirectory
             let player = try MaimaiPreviewResourceStore.stagePlayer(from: bundleDir, into: root, skinDirectory: skinDir)
+            var scripts: [WKUserScript] = []
+            if audioURL == nil {
+                let duration = MaimaiSimaiDuration.estimate(maidata: text, levelIndex: params.levelIndex)
+                scripts.append(WKUserScript(source: MaimaiChartPreviewInjection.silentAudioScript(duration: duration),
+                                            injectionTime: .atDocumentStart, forMainFrameOnly: true))
+            }
             let source = MaimaiChartPreviewInjection.script(
                 title: params.title, musicId: musicId, type: params.type, levelIndex: params.levelIndex,
-                audio: "../audio/" + audioURL.lastPathComponent, simai: text)
-            let script = WKUserScript(source: source, injectionTime: .atDocumentStart, forMainFrameOnly: true)
+                audio: audioURL.map { "../audio/" + $0.lastPathComponent } ?? "../audio/silent.mp3", simai: text)
+            scripts.append(WKUserScript(source: source, injectionTime: .atDocumentStart, forMainFrameOnly: true))
             guard let url = params.makeURL(playerDirectory: player) else { errorText = "预览资源缺失"; return }
-            remote = RemoteLaunch(url: url, readAccessURL: root, scripts: [script])
+            remote = RemoteLaunch(url: url, readAccessURL: root, scripts: scripts, silent: audioURL == nil)
         } catch MaimaiPreviewError.notFound {
             canRetry = false
             errorText = "该谱面暂无预览"
@@ -239,6 +278,11 @@ struct MaimaiChartPreviewView: View {
     }
 
     private static let sharedStore = MaimaiPreviewResourceStore()
+
+    private func skipAudio() {
+        audioSkipped = true
+        audioTask?.cancel()
+    }
 
     private func handle(_ message: ChartPlayerMessage) {
         switch message {

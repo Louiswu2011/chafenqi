@@ -220,6 +220,10 @@ actor MaimaiPreviewResourceStore {
         return "mp3"
     }
 
+    private static func isCancellation(_ error: Error) -> Bool {
+        error is CancellationError || (error as? URLError)?.code == .cancelled || Task.isCancelled
+    }
+
     func audioFile(musicId: Int, progress: @escaping @Sendable (Double) -> Void) async throws -> URL {
         let dir = rootDirectory.appendingPathComponent("audio", isDirectory: true)
         let fm = FileManager.default
@@ -233,7 +237,7 @@ actor MaimaiPreviewResourceStore {
         let bytes: URLSession.AsyncBytes
         let response: URLResponse
         do { (bytes, response) = try await session.bytes(for: request("audio/\(musicId)")) }
-        catch { throw MaimaiPreviewError.network }
+        catch { throw Self.isCancellation(error) ? CancellationError() : MaimaiPreviewError.network }
         guard let http = response as? HTTPURLResponse else { throw MaimaiPreviewError.network }
         if http.statusCode == 404 { throw MaimaiPreviewError.notFound }
         guard http.statusCode == 200 else { throw MaimaiPreviewError.network }
@@ -252,6 +256,7 @@ actor MaimaiPreviewResourceStore {
             for try await byte in bytes {
                 buffer.append(byte)
                 if buffer.count >= 1 << 16 {
+                    try Task.checkCancellation()
                     try handle.write(contentsOf: buffer)
                     received += Int64(buffer.count)
                     buffer.removeAll(keepingCapacity: true)
@@ -270,6 +275,7 @@ actor MaimaiPreviewResourceStore {
         } catch {
             try? handle.close()
             try? fm.removeItem(at: temp)
+            if Self.isCancellation(error) { throw CancellationError() }
             throw (error as? MaimaiPreviewError) ?? MaimaiPreviewError.network
         }
         progress(1)
