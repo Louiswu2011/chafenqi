@@ -1,0 +1,4 @@
+[submodule "chafenqi/Resources/ChartPlayer"]
+	path = chafenqi/Resources/ChartPlayer
+	url = https://github.com/Louiswu2011/maimai-chart-player.git
+	branch = dist
