@@ -622,6 +622,24 @@ enum SongStatsLoadState: Equatable, Sendable {
     }
 }
 
+/// How a stats/leaderboard sub-page should render for the current difficulty.
+enum SongStatsLoadPresentation: Equatable, Sendable {
+    case fullPageLoading
+    /// Previous difficulty's content stays visible (dimmed) while the new one loads.
+    case refreshing
+    case content
+    case failed
+
+    static func resolve(hasCache: Bool, hasPreviousContent: Bool, state: SongStatsLoadState) -> SongStatsLoadPresentation {
+        if hasCache { return .content }
+        switch state {
+        case .failed: return .failed
+        case .loaded: return .content
+        case .loading: return hasPreviousContent ? .refreshing : .fullPageLoading
+        }
+    }
+}
+
 // MARK: - General Logic Helpers
 
 enum SongDetailLogic {

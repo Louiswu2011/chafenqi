@@ -94,6 +94,14 @@ struct SongStatsPagerContent: View {
 
     @State private var statLoadState: SongStatsLoadState = .loading
     @State private var leaderboardLoadState: SongStatsLoadState = .loading
+    /// True once a load succeeded and no failure happened since; lets a difficulty switch keep stale content.
+    @State private var statHasContent = false
+    @State private var leaderboardHasContent = false
+    @State private var handledRetryToken = 0
+    // Successful results cached per song + difficulty (failures are never cached).
+    @State private var statCache: [String: CFQMusicStat] = [:]
+    @State private var maiLeaderboardCache: [String: CFQMaimaiLeaderboard] = [:]
+    @State private var chuLeaderboardCache: [String: CFQChunithmLeaderboard] = [:]
     @State private var retryToken = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -149,7 +157,31 @@ struct SongStatsPagerContent: View {
         return nil
     }
 
+    private var statPresentation: SongStatsLoadPresentation {
+        SongStatsLoadPresentation.resolve(
+            hasCache: statCache[songTaskKey] != nil,
+            hasPreviousContent: statHasContent,
+            state: statLoadState
+        )
+    }
+
+    private var leaderboardPresentation: SongStatsLoadPresentation {
+        let cached = isMaimai
+            ? maiLeaderboardCache[songTaskKey] != nil
+            : chuLeaderboardCache[songTaskKey] != nil
+        return SongStatsLoadPresentation.resolve(
+            hasCache: cached,
+            hasPreviousContent: leaderboardHasContent,
+            state: leaderboardLoadState
+        )
+    }
+
     var body: some View {
+        let key = songTaskKey
+        let shownStat = statCache[key] ?? (isMaimai ? maiStat : chuStat)
+        let shownMaiLeaderboard = maiLeaderboardCache[key] ?? maiLeaderboard
+        let shownChuLeaderboard = chuLeaderboardCache[key] ?? chuLeaderboard
+
         VStack(spacing: 0) {
             SongStatsSlidingTabBar(activeTab: $activeTab)
                 .padding(.horizontal, 16)
@@ -160,10 +192,10 @@ struct SongStatsPagerContent: View {
                 switch activeTab {
                 case .leaderboard:
                     SongLeaderboardView(
-                        loadState: leaderboardLoadState,
+                        presentation: leaderboardPresentation,
                         username: user.username,
-                        maiLeaderboard: isMaimai ? maiLeaderboard : nil,
-                        chuLeaderboard: isMaimai ? nil : chuLeaderboard,
+                        maiLeaderboard: isMaimai ? shownMaiLeaderboard : nil,
+                        chuLeaderboard: isMaimai ? nil : shownChuLeaderboard,
                         theme: theme,
                         onRetry: { retryToken += 1 }
                     )
@@ -173,9 +205,9 @@ struct SongStatsPagerContent: View {
                     #endif
                 case .stats:
                     SongStatView(
-                        loadState: statLoadState,
-                        maiStat: isMaimai ? maiStat : nil,
-                        chuStat: isMaimai ? nil : chuStat,
+                        presentation: statPresentation,
+                        maiStat: isMaimai ? shownStat : nil,
+                        chuStat: isMaimai ? nil : shownStat,
                         maiEntry: maiBestEntry,
                         chuEntry: latestChuRecordForDiff,
                         chuBestEntry: chuBestEntry,
@@ -212,33 +244,61 @@ struct SongStatsPagerContent: View {
     }
 
     private func loadStatsAndLeaderboard() async {
-        statLoadState = .loading
-        leaderboardLoadState = .loading
+        let key = songTaskKey
+        let force = retryToken != handledRetryToken
+        handledRetryToken = retryToken
         let token = user.jwtToken
         let level = selectedLevelIndex
 
+        let needStat = force || statCache[key] == nil
+        let needLeaderboard = force || (isMaimai ? maiLeaderboardCache[key] == nil : chuLeaderboardCache[key] == nil)
+
+        // Cache hits: show cached data without a request or spinner.
+        if !needStat, let cached = statCache[key] {
+            if isMaimai { maiStat = cached } else { chuStat = cached }
+            statLoadState = .loaded
+            statHasContent = true
+        }
+        if !needLeaderboard {
+            if isMaimai, let cached = maiLeaderboardCache[key] { maiLeaderboard = cached }
+            if !isMaimai, let cached = chuLeaderboardCache[key] { chuLeaderboard = cached }
+            leaderboardLoadState = .loaded
+            leaderboardHasContent = true
+        }
+        guard needStat || needLeaderboard else { return }
+        if needStat { statLoadState = .loading }
+        if needLeaderboard { leaderboardLoadState = .loading }
+
         if let song = chuSong {
-            async let statTask = Self.capture {
-                try await CFQStatsServer.fetchMusicStat(authToken: token, mode: 0, musicId: song.musicID, diffIndex: level)
-            }
-            async let leaderboardTask = Self.capture {
-                try await CFQStatsServer.fetchChunithmLeaderboard(authToken: token, musicId: song.musicID, diffIndex: level)
-            }
+            async let statTask: Result<CFQMusicStat, Error>? = needStat
+                ? Self.capture { try await CFQStatsServer.fetchMusicStat(authToken: token, mode: 0, musicId: song.musicID, diffIndex: level) }
+                : nil
+            async let leaderboardTask: Result<CFQChunithmLeaderboard, Error>? = needLeaderboard
+                ? Self.capture { try await CFQStatsServer.fetchChunithmLeaderboard(authToken: token, musicId: song.musicID, diffIndex: level) }
+                : nil
             let (statResult, leaderboardResult) = await (statTask, leaderboardTask)
             guard !Task.isCancelled else { return }
-            apply(statResult, state: &statLoadState) { chuStat = $0 }
-            apply(leaderboardResult, state: &leaderboardLoadState) { chuLeaderboard = $0 }
+            if let statResult {
+                apply(statResult, state: &statLoadState, hasContent: &statHasContent) { chuStat = $0; statCache[key] = $0 }
+            }
+            if let leaderboardResult {
+                apply(leaderboardResult, state: &leaderboardLoadState, hasContent: &leaderboardHasContent) { chuLeaderboard = $0; chuLeaderboardCache[key] = $0 }
+            }
         } else if let song = maiSong {
-            async let statTask = Self.capture {
-                try await CFQStatsServer.fetchMusicStat(authToken: token, mode: 1, musicId: song.coverId, diffIndex: level, type: song.type)
-            }
-            async let leaderboardTask = Self.capture {
-                try await CFQStatsServer.fetchMaimaiLeaderboard(authToken: token, musicId: song.musicId, type: song.type, diffIndex: level)
-            }
+            async let statTask: Result<CFQMusicStat, Error>? = needStat
+                ? Self.capture { try await CFQStatsServer.fetchMusicStat(authToken: token, mode: 1, musicId: song.coverId, diffIndex: level, type: song.type) }
+                : nil
+            async let leaderboardTask: Result<CFQMaimaiLeaderboard, Error>? = needLeaderboard
+                ? Self.capture { try await CFQStatsServer.fetchMaimaiLeaderboard(authToken: token, musicId: song.musicId, type: song.type, diffIndex: level) }
+                : nil
             let (statResult, leaderboardResult) = await (statTask, leaderboardTask)
             guard !Task.isCancelled else { return }
-            apply(statResult, state: &statLoadState) { maiStat = $0 }
-            apply(leaderboardResult, state: &leaderboardLoadState) { maiLeaderboard = $0 }
+            if let statResult {
+                apply(statResult, state: &statLoadState, hasContent: &statHasContent) { maiStat = $0; statCache[key] = $0 }
+            }
+            if let leaderboardResult {
+                apply(leaderboardResult, state: &leaderboardLoadState, hasContent: &leaderboardHasContent) { maiLeaderboard = $0; maiLeaderboardCache[key] = $0 }
+            }
         }
     }
 
@@ -247,14 +307,16 @@ struct SongStatsPagerContent: View {
     }
 
     /// Success -> loaded; failure -> failed; cancellation leaves the state unchanged.
-    private func apply<T>(_ result: Result<T, Error>, state: inout SongStatsLoadState, assign: (T) -> Void) {
+    private func apply<T>(_ result: Result<T, Error>, state: inout SongStatsLoadState, hasContent: inout Bool, assign: (T) -> Void) {
         switch result {
         case .success(let value):
             assign(value)
             state = .loaded
+            hasContent = true
         case .failure(let error):
             if let mapped = SongStatsLoadState.from(error: error) {
                 state = mapped
+                hasContent = false
             }
         }
     }

@@ -6,7 +6,7 @@
 import SwiftUI
 
 struct SongLeaderboardView: View {
-    var loadState: SongStatsLoadState
+    var presentation: SongStatsLoadPresentation
     var username: String
 
     var maiLeaderboard: CFQMaimaiLeaderboard?
@@ -21,9 +21,9 @@ struct SongLeaderboardView: View {
 
     var body: some View {
         Group {
-            if loadState == .failed {
+            if presentation == .failed {
                 SongStatsLoadFailedView(onRetry: onRetry)
-            } else if loadState.isLoading {
+            } else if presentation == .fullPageLoading {
                 VStack(spacing: 12) {
                     ProgressView()
                     Text("加载排行榜中…")
@@ -59,6 +59,7 @@ struct SongLeaderboardView: View {
                 emptyLeaderboardView
             }
         }
+        .songStatsRefreshing(presentation == .refreshing)
     }
 
     private var emptyLeaderboardView: some View {

@@ -7,7 +7,7 @@ import SwiftUI
 import Charts
 
 struct SongStatView: View {
-    var loadState: SongStatsLoadState
+    var presentation: SongStatsLoadPresentation
 
     var maiStat: CFQMusicStat?
     var chuStat: CFQMusicStat?
@@ -23,9 +23,9 @@ struct SongStatView: View {
 
     var body: some View {
         Group {
-            if loadState == .failed {
+            if presentation == .failed {
                 SongStatsLoadFailedView(onRetry: onRetry)
-            } else if loadState.isLoading {
+            } else if presentation == .fullPageLoading {
                 VStack(spacing: 12) {
                     ProgressView()
                     Text("加载谱面分析中…")
@@ -57,6 +57,31 @@ struct SongStatView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
+        .songStatsRefreshing(presentation == .refreshing)
+    }
+}
+
+/// Dims stale content and shows a small spinner while the next difficulty loads.
+private struct SongStatsRefreshingModifier: ViewModifier {
+    let isRefreshing: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .opacity(isRefreshing ? 0.45 : 1)
+            .allowsHitTesting(!isRefreshing)
+            .overlay(alignment: .top) {
+                if isRefreshing {
+                    ProgressView()
+                        .padding(.top, 48)
+                }
+            }
+            .animation(.easeInOut(duration: 0.15), value: isRefreshing)
+    }
+}
+
+extension View {
+    func songStatsRefreshing(_ isRefreshing: Bool) -> some View {
+        modifier(SongStatsRefreshingModifier(isRefreshing: isRefreshing))
     }
 }
 

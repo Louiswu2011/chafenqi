@@ -399,4 +399,19 @@ final class SongDetailRedesignTests: XCTestCase {
         XCTAssertEqual(r?.index, 2)
         XCTAssertEqual(r?.rank, 2)
     }
+
+    // MARK: - SR3 load presentation
+
+    func testLoadPresentationResolve() {
+        // Failure always wins (no stale content under a failed state), unless cached for this key.
+        XCTAssertEqual(SongStatsLoadPresentation.resolve(hasCache: false, hasPreviousContent: true, state: .failed), .failed)
+        XCTAssertEqual(SongStatsLoadPresentation.resolve(hasCache: true, hasPreviousContent: false, state: .failed), .content)
+        // Cache hit never spins.
+        XCTAssertEqual(SongStatsLoadPresentation.resolve(hasCache: true, hasPreviousContent: true, state: .loading), .content)
+        // First entry: full-page spinner.
+        XCTAssertEqual(SongStatsLoadPresentation.resolve(hasCache: false, hasPreviousContent: false, state: .loading), .fullPageLoading)
+        // Switching difficulty: keep old content dimmed.
+        XCTAssertEqual(SongStatsLoadPresentation.resolve(hasCache: false, hasPreviousContent: true, state: .loading), .refreshing)
+        XCTAssertEqual(SongStatsLoadPresentation.resolve(hasCache: false, hasPreviousContent: false, state: .loaded), .content)
+    }
 }
