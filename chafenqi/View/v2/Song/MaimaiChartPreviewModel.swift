@@ -105,3 +105,31 @@ enum ChartPlayerMessage: Equatable {
         }
     }
 }
+
+// MARK: 播放器开发服务器（仅 DEBUG 调用点使用，纯逻辑不受 DEBUG 限制）
+
+/// UserDefaults 键：播放器开发服务器地址。
+let chartPlayerDevURLKey = "chartPlayerDevURL"
+
+/// 规范化开发服务器地址：去空白，补 `http://`，只接受 http/https 且有 host，保证以 `/` 结尾。
+func normalizeDevServerURL(_ raw: String) -> URL? {
+    var text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !text.isEmpty else { return nil }
+    if !text.contains("://") { text = "http://" + text }
+    guard let url = URL(string: text),
+          let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https",
+          let host = url.host, !host.isEmpty else { return nil }
+    return text.hasSuffix("/") ? url : URL(string: text + "/")
+}
+
+/// 开发模式下注入 manifest 的音频地址（同源，开发服务器转发到后端）。
+func chartPlayerDevAudioPath(musicId: Int) -> String { "/__audio/\(musicId)" }
+
+/// 当前生效的开发服务器地址；Release 构建恒为 nil。
+func currentChartPlayerDevURL() -> URL? {
+    #if DEBUG
+    return normalizeDevServerURL(UserDefaults.standard.string(forKey: chartPlayerDevURLKey) ?? "")
+    #else
+    return nil
+    #endif
+}

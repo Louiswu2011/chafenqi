@@ -71,7 +71,11 @@ struct ChartPlayerWebView: UIViewRepresentable {
         webView.isOpaque = false
         webView.backgroundColor = .black
         controller.webView = webView
-        webView.loadFileURL(url, allowingReadAccessTo: readAccessURL)
+        if url.isFileURL {
+            webView.loadFileURL(url, allowingReadAccessTo: readAccessURL)
+        } else {
+            webView.load(URLRequest(url: url))
+        }
         return webView
     }
 
@@ -143,6 +147,9 @@ struct MaimaiChartPreviewView: View {
 
     private var launch: RemoteLaunch? {
         if params.remote { return remote }
+        if let dev = currentChartPlayerDevURL(), let url = params.makeURL(playerDirectory: dev) {
+            return RemoteLaunch(url: url, readAccessURL: dev, scripts: [])
+        }
         guard let url = playerURL, let dir = playerDirectory else { return nil }
         return RemoteLaunch(url: url, readAccessURL: dir, scripts: [])
     }
@@ -224,6 +231,7 @@ struct MaimaiChartPreviewView: View {
     private func prepareRemote() async {
         guard params.remote, remote == nil, errorText == nil else { return }
         statusText = "下载谱面…"
+        let devURL = currentChartPlayerDevURL()
         guard let bundleDir = playerDirectory else { errorText = "预览资源缺失"; return }
         let store = Self.sharedStore
         let musicId = params.musicId
@@ -239,7 +247,8 @@ struct MaimaiChartPreviewView: View {
         defer { audioTask.cancel() }
         do {
             async let chart = store.chartText(musicId: musicId)
-            async let skin = store.skinDirectory(onDownloading: {
+            // 开发模式：开发服务器自带皮肤，跳过皮肤下载。
+            async let skin: URL? = devURL != nil ? nil : store.skinDirectory(onDownloading: {
                 Task { @MainActor in skinDownloading = true }
             })
             let text = try await chart
@@ -253,11 +262,13 @@ struct MaimaiChartPreviewView: View {
                 if !audioSkipped { return }
             }
             let root = MaimaiPreviewResourceStore.defaultRootDirectory
-            let player = try MaimaiPreviewResourceStore.stagePlayer(from: bundleDir, into: root, skinDirectory: skinDir)
+            let player: URL
+            if let devURL { player = devURL }
+            else { player = try MaimaiPreviewResourceStore.stagePlayer(from: bundleDir, into: root, skinDirectory: skinDir) }
             var scripts: [WKUserScript] = []
             let source = MaimaiChartPreviewInjection.script(
                 title: params.title, musicId: musicId, type: params.type, levelIndex: params.levelIndex,
-                audio: audioURL.map { "../audio/" + $0.lastPathComponent } ?? "", simai: text)
+                audio: audioURL.map { devURL != nil ? chartPlayerDevAudioPath(musicId: musicId) : "../audio/" + $0.lastPathComponent } ?? "", simai: text)
             scripts.append(WKUserScript(source: source, injectionTime: .atDocumentStart, forMainFrameOnly: true))
             var launchParams = params
             launchParams.audio = audioURL != nil
@@ -324,9 +335,17 @@ struct MaimaiChartPreviewEntry: View {
     @State private var availableLevels: [Int]?
     @State private var availabilityLoaded = false
 
+    @AppStorage(chartPlayerDevURLKey) private var devURLText = ""
+
+    private var devStatusText: String {
+        if let url = normalizeDevServerURL(devURLText) { return "开发服务器：\(url.absoluteString)" }
+        return "内置播放器"
+    }
+
     private let labels = ["Basic", "Advanced", "Expert", "Master", "Re:Master"]
 
     var body: some View {
+        VStack(spacing: 4) {
         HStack {
             Text("谱面预览（原型）")
                 .font(.system(size: 20))
@@ -357,6 +376,21 @@ struct MaimaiChartPreviewEntry: View {
             }
             .frame(width: 0, height: 0)
             .opacity(0)
+        }
+        HStack {
+            Text("播放器开发服务器")
+                .font(.footnote)
+            TextField("http://192.168.x.x:5180", text: $devURLText)
+                .font(.footnote)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .keyboardType(.URL)
+                .textFieldStyle(.roundedBorder)
+        }
+        Text(devStatusText)
+            .font(.caption2)
+            .foregroundColor(.secondary)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding([.horizontal, .top])
         .task {

@@ -203,4 +203,41 @@ final class MaimaiChartPlayerWebViewTests: XCTestCase {
         }
         XCTAssertEqual(text, "暂无该谱面的预览")
     }
+
+    // MARK: dev server
+
+    func testNormalizeDevServerURL() {
+        XCTAssertNil(normalizeDevServerURL(""))
+        XCTAssertNil(normalizeDevServerURL("   \n"))
+        XCTAssertEqual(normalizeDevServerURL("192.168.1.2:5180")?.absoluteString, "http://192.168.1.2:5180/")
+        XCTAssertEqual(normalizeDevServerURL(" http://192.168.1.2:5180/ ")?.absoluteString, "http://192.168.1.2:5180/")
+        XCTAssertEqual(normalizeDevServerURL("https://host/sub")?.absoluteString, "https://host/sub/")
+        XCTAssertNil(normalizeDevServerURL("ftp://x"))
+        XCTAssertNil(normalizeDevServerURL("http://"))
+    }
+
+    func testDevServerURLKeepsQueryItems() throws {
+        let base = try XCTUnwrap(normalizeDevServerURL("192.168.1.2:5180"))
+        let params = MaimaiChartPreviewParams(musicId: 11451, type: "DX", levelIndex: 3, debug: true, remote: true)
+        let url = try XCTUnwrap(params.makeURL(playerDirectory: base))
+        XCTAssertEqual(url.scheme, "http")
+        XCTAssertEqual(url.host, "192.168.1.2")
+        XCTAssertEqual(url.port, 5180)
+        XCTAssertEqual(url.path, "/index.html")
+        let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        let dict = Dictionary(uniqueKeysWithValues: items.map { ($0.name, $0.value ?? "") })
+        XCTAssertEqual(dict["musicId"], "11451")
+        XCTAssertEqual(dict["type"], "DX")
+        XCTAssertEqual(dict["levelIndex"], "3")
+        XCTAssertEqual(dict["debug"], "1")
+        XCTAssertNil(dict["fallback"])
+    }
+
+    func testDevServerAudioPathInInjection() {
+        XCTAssertEqual(chartPlayerDevAudioPath(musicId: 11451), "/__audio/11451")
+        let source = MaimaiChartPreviewInjection.script(title: "t", musicId: 11451, type: "DX", levelIndex: 3,
+                                                        audio: chartPlayerDevAudioPath(musicId: 11451), simai: "x")
+        // JSONSerialization 会把 "/" 转义成 "\\/"，JS 里等价。
+        XCTAssertTrue(source.replacingOccurrences(of: "\\/", with: "/").contains("\"/__audio/11451\""))
+    }
 }
