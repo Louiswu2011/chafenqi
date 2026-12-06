@@ -53,7 +53,7 @@ struct SongEntryListView: View {
             VStack(spacing: 16) {
                 VStack(spacing: 14) {
                     Image(systemName: "lock.circle.fill")
-                        .font(.system(size: 42))
+                        .font(.largeTitle)
                         .foregroundStyle(resolvedTheme.primaryColor(for: colorScheme))
 
                     Text("订阅会员解锁游玩记录")
@@ -76,6 +76,8 @@ struct SongEntryListView: View {
                                 RoundedRectangle(cornerRadius: 12, style: .continuous)
                                     .fill(resolvedTheme.primaryColor(for: colorScheme))
                             )
+                            .frame(minHeight: 44)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .padding(.top, 4)

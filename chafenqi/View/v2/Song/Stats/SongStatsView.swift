@@ -114,14 +114,8 @@ private struct SongRankDistributionCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            HStack {
-                Text("全服评级分布")
-                    .font(.headline)
-                Spacer()
-                Text("\(summary.totalPlayed) 人游玩")
-                    .font(.caption.monospacedDigit())
-                    .foregroundStyle(.secondary)
-            }
+            Text("全服评级分布")
+                .font(.headline)
 
             if summary.totalPlayed == 0 || summary.nonZeroRankSlices.isEmpty {
                 ContentUnavailableView(
@@ -163,15 +157,15 @@ private struct SongRankDistributionCard: View {
                                     .frame(width: 8, height: 8)
                                 Text(slice.rank)
                                     .font(.caption.weight(.semibold))
-                                    .frame(width: 36, alignment: .leading)
+                                    .fixedSize()
                                 Spacer(minLength: 4)
                                 Text("\(slice.count)")
                                     .font(.caption.monospacedDigit())
                                     .foregroundStyle(.secondary)
                                 Text(String(format: "%.1f%%", slice.ratio * 100))
-                                    .font(.caption2.monospacedDigit())
-                                    .foregroundStyle(.tertiary)
-                                    .frame(width: 44, alignment: .trailing)
+                                    .font(.caption.monospacedDigit())
+                                    .foregroundStyle(.secondary)
+                                    .frame(minWidth: 44, alignment: .trailing)
                             }
                         }
                     }
@@ -221,8 +215,8 @@ private struct SongRankDistributionCard: View {
                         HStack(spacing: 6) {
                             if !summary.highestPlayerDisplay.isEmpty {
                                 Text(summary.highestPlayerDisplay.transformingHalfwidthFullwidth())
-                                    .font(.caption2)
-                                    .foregroundStyle(.tertiary)
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
                                     .lineLimit(1)
                             }
                             Text("全服最高分")
@@ -244,7 +238,8 @@ private struct SongRankDistributionCard: View {
     }
 
     private func rankColor(for index: Int) -> Color {
-        chunithmRankColor[index] ?? theme.primaryColor(for: colorScheme)
+        guard index < 6 else { return Color(.systemGray3) }
+        return SongRankDistributionPalette.rgb(index: index, theme: theme, colorScheme: colorScheme).swiftUIColor
     }
 
     private func formattedScore(_ value: Double?) -> String {

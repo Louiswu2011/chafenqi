@@ -644,6 +644,23 @@ struct SongRankMedalStyle: Equatable, Sendable {
     }
 }
 
+/// Rank-distribution chart colours: one hue (the game's primary), ordered deep to light for SSS+ ... S.
+enum SongRankDistributionPalette {
+    /// Per step: (black mix, white mix) applied to the primary colour.
+    private static let mixes: [(black: Double, white: Double)] = [
+        (0.45, 0), (0.22, 0), (0, 0), (0, 0.26), (0, 0.46), (0, 0.64)
+    ]
+
+    static func rgb(index: Int, theme: SongGameTheme, colorScheme: ColorScheme) -> SongRGBColor {
+        let base = theme.primaryRGB(for: colorScheme)
+        let mix = mixes[min(max(index, 0), mixes.count - 1)]
+        func blend(_ c: Double) -> Double {
+            (c * (1 - mix.black)) + (1 - c) * mix.white
+        }
+        return SongRGBColor(r: blend(base.r), g: blend(base.g), b: blend(base.b))
+    }
+}
+
 /// How a stats/leaderboard sub-page should render for the current difficulty.
 enum SongStatsLoadPresentation: Equatable, Sendable {
     case fullPageLoading

@@ -431,4 +431,20 @@ final class SongDetailRedesignTests: XCTestCase {
         }
         XCTAssertNil(SongRankMedalStyle.style(for: 4))
     }
+
+    // MARK: - SR16 distribution palette
+
+    func testDistributionPaletteIsOrderedAndDistinguishable() {
+        for theme in [SongGameTheme.maimai, .chunithm] {
+            for scheme in [ColorScheme.light, .dark] {
+                let colors = (0..<6).map { SongRankDistributionPalette.rgb(index: $0, theme: theme, colorScheme: scheme) }
+                for i in 1..<colors.count {
+                    XCTAssertGreaterThanOrEqual(
+                        colors[i].relativeLuminance - colors[i - 1].relativeLuminance, 0.04,
+                        "adjacent steps must be distinguishable (\(theme), \(scheme), \(i))"
+                    )
+                }
+            }
+        }
+    }
 }

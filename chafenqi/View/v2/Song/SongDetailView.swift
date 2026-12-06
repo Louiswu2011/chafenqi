@@ -933,6 +933,8 @@ private struct SongDetailScreen: View {
                             .padding(.horizontal, 12)
                             .padding(.vertical, 6)
                             .background(Capsule().fill(theme.softTintColor(for: colorScheme)))
+                            .frame(minHeight: 44)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                 }

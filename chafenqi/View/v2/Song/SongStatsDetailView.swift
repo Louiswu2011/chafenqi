@@ -4,7 +4,6 @@
 //
 
 import SwiftUI
-import AlertToast
 
 enum SongStatsTab: Int, CaseIterable, Identifiable, Hashable {
     case leaderboard = 0
@@ -25,6 +24,7 @@ enum SongStatsTab: Int, CaseIterable, Identifiable, Hashable {
 /// Segmented pill bar; the thumb position is driven only by the active tab.
 struct SongStatsSlidingTabBar: View {
     @Environment(\.colorScheme) private var colorScheme
+    @ScaledMetric(relativeTo: .subheadline) private var barHeight: CGFloat = 36
 
     @Binding var activeTab: SongStatsTab
 
@@ -71,8 +71,7 @@ struct SongStatsSlidingTabBar: View {
     }
 }
 
-/// Tap-to-switch 3-tab body (排行榜 / 谱面分析 / 游玩记录) used inside SongDetailView's persistent hero container
-/// and standalone SongStatsDetailView.
+/// Tap-to-switch 3-tab body (排行榜 / 谱面分析 / 游玩记录) used inside SongDetailView's persistent hero container.
 struct SongStatsPagerContent: View {
     @ObservedObject var user: CFQNUser
     var maiSong: MaimaiSongData?
@@ -336,196 +335,6 @@ struct SongStatsPagerContent: View {
                 state = mapped
                 hasContent = false
             }
-        }
-    }
-}
-
-/// Backward-compatible standalone entry shell.
-struct SongStatsDetailView: View {
-    var maiSong: MaimaiSongData?
-    var chuSong: ChunithmMusicData?
-
-    var maiRecord: UserMaimaiRecentScoreEntry?
-    var chuRecord: UserChunithmRecentScoreEntry?
-
-    var maiRecords: UserMaimaiRecentScores?
-    var chuRecords: UserChunithmRecentScores?
-
-    var diff: Int
-
-    @ObservedObject var user: CFQNUser
-    @ObservedObject private var alertToast = AlertToastModel.shared
-
-    @Environment(\.colorScheme) private var colorScheme
-
-    @StateObject private var coverLoader: CoverArtworkLoader
-    @State private var selectedLevelIndex: Int
-    @State private var activeTab: SongStatsTab = .leaderboard
-
-    init(
-        maiSong: MaimaiSongData? = nil,
-        chuSong: ChunithmMusicData? = nil,
-        maiRecord: UserMaimaiRecentScoreEntry? = nil,
-        chuRecord: UserChunithmRecentScoreEntry? = nil,
-        maiRecords: UserMaimaiRecentScores? = nil,
-        chuRecords: UserChunithmRecentScores? = nil,
-        diff: Int,
-        user: CFQNUser
-    ) {
-        self.maiSong = maiSong
-        self.chuSong = chuSong
-        self.maiRecord = maiRecord
-        self.chuRecord = chuRecord
-        self.maiRecords = maiRecords
-        self.chuRecords = chuRecords
-        self.diff = diff
-        self.user = user
-        _selectedLevelIndex = State(initialValue: diff)
-
-        let url: URL?
-        if let maiSong {
-            url = MaimaiDataGrabber.getSongCoverUrl(coverId: maiSong.coverId)
-        } else if let chuSong {
-            url = ChunithmDataGrabber.getSongCoverUrl(musicId: String(chuSong.musicID))
-        } else {
-            url = nil
-        }
-        _coverLoader = StateObject(wrappedValue: CoverArtworkLoader(initialURL: url))
-    }
-
-    private var theme: SongGameTheme {
-        SongGameTheme(isMaimai: maiSong != nil)
-    }
-
-    private var coverURL: URL {
-        if let maiSong {
-            return MaimaiDataGrabber.getSongCoverUrl(coverId: maiSong.coverId)
-        }
-        if let chuSong {
-            return ChunithmDataGrabber.getSongCoverUrl(musicId: String(chuSong.musicID))
-        }
-        return URL(string: "http://127.0.0.1")!
-    }
-
-    private var difficultyOptions: [SongDifficultyOption] {
-        if let maiSong {
-            return SongDifficultyOption.maimaiOptions(for: maiSong)
-        }
-        if let chuSong {
-            return SongDifficultyOption.chunithmOptions(for: chuSong)
-        }
-        return []
-    }
-
-    private var currentOption: SongDifficultyOption? {
-        difficultyOptions.first(where: { $0.levelIndex == selectedLevelIndex }) ?? difficultyOptions.first
-    }
-
-    private var shadowColor: Color {
-        coverLoader.palette?.shadowColor(for: colorScheme) ?? theme.primaryColor(for: colorScheme)
-    }
-
-    private var title: String {
-        maiSong?.title ?? chuSong?.title ?? ""
-    }
-
-    private var artist: String {
-        maiSong?.basicInfo.artist ?? chuSong?.artist ?? ""
-    }
-
-    var body: some View {
-        ZStack(alignment: .top) {
-            Color(.systemGroupedBackground)
-                .ignoresSafeArea()
-
-            CoverAmbientHeaderBackground(
-                ambientImage: coverLoader.ambientImage,
-                palette: coverLoader.palette,
-                theme: theme,
-                height: 240
-            )
-
-            VStack(spacing: 0) {
-                HStack(alignment: .center, spacing: 14) {
-                    SongArtworkView(
-                        image: coverLoader.image,
-                        size: 64,
-                        cornerRadius: 14,
-                        shadowColor: shadowColor,
-                        isCompact: true
-                    )
-
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(title)
-                            .font(.headline.bold())
-                            .lineLimit(2)
-                            .minimumScaleFactor(0.85)
-                        Text(artist)
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                        if let currentOption {
-                            SongDifficultyPill(option: currentOption, theme: theme)
-                                .padding(.top, 2)
-                        }
-                    }
-
-                    Spacer(minLength: 0)
-                }
-                .padding(.horizontal, 16)
-                .padding(.top, 8)
-                .padding(.bottom, 12)
-                .frame(maxWidth: 680)
-
-                SongStatsPagerContent(
-                    user: user,
-                    maiSong: maiSong,
-                    chuSong: chuSong,
-                    selectedLevelIndex: selectedLevelIndex,
-                    activeTab: $activeTab,
-                    maiBestEntry: maiSong.flatMap { s in
-                        user.maimai.best.first { $0.associatedSong?.musicId == s.musicId && $0.levelIndex == selectedLevelIndex }
-                    },
-                    chuBestEntry: chuSong.flatMap { s in
-                        user.chunithm.best.first { $0.associatedSong?.musicID == s.musicID && $0.levelIndex == selectedLevelIndex }
-                    },
-                    maiRecordsForDiff: maiSong.map { s in
-                        user.maimai.recent.filter { $0.associatedSong?.musicId == s.musicId && $0.levelIndex == selectedLevelIndex }
-                    } ?? [],
-                    chuRecordsForDiff: chuSong.map { s in
-                        user.chunithm.recent.filter { $0.associatedSong?.musicID == s.musicID && $0.levelIndex == selectedLevelIndex }
-                    } ?? [],
-                    fallbackChuRecord: chuRecord
-                )
-            }
-        }
-        .navigationTitle("排行与分析")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbarBackground(.hidden, for: .navigationBar)
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Menu {
-                    ForEach(difficultyOptions) { option in
-                        Button {
-                            selectedLevelIndex = option.levelIndex
-                        } label: {
-                            if option.levelIndex == selectedLevelIndex {
-                                Label("\(option.fullName) \(option.displayValue)", systemImage: "checkmark")
-                            } else {
-                                Text("\(option.fullName) \(option.displayValue)")
-                            }
-                        }
-                    }
-                } label: {
-                    HeroToolbarCircleLabel(
-                        systemName: "slider.horizontal.3",
-                        tint: theme.primaryColor(for: colorScheme)
-                    )
-                }
-            }
-        }
-        .task(id: coverURL) {
-            await coverLoader.load(url: coverURL)
         }
     }
 }
