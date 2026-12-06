@@ -38,6 +38,13 @@ struct SongRGBColor: Equatable, Hashable, Sendable {
         )
     }
 
+    /// WCAG contrast ratio (1...21).
+    func contrastRatio(with other: SongRGBColor) -> Double {
+        let a = relativeLuminance
+        let b = other.relativeLuminance
+        return (max(a, b) + 0.05) / (min(a, b) + 0.05)
+    }
+
     var swiftUIColor: Color {
         Color(.sRGB, red: r, green: g, blue: b, opacity: 1)
     }
@@ -619,6 +626,21 @@ enum SongStatsLoadState: Equatable, Sendable {
         if error is CancellationError { return nil }
         if let urlError = error as? URLError, urlError.code == .cancelled { return nil }
         return .failed
+    }
+}
+
+/// Medal colours for leaderboard ranks 1-3, each with a foreground meeting WCAG AA (4.5:1).
+struct SongRankMedalStyle: Equatable, Sendable {
+    let background: SongRGBColor
+    let foreground: SongRGBColor
+
+    static func style(for rank: Int) -> SongRankMedalStyle? {
+        switch rank {
+        case 1: return SongRankMedalStyle(background: SongRGBColor(hex: 0xAF9500), foreground: .darkInk)
+        case 2: return SongRankMedalStyle(background: SongRGBColor(hex: 0x6E6E73), foreground: .white)
+        case 3: return SongRankMedalStyle(background: SongRGBColor(hex: 0xA05A2C), foreground: .white)
+        default: return nil
+        }
     }
 }
 

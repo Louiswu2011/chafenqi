@@ -147,6 +147,23 @@ struct SongStatsPagerContent: View {
         return "none-\(selectedLevelIndex)"
     }
 
+    private var leaderboardUserBest: SongLeaderboardSelfBest? {
+        if isMaimai {
+            guard let entry = maiBestEntry else { return nil }
+            return SongLeaderboardSelfBest(
+                scoreText: SongDetailLogic.formatMaimaiScore(entry.achievements),
+                grade: entry.rateString
+            )
+        }
+        guard let entry = chuBestEntry else { return nil }
+        let idx = 13 - entry.rankIndex
+        let grade = entry.rankIndex > 7 && chunithmRanks.indices.contains(idx) ? chunithmRanks[idx] : ""
+        return SongLeaderboardSelfBest(
+            scoreText: SongDetailLogic.formatChunithmScore(entry.score),
+            grade: grade
+        )
+    }
+
     private var latestChuRecordForDiff: UserChunithmRecentScoreEntry? {
         if let matched = chuRecordsForDiff.sorted(by: { $0.timestamp > $1.timestamp }).first {
             return matched
@@ -197,6 +214,7 @@ struct SongStatsPagerContent: View {
                         maiLeaderboard: isMaimai ? shownMaiLeaderboard : nil,
                         chuLeaderboard: isMaimai ? nil : shownChuLeaderboard,
                         theme: theme,
+                        userBest: leaderboardUserBest,
                         onRetry: { retryToken += 1 }
                     )
                     .transition(.opacity)

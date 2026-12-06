@@ -414,4 +414,21 @@ final class SongDetailRedesignTests: XCTestCase {
         XCTAssertEqual(SongStatsLoadPresentation.resolve(hasCache: false, hasPreviousContent: true, state: .loading), .refreshing)
         XCTAssertEqual(SongStatsLoadPresentation.resolve(hasCache: false, hasPreviousContent: false, state: .loaded), .content)
     }
+
+    // MARK: - SR15 medal contrast
+
+    func testContrastRatioBasics() {
+        XCTAssertEqual(SongRGBColor.white.contrastRatio(with: SongRGBColor(hex: 0x000000)), 21, accuracy: 0.01)
+        XCTAssertEqual(SongRGBColor.white.contrastRatio(with: .white), 1, accuracy: 0.001)
+    }
+
+    func testMedalColorsMeetContrast() {
+        for rank in 1...3 {
+            let style = try? XCTUnwrap(SongRankMedalStyle.style(for: rank))
+            XCTAssertNotNil(style)
+            guard let style else { continue }
+            XCTAssertGreaterThanOrEqual(style.foreground.contrastRatio(with: style.background), 4.5, "rank \(rank)")
+        }
+        XCTAssertNil(SongRankMedalStyle.style(for: 4))
+    }
 }
