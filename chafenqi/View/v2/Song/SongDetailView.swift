@@ -15,7 +15,37 @@ private enum SongDisplayMode: Equatable {
     }
 }
 
+/// Lightweight shell: list rows build this eagerly (NavigationLink destinations), so it only stores
+/// parameters. The heavy per-song cache building happens in `SongDetailScreen` when the page is pushed.
 struct SongDetailView: View {
+    let user: CFQNUser
+    let maiSong: MaimaiSongData?
+    let chuSong: ChunithmMusicData?
+    let initialLevelIndex: Int?
+
+    init(
+        user: CFQNUser,
+        maiSong: MaimaiSongData? = nil,
+        chuSong: ChunithmMusicData? = nil,
+        initialLevelIndex: Int? = nil
+    ) {
+        self.user = user
+        self.maiSong = maiSong
+        self.chuSong = chuSong
+        self.initialLevelIndex = initialLevelIndex
+    }
+
+    var body: some View {
+        SongDetailScreen(
+            user: user,
+            maiSong: maiSong,
+            chuSong: chuSong,
+            initialLevelIndex: initialLevelIndex
+        )
+    }
+}
+
+private struct SongDetailScreen: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.openURL) private var openURL
     @Environment(\.accessibilityReduceMotion) private var reduceMotion

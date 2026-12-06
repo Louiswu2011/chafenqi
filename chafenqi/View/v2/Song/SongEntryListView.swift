@@ -105,7 +105,7 @@ struct SongEntryListView: View {
                     isMaimai: true
                 )
 
-                VStack(spacing: 0) {
+                LazyVStack(spacing: 0) {
                     ForEach(Array(summary.allRecordsDescending.enumerated()), id: \.offset) { index, record in
                         NavigationLink {
                             RecentDetail(user: user, maiEntry: record, hideSongInfo: true)
@@ -147,7 +147,7 @@ struct SongEntryListView: View {
                     isMaimai: false
                 )
 
-                VStack(spacing: 0) {
+                LazyVStack(spacing: 0) {
                     ForEach(Array(summary.allRecordsDescending.enumerated()), id: \.offset) { index, record in
                         NavigationLink {
                             RecentDetail(user: user, chuEntry: record, hideSongInfo: true)
