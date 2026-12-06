@@ -17,6 +17,10 @@ struct MaimaiChartPreviewParams: Equatable {
     var bench: Bool = false
     /// 渲染倍率上限，nil 时用播放器默认值。
     var scale: Double? = nil
+    /// 远程模式：谱面和音频来自服务器，URL 不带 `fallback=sample`，找不到时直接报错。
+    var remote: Bool = false
+    /// 远程模式下注入播放器的曲名。
+    var title: String = ""
 
     /// 播放器只认 "SD" 或 "DX"。除 DX 之外的写法都按 SD 处理。
     static func playerType(from raw: String) -> String {
@@ -31,13 +35,42 @@ struct MaimaiChartPreviewParams: Equatable {
             URLQueryItem(name: "musicId", value: String(musicId)),
             URLQueryItem(name: "type", value: Self.playerType(from: type)),
             URLQueryItem(name: "levelIndex", value: String(levelIndex)),
-            URLQueryItem(name: "fallback", value: "sample"),
         ]
+        if !remote { items.append(URLQueryItem(name: "fallback", value: "sample")) }
         if debug || bench { items.append(URLQueryItem(name: "debug", value: "1")) }
         if bench { items.append(URLQueryItem(name: "bench", value: "1")) }
         if let scale { items.append(URLQueryItem(name: "scale", value: String(scale))) }
         components.queryItems = items
         return components.url
+    }
+}
+
+/// 过渡做法：用 WKUserScript 把远程谱面塞进 v0.2.0 播放器的 `__chartPlayerData`。
+/// 播放器阶段 3（WKURLSchemeHandler）完成后删除。
+enum MaimaiChartPreviewInjection {
+    static func script(title: String, musicId: Int, type: String, levelIndex: Int, audio: String, simai: String) -> String {
+        func js(_ value: Any) -> String {
+            let data = try? JSONSerialization.data(withJSONObject: [value], options: [.fragmentsAllowed])
+            var s = data.flatMap { String(data: $0, encoding: .utf8) } ?? "[null]"
+            s.removeFirst(); s.removeLast()   // strip the array brackets
+            // JSON allows U+2028/2029 raw but older JS parsers do not; also keep "</script>" inert.
+            return s.replacingOccurrences(of: "\u{2028}", with: "\\u2028")
+                .replacingOccurrences(of: "\u{2029}", with: "\\u2029")
+                .replacingOccurrences(of: "</", with: "<\\/")
+        }
+        let playerType = MaimaiChartPreviewParams.playerType(from: type)
+        let key = "\(musicId)-\(playerType)-\(levelIndex)"
+        return """
+        (function(){
+          var d = window.__chartPlayerData = window.__chartPlayerData || {};
+          d.charts = d.charts || {};
+          d.charts[\(js(key))] = { title: \(js(title)), musicId: \(musicId), type: \(js(playerType)), levelIndex: \(levelIndex), audio: \(js(audio)), simai: \(js(simai)), inote: \(levelIndex + 2) };
+          var extra = [{ musicId: \(musicId), type: \(js(playerType)), levelIndex: \(levelIndex), chart: "charts/index.js", audio: \(js(audio)), title: \(js(title)) }];
+          var list = extra.slice();
+          Object.defineProperty(d, 'manifest', { configurable: true, enumerable: true,
+            get: function(){ return list; }, set: function(v){ list = extra.concat(v || []); } });
+        })();
+        """
     }
 }
 

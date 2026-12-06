@@ -54,6 +54,7 @@ struct ChartPlayerWebView: UIViewRepresentable {
     let controller: ChartPlayerController
     let onMessage: (ChartPlayerMessage) -> Void
     let onLoadFailure: (String) -> Void
+    var userScripts: [WKUserScript] = []
 
     func makeCoordinator() -> Coordinator { Coordinator(parent: self) }
 
@@ -62,6 +63,7 @@ struct ChartPlayerWebView: UIViewRepresentable {
         config.allowsInlineMediaPlayback = true
         config.mediaTypesRequiringUserActionForPlayback = []
         config.userContentController.add(WeakScriptMessageHandler(context.coordinator), name: "chartPlayer")
+        userScripts.forEach { config.userContentController.addUserScript($0) }
         let webView = WKWebView(frame: .zero, configuration: config)
         webView.navigationDelegate = context.coordinator
         webView.scrollView.isScrollEnabled = false
@@ -112,6 +114,17 @@ struct MaimaiChartPreviewView: View {
     @StateObject private var controller = ChartPlayerController()
     @State private var loading = true
     @State private var errorText: String?
+    @State private var canRetry = false
+    @State private var remote: RemoteLaunch?
+    @State private var statusText = "下载谱面…"
+    @State private var attempt = 0
+
+    /// 远程模式下载完成后的加载信息。
+    private struct RemoteLaunch {
+        var url: URL
+        var readAccessURL: URL
+        var scripts: [WKUserScript]
+    }
 
     private var playerDirectory: URL? {
         Bundle.main.resourceURL?.appendingPathComponent("ChartPlayer", isDirectory: true)
@@ -123,28 +136,55 @@ struct MaimaiChartPreviewView: View {
         return params.makeURL(playerDirectory: dir)
     }
 
+    private var launch: RemoteLaunch? {
+        if params.remote { return remote }
+        guard let url = playerURL, let dir = playerDirectory else { return nil }
+        return RemoteLaunch(url: url, readAccessURL: dir, scripts: [])
+    }
+
     var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
-            if let url = playerURL, let dir = playerDirectory, errorText == nil {
-                ChartPlayerWebView(url: url,
-                                   readAccessURL: dir,
+            if let launch, errorText == nil {
+                ChartPlayerWebView(url: launch.url,
+                                   readAccessURL: launch.readAccessURL,
                                    controller: controller,
                                    onMessage: handle,
-                                   onLoadFailure: { errorText = $0 })
+                                   onLoadFailure: { errorText = $0 },
+                                   userScripts: launch.scripts)
                     .ignoresSafeArea(edges: .bottom)
                 if loading {
                     ProgressView().progressViewStyle(.circular).tint(.white)
+                }
+            } else if params.remote && errorText == nil {
+                VStack(spacing: 16) {
+                    ProgressView().progressViewStyle(.circular).tint(.white)
+                    Text(statusText).foregroundColor(.white)
+                    Button("返回") { presentationMode.wrappedValue.dismiss() }
+                        .buttonStyle(.bordered)
                 }
             } else {
                 VStack(spacing: 16) {
                     Text(errorText ?? "预览资源缺失")
                         .foregroundColor(.white)
-                    Button("返回") { presentationMode.wrappedValue.dismiss() }
-                        .buttonStyle(.bordered)
+                    HStack(spacing: 16) {
+                        if canRetry {
+                            Button("重试") {
+                                errorText = nil
+                                canRetry = false
+                                remote = nil
+                                loading = true
+                                attempt += 1
+                            }
+                            .buttonStyle(.bordered)
+                        }
+                        Button("返回") { presentationMode.wrappedValue.dismiss() }
+                            .buttonStyle(.bordered)
+                    }
                 }
             }
         }
+        .task(id: attempt) { await prepareRemote() }
         .navigationBarHidden(true)
         .onAppear {
             controller.activateAudioSession()
@@ -159,6 +199,39 @@ struct MaimaiChartPreviewView: View {
             if phase != .active { controller.pause() }
         }
     }
+
+    private func prepareRemote() async {
+        guard params.remote, remote == nil, errorText == nil else { return }
+        statusText = "下载谱面…"
+        guard let bundleDir = playerDirectory else { errorText = "预览资源缺失"; return }
+        let store = Self.sharedStore
+        let musicId = params.musicId
+        do {
+            async let chart = store.chartText(musicId: musicId)
+            async let audio = store.audioFile(musicId: musicId) { progress in
+                Task { @MainActor in statusText = "下载音频 \(Int(progress * 100))%" }
+            }
+            let (text, audioURL) = try await (chart, audio)
+            let root = MaimaiPreviewResourceStore.defaultRootDirectory
+            let player = try MaimaiPreviewResourceStore.stagePlayer(from: bundleDir, into: root)
+            let source = MaimaiChartPreviewInjection.script(
+                title: params.title, musicId: musicId, type: params.type, levelIndex: params.levelIndex,
+                audio: "../audio/" + audioURL.lastPathComponent, simai: text)
+            let script = WKUserScript(source: source, injectionTime: .atDocumentStart, forMainFrameOnly: true)
+            guard let url = params.makeURL(playerDirectory: player) else { errorText = "预览资源缺失"; return }
+            remote = RemoteLaunch(url: url, readAccessURL: root, scripts: [script])
+        } catch MaimaiPreviewError.notFound {
+            canRetry = false
+            errorText = "该谱面暂无预览"
+        } catch is CancellationError {
+            return
+        } catch {
+            canRetry = true
+            errorText = "下载失败，点击重试"
+        }
+    }
+
+    private static let sharedStore = MaimaiPreviewResourceStore()
 
     private func handle(_ message: ChartPlayerMessage) {
         switch message {
@@ -192,6 +265,9 @@ struct MaimaiChartPreviewEntry: View {
 
     @State private var selectedLevel = 3
     @State private var active = false
+    /// nil：还没拿到 availability 或请求失败（退回列出全部难度）。
+    @State private var availableLevels: [Int]?
+    @State private var availabilityLoaded = false
 
     private let labels = ["Basic", "Advanced", "Expert", "Master", "Re:Master"]
 
@@ -203,7 +279,7 @@ struct MaimaiChartPreviewEntry: View {
             Spacer()
             Menu {
                 ForEach(Array(song.level.enumerated()), id: \.offset) { index, level in
-                    if level != "" && level != "0" {
+                    if level != "" && level != "0" && (availableLevels?.contains(index) ?? true) {
                         Button("\(index < labels.count ? labels[index] : "Lv\(index)") \(level)") {
                             selectedLevel = index
                             active = true
@@ -211,13 +287,16 @@ struct MaimaiChartPreviewEntry: View {
                     }
                 }
             } label: {
-                Label("选择难度", systemImage: "play.circle")
+                Label(noPreview ? "暂无预览" : "选择难度", systemImage: "play.circle")
             }
+            .disabled(noPreview)
             NavigationLink(isActive: $active) {
                 MaimaiChartPreviewView(params: MaimaiChartPreviewParams(musicId: song.musicId,
                                                                         type: song.type,
                                                                         levelIndex: selectedLevel,
-                                                                        debug: true))
+                                                                        debug: true,
+                                                                        remote: true,
+                                                                        title: song.title))
             } label: {
                 EmptyView()
             }
@@ -225,6 +304,20 @@ struct MaimaiChartPreviewEntry: View {
             .opacity(0)
         }
         .padding([.horizontal, .top])
+        .task {
+            guard !availabilityLoaded else { return }
+            if let a = try? await Self.store.fetchAvailability() {
+                availabilityLoaded = true
+                availableLevels = a.levels(musicId: song.musicId) ?? []
+            }
+        }
+    }
+
+    private static let store = MaimaiPreviewResourceStore()
+
+    private var noPreview: Bool {
+        guard let levels = availableLevels else { return false }
+        return levels.isEmpty
     }
 }
 #endif
