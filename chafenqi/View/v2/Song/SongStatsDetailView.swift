@@ -92,8 +92,9 @@ struct SongStatsPagerContent: View {
     @State private var chuLeaderboard: CFQChunithmLeaderboard = []
     @State private var maiLeaderboard: CFQMaimaiLeaderboard = []
 
-    @State private var doneLoadingStat = false
-    @State private var doneLoadingLeaderboard = false
+    @State private var statLoadState: SongStatsLoadState = .loading
+    @State private var leaderboardLoadState: SongStatsLoadState = .loading
+    @State private var retryToken = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     init(
@@ -159,11 +160,12 @@ struct SongStatsPagerContent: View {
                 switch activeTab {
                 case .leaderboard:
                     SongLeaderboardView(
-                        doneLoading: $doneLoadingLeaderboard,
+                        loadState: leaderboardLoadState,
                         username: user.username,
                         maiLeaderboard: isMaimai ? maiLeaderboard : nil,
                         chuLeaderboard: isMaimai ? nil : chuLeaderboard,
-                        theme: theme
+                        theme: theme,
+                        onRetry: { retryToken += 1 }
                     )
                     .transition(.opacity)
                     #if DEBUG
@@ -171,7 +173,7 @@ struct SongStatsPagerContent: View {
                     #endif
                 case .stats:
                     SongStatView(
-                        doneLoading: $doneLoadingStat,
+                        loadState: statLoadState,
                         maiStat: isMaimai ? maiStat : nil,
                         chuStat: isMaimai ? nil : chuStat,
                         maiEntry: maiBestEntry,
@@ -179,7 +181,8 @@ struct SongStatsPagerContent: View {
                         chuBestEntry: chuBestEntry,
                         chuSong: chuSong,
                         maiSong: maiSong,
-                        diff: selectedLevelIndex
+                        diff: selectedLevelIndex,
+                        onRetry: { retryToken += 1 }
                     )
                     .transition(.opacity)
                     #if DEBUG
@@ -201,55 +204,56 @@ struct SongStatsPagerContent: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .animation(.easeInOut(duration: reduceMotion ? 0.12 : 0.2), value: activeTab)
         }
-        .task(id: songTaskKey) {
+        .task(id: "\(songTaskKey)-\(retryToken)") {
             await loadStatsAndLeaderboard()
         }
     }
 
     private func loadStatsAndLeaderboard() async {
-        doneLoadingStat = false
-        doneLoadingLeaderboard = false
+        statLoadState = .loading
+        leaderboardLoadState = .loading
+        let token = user.jwtToken
+        let level = selectedLevelIndex
 
         if let song = chuSong {
-            let level = selectedLevelIndex
-            async let statTask = CFQStatsServer.fetchMusicStat(
-                authToken: user.jwtToken,
-                mode: 0,
-                musicId: song.musicID,
-                diffIndex: level
-            )
-            async let leaderboardTask = CFQStatsServer.fetchChunithmLeaderboard(
-                authToken: user.jwtToken,
-                musicId: song.musicID,
-                diffIndex: level
-            )
-            let (stat, leaderboard) = await (statTask, leaderboardTask)
+            async let statTask = Self.capture {
+                try await CFQStatsServer.fetchMusicStat(authToken: token, mode: 0, musicId: song.musicID, diffIndex: level)
+            }
+            async let leaderboardTask = Self.capture {
+                try await CFQStatsServer.fetchChunithmLeaderboard(authToken: token, musicId: song.musicID, diffIndex: level)
+            }
+            let (statResult, leaderboardResult) = await (statTask, leaderboardTask)
             guard !Task.isCancelled else { return }
-            chuStat = stat
-            chuLeaderboard = leaderboard
-            doneLoadingStat = true
-            doneLoadingLeaderboard = true
+            apply(statResult, state: &statLoadState) { chuStat = $0 }
+            apply(leaderboardResult, state: &leaderboardLoadState) { chuLeaderboard = $0 }
         } else if let song = maiSong {
-            let level = selectedLevelIndex
-            async let statTask = CFQStatsServer.fetchMusicStat(
-                authToken: user.jwtToken,
-                mode: 1,
-                musicId: song.coverId,
-                diffIndex: level,
-                type: song.type
-            )
-            async let leaderboardTask = CFQStatsServer.fetchMaimaiLeaderboard(
-                authToken: user.jwtToken,
-                musicId: song.musicId,
-                type: song.type,
-                diffIndex: level
-            )
-            let (stat, leaderboard) = await (statTask, leaderboardTask)
+            async let statTask = Self.capture {
+                try await CFQStatsServer.fetchMusicStat(authToken: token, mode: 1, musicId: song.coverId, diffIndex: level, type: song.type)
+            }
+            async let leaderboardTask = Self.capture {
+                try await CFQStatsServer.fetchMaimaiLeaderboard(authToken: token, musicId: song.musicId, type: song.type, diffIndex: level)
+            }
+            let (statResult, leaderboardResult) = await (statTask, leaderboardTask)
             guard !Task.isCancelled else { return }
-            maiStat = stat
-            maiLeaderboard = leaderboard
-            doneLoadingStat = true
-            doneLoadingLeaderboard = true
+            apply(statResult, state: &statLoadState) { maiStat = $0 }
+            apply(leaderboardResult, state: &leaderboardLoadState) { maiLeaderboard = $0 }
+        }
+    }
+
+    private static func capture<T>(_ work: () async throws -> T) async -> Result<T, Error> {
+        do { return .success(try await work()) } catch { return .failure(error) }
+    }
+
+    /// Success -> loaded; failure -> failed; cancellation leaves the state unchanged.
+    private func apply<T>(_ result: Result<T, Error>, state: inout SongStatsLoadState, assign: (T) -> Void) {
+        switch result {
+        case .success(let value):
+            assign(value)
+            state = .loaded
+        case .failure(let error):
+            if let mapped = SongStatsLoadState.from(error: error) {
+                state = mapped
+            }
         }
     }
 }

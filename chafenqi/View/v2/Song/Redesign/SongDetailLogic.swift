@@ -583,6 +583,24 @@ struct ChunithmChartToleranceSummary: Equatable, Sendable {
     }
 }
 
+// MARK: - Stats Load State
+
+/// Load state of one stats sub-page (stats / leaderboard) so failures are not shown as empty data.
+enum SongStatsLoadState: Equatable, Sendable {
+    case loading
+    case loaded
+    case failed
+
+    var isLoading: Bool { self == .loading }
+
+    /// Maps a thrown error to a state. Returns `nil` for cancellation (state must stay unchanged).
+    static func from(error: Error) -> SongStatsLoadState? {
+        if error is CancellationError { return nil }
+        if let urlError = error as? URLError, urlError.code == .cancelled { return nil }
+        return .failed
+    }
+}
+
 // MARK: - General Logic Helpers
 
 enum SongDetailLogic {

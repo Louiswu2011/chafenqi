@@ -331,4 +331,20 @@ final class SongDetailRedesignTests: XCTestCase {
         XCTAssertEqual(SongDetailLogic.statsPanelHeight(containerHeight: 800, headerHeight: -50), 800)
         XCTAssertEqual(SongDetailLogic.statsPanelHeight(containerHeight: -10, headerHeight: 0), 320)
     }
+
+    // MARK: - Stats load state
+
+    func testLoadStateFromError() {
+        XCTAssertEqual(SongStatsLoadState.from(error: URLError(.notConnectedToInternet)), .failed)
+        XCTAssertEqual(SongStatsLoadState.from(error: URLError(.timedOut)), .failed)
+        XCTAssertEqual(SongStatsLoadState.from(error: CFQServerError.ServerDatabaseError), .failed)
+        XCTAssertNil(SongStatsLoadState.from(error: CancellationError()))
+        XCTAssertNil(SongStatsLoadState.from(error: URLError(.cancelled)))
+    }
+
+    func testLoadStateFlags() {
+        XCTAssertTrue(SongStatsLoadState.loading.isLoading)
+        XCTAssertFalse(SongStatsLoadState.loaded.isLoading)
+        XCTAssertFalse(SongStatsLoadState.failed.isLoading)
+    }
 }

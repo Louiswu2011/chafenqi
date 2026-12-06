@@ -7,7 +7,7 @@ import SwiftUI
 import Charts
 
 struct SongStatView: View {
-    @Binding var doneLoading: Bool
+    var loadState: SongStatsLoadState
 
     var maiStat: CFQMusicStat?
     var chuStat: CFQMusicStat?
@@ -19,10 +19,13 @@ struct SongStatView: View {
     var chuSong: ChunithmMusicData?
     var maiSong: MaimaiSongData?
     var diff: Int
+    var onRetry: () -> Void = {}
 
     var body: some View {
         Group {
-            if !doneLoading {
+            if loadState == .failed {
+                SongStatsLoadFailedView(onRetry: onRetry)
+            } else if loadState.isLoading {
                 VStack(spacing: 12) {
                     ProgressView()
                     Text("加载谱面分析中…")
@@ -54,6 +57,23 @@ struct SongStatView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
+    }
+}
+
+/// Shared failure state for stats sub-pages (network errors, as opposed to empty data).
+struct SongStatsLoadFailedView: View {
+    var onRetry: () -> Void
+
+    var body: some View {
+        ContentUnavailableView {
+            Label("加载失败", systemImage: "wifi.exclamationmark")
+        } description: {
+            Text("请检查网络后重试")
+        } actions: {
+            Button("重试", action: onRetry)
+                .buttonStyle(.bordered)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
 

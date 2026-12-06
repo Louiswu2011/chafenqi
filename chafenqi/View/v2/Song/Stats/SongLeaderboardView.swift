@@ -6,12 +6,13 @@
 import SwiftUI
 
 struct SongLeaderboardView: View {
-    @Binding var doneLoading: Bool
+    var loadState: SongStatsLoadState
     var username: String
 
     var maiLeaderboard: CFQMaimaiLeaderboard?
     var chuLeaderboard: CFQChunithmLeaderboard?
     var theme: SongGameTheme? = nil
+    var onRetry: () -> Void = {}
 
     private var resolvedTheme: SongGameTheme {
         if let theme { return theme }
@@ -20,7 +21,9 @@ struct SongLeaderboardView: View {
 
     var body: some View {
         Group {
-            if !doneLoading {
+            if loadState == .failed {
+                SongStatsLoadFailedView(onRetry: onRetry)
+            } else if loadState.isLoading {
                 VStack(spacing: 12) {
                     ProgressView()
                     Text("加载排行榜中…")

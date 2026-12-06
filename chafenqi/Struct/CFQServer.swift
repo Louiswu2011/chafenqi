@@ -283,19 +283,22 @@ struct CFQServer {
             }
         }
         
-        static func fetchMusicStat(authToken: String, mode: Int, musicId: Int, diffIndex: Int, type: String = "SD") async -> CFQMusicStat {
+        static func fetchMusicStat(authToken: String, mode: Int, musicId: Int, diffIndex: Int, type: String = "SD") async throws -> CFQMusicStat {
             let queries = [URLQueryItem(name: "musicId", value: String(musicId)), URLQueryItem(name: "levelIndex", value: String(diffIndex)), URLQueryItem(name: "type", value: type)]
             let gameString = mode == 0 ? "chunithm" : "maimai"
             do {
                 let (data, _) = try await fetchFromServer(method: "GET", path: "api/user/\(gameString)/stat", query: queries, token: authToken, shouldThrowByCode: false)
                 return try decoder.decode(CFQMusicStat.self, from: data)
+            } catch let error as URLError {
+                // Transport errors are surfaced so the UI can offer a retry.
+                throw error
             } catch {
                 print("[CFQServer] Failed to retrieve \(gameString) music stat for music \(musicId) diff \(diffIndex), type \(type).")
                 return CFQMusicStat()
             }
         }
         
-        static func fetchMaimaiLeaderboard(authToken: String, musicId: Int, type: String, diffIndex: Int) async -> CFQMaimaiLeaderboard {
+        static func fetchMaimaiLeaderboard(authToken: String, musicId: Int, type: String, diffIndex: Int) async throws -> CFQMaimaiLeaderboard {
             let queries = [
                 URLQueryItem(name: "music_id", value: String(musicId)),
                 URLQueryItem(name: "type", value: type),
@@ -304,17 +307,23 @@ struct CFQServer {
             do {
                 let (data, _) = try await fetchFromServer(method: "GET", path: "api/user/maimai/leaderboard", query: queries, token: authToken, shouldThrowByCode: false)
                 return try decoder.decode(CFQMaimaiLeaderboard.self, from: data)
+            } catch let error as URLError {
+                // Transport errors are surfaced so the UI can offer a retry.
+                throw error
             } catch {
                 print("[CFQServer] Failed to retrieve maimai leaderboard for music \(musicId) diff \(diffIndex) type \(type).\n\(error)")
                 return []
             }
         }
         
-        static func fetchChunithmLeaderboard(authToken: String, musicId: Int, diffIndex: Int) async -> CFQChunithmLeaderboard {
+        static func fetchChunithmLeaderboard(authToken: String, musicId: Int, diffIndex: Int) async throws -> CFQChunithmLeaderboard {
             let queries = [URLQueryItem(name: "music_id", value: String(musicId)), URLQueryItem(name: "level_index", value: String(diffIndex))]
             do {
                 let (data, _) = try await fetchFromServer(method: "GET", path: "api/user/chunithm/leaderboard", query: queries, token: authToken, shouldThrowByCode: false)
                 return try decoder.decode(CFQChunithmLeaderboard.self, from: data)
+            } catch let error as URLError {
+                // Transport errors are surfaced so the UI can offer a retry.
+                throw error
             } catch {
                 print("[CFQServer] Failed to retrieve chunithm leaderboard for music \(musicId) diff \(diffIndex).\n\(error)")
                 return []
