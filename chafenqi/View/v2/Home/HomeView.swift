@@ -9,7 +9,6 @@ import SwiftUI
 import AlertToast
 import OneSignal
 import WidgetKit
-import SwiftUIBackports
 import Inject
 
 struct HomeView: View {

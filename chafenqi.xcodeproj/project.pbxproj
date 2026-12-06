@@ -219,7 +219,6 @@
 		BFE99A132C7DDECB00A67259 /* MultiplePickerItem.swift in Sources */ = {isa = PBXBuildFile; fileRef = BFE99A122C7DDECB00A67259 /* MultiplePickerItem.swift */; };
 		BFE9A6802A9FB27100B7AC55 /* InfoChunithmTicketList.swift in Sources */ = {isa = PBXBuildFile; fileRef = BFE9A67F2A9FB27100B7AC55 /* InfoChunithmTicketList.swift */; };
 		BFE9A6822A9FB44F00B7AC55 /* InfoChunithmMapIconList.swift in Sources */ = {isa = PBXBuildFile; fileRef = BFE9A6812A9FB44F00B7AC55 /* InfoChunithmMapIconList.swift */; };
-		BFE9A6852A9FBEE900B7AC55 /* SwiftUIBackports in Frameworks */ = {isa = PBXBuildFile; productRef = BFE9A6842A9FBEE900B7AC55 /* SwiftUIBackports */; };
 		BFECEC6C297D286A00D2F383 /* ChartImageGrabber.swift in Sources */ = {isa = PBXBuildFile; fileRef = BFECEC6B297D286A00D2F383 /* ChartImageGrabber.swift */; };
 		BFEF2E8B29EDCA0400EFF455 /* Intents.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = BFEF2E7A29EDC17200EFF455 /* Intents.framework */; };
 		BFEF2E8E29EDCA0400EFF455 /* IntentHandler.swift in Sources */ = {isa = PBXBuildFile; fileRef = BFEF2E8D29EDCA0400EFF455 /* IntentHandler.swift */; };
@@ -640,7 +639,6 @@
 				6757B2032A399577005701A5 /* ColorKit in Frameworks */,
 				BF6FB6FB2C22AEA200DAEBFF /* FirebaseCrashlytics in Frameworks */,
 				BF6FB6FD2C22AEA200DAEBFF /* FirebasePerformance in Frameworks */,
-				BFE9A6852A9FBEE900B7AC55 /* SwiftUIBackports in Frameworks */,
 				BF04318E2A3427E900577E6F /* OneSignal in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -1471,7 +1469,6 @@
 				BF04318D2A3427E900577E6F /* OneSignal */,
 				6757B2022A399577005701A5 /* ColorKit */,
 				67C434D72A3AA9B700202605 /* CardStack */,
-				BFE9A6842A9FBEE900B7AC55 /* SwiftUIBackports */,
 				BF6FB6F62C22AEA200DAEBFF /* FirebaseAnalyticsSwift */,
 				BF6FB6F82C22AEA200DAEBFF /* FirebaseAnalyticsWithoutAdIdSupport */,
 				BF6FB6FA2C22AEA200DAEBFF /* FirebaseCrashlytics */,
@@ -1571,7 +1568,6 @@
 				BF04318C2A3427E900577E6F /* XCRemoteSwiftPackageReference "OneSignal-XCFramework" */,
 				6757B2012A399577005701A5 /* XCRemoteSwiftPackageReference "ColorKit" */,
 				67C434D62A3AA9B700202605 /* XCRemoteSwiftPackageReference "SwiftUI-CardStackView" */,
-				BFE9A6832A9FBEE900B7AC55 /* XCRemoteSwiftPackageReference "SwiftUIBackports" */,
 				BF6FB6F52C22AEA200DAEBFF /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */,
 				BFEF66EC2D22CF9100E6D263 /* XCRemoteSwiftPackageReference "Inject" */,
 			);
@@ -2675,14 +2671,6 @@
 				minimumVersion = 2.0.0;
 			};
 		};
-		BFE9A6832A9FBEE900B7AC55 /* XCRemoteSwiftPackageReference "SwiftUIBackports" */ = {
-			isa = XCRemoteSwiftPackageReference;
-			repositoryURL = "https://github.com/shaps80/SwiftUIBackports.git";
-			requirement = {
-				kind = upToNextMajorVersion;
-				minimumVersion = 2.0.0;
-			};
-		};
 		BFEF66EC2D22CF9100E6D263 /* XCRemoteSwiftPackageReference "Inject" */ = {
 			isa = XCRemoteSwiftPackageReference;
 			repositoryURL = "https://github.com/krzysztofzablocki/Inject.git";
@@ -2753,11 +2741,6 @@
 			isa = XCSwiftPackageProductDependency;
 			package = BFAF5E8C296F25F100A0B771 /* XCRemoteSwiftPackageReference "swiftui-cached-async-image" */;
 			productName = CachedAsyncImage;
-		};
-		BFE9A6842A9FBEE900B7AC55 /* SwiftUIBackports */ = {
-			isa = XCSwiftPackageProductDependency;
-			package = BFE9A6832A9FBEE900B7AC55 /* XCRemoteSwiftPackageReference "SwiftUIBackports" */;
-			productName = SwiftUIBackports;
 		};
 		BFEF66ED2D22CF9100E6D263 /* Inject */ = {
 			isa = XCSwiftPackageProductDependency;
