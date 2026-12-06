@@ -12,6 +12,8 @@ struct SongEntryListView: View {
     var maiRecords: UserMaimaiRecentScores? = nil
     var chuRecords: UserChunithmRecentScores? = nil
     var theme: SongGameTheme? = nil
+    var maiBestScore: Double? = nil
+    var chuBestScore: Double? = nil
 
     private var isMaimai: Bool {
         maiRecords != nil || (chuRecords == nil && user.currentMode == 1)
@@ -94,7 +96,7 @@ struct SongEntryListView: View {
 
     @ViewBuilder
     private func maimaiHistoryContent(records: UserMaimaiRecentScores) -> some View {
-        let summary = SongHistorySummary.maimai(records)
+        let summary = SongHistorySummary.maimai(records, knownBest: maiBestScore)
         ScrollView {
             VStack(spacing: 16) {
                 kpiAndChartCard(
@@ -136,7 +138,7 @@ struct SongEntryListView: View {
 
     @ViewBuilder
     private func chunithmHistoryContent(records: UserChunithmRecentScores) -> some View {
-        let summary = SongHistorySummary.chunithm(records)
+        let summary = SongHistorySummary.chunithm(records, knownBest: chuBestScore)
         ScrollView {
             VStack(spacing: 16) {
                 kpiAndChartCard(

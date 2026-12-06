@@ -337,7 +337,8 @@ struct MaimaiSongStatView: View {
                     )
                     toleranceKPI(
                         title: "SSS / SSS+ 容错",
-                        value: String(format: "-%.1f / -%.1f", tolerance.lossUntilSSS, tolerance.lossUntilSSSPlus)
+                        subtitle: "按 Tap Great 计",
+                        value: String(format: "%.1f / %.1f 个", tolerance.lossUntilSSS, tolerance.lossUntilSSSPlus)
                     )
                     toleranceKPI(
                         title: "50落 / Great 比",
@@ -359,11 +360,16 @@ struct MaimaiSongStatView: View {
     }
 
     @ViewBuilder
-    private func toleranceKPI(title: String, value: String) -> some View {
+    private func toleranceKPI(title: String, subtitle: String? = nil, value: String) -> some View {
         VStack(alignment: .leading, spacing: 3) {
             Text(title)
                 .font(.caption2.weight(.semibold))
                 .foregroundStyle(.secondary)
+            if let subtitle {
+                Text(subtitle)
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            }
             Text(value)
                 .font(.caption.weight(.bold).monospacedDigit())
                 .lineLimit(2)

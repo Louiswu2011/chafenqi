@@ -155,8 +155,8 @@ private struct SongDetailScreen: View {
         _cachedChuBestByDiff = State(initialValue: chuBestMap)
         _cachedMaiRecentByDiff = State(initialValue: maiRecentMap)
         _cachedChuRecentByDiff = State(initialValue: chuRecentMap)
-        _cachedMaiHistoryByDiff = State(initialValue: maiRecentMap.mapValues { SongHistorySummary.maimai($0) })
-        _cachedChuHistoryByDiff = State(initialValue: chuRecentMap.mapValues { SongHistorySummary.chunithm($0) })
+        _cachedMaiHistoryByDiff = State(initialValue: Dictionary(uniqueKeysWithValues: maiRecentMap.map { ($0.key, SongHistorySummary.maimai($0.value, knownBest: maiBestMap[$0.key]?.achievements)) }))
+        _cachedChuHistoryByDiff = State(initialValue: Dictionary(uniqueKeysWithValues: chuRecentMap.map { ($0.key, SongHistorySummary.chunithm($0.value, knownBest: chuBestMap[$0.key].map { Double($0.score) })) }))
         _coverLoader = StateObject(wrappedValue: CoverArtworkLoader(initialURL: initialURL))
 
         let playedIndices: Set<Int> = maiSong != nil ? Set(maiBestMap.keys) : Set(chuBestMap.keys)
@@ -1281,7 +1281,7 @@ private struct SongDetailScreen: View {
             }
             cachedMaiBestByDiff = bestMap
             cachedMaiRecentByDiff = recentMap
-            cachedMaiHistoryByDiff = recentMap.mapValues { SongHistorySummary.maimai($0) }
+            cachedMaiHistoryByDiff = Dictionary(uniqueKeysWithValues: recentMap.map { ($0.key, SongHistorySummary.maimai($0.value, knownBest: bestMap[$0.key]?.achievements)) })
         } else if let song = chuSong {
             cachedDifficultyOptions = SongDifficultyOption.chunithmOptions(for: song)
             cachedSiblingMaiSong = nil
@@ -1295,7 +1295,7 @@ private struct SongDetailScreen: View {
             }
             cachedChuBestByDiff = bestMap
             cachedChuRecentByDiff = recentMap
-            cachedChuHistoryByDiff = recentMap.mapValues { SongHistorySummary.chunithm($0) }
+            cachedChuHistoryByDiff = Dictionary(uniqueKeysWithValues: recentMap.map { ($0.key, SongHistorySummary.chunithm($0.value, knownBest: bestMap[$0.key].map { Double($0.score) })) })
         }
     }
 

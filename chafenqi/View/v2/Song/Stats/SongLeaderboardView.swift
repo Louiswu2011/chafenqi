@@ -197,9 +197,14 @@ struct MaimaiLeaderboardView: View {
     @State private var jumpTrigger = 0
     @State private var pulseSelfRow = false
 
-    private var userRank: Int? {
+    private var ranks: [Int] {
+        SongStatsSummary.competitionRanks(scores: leaderboard.map(\.achievements))
+    }
+
+    private var userPosition: (index: Int, rank: Int)? {
         SongStatsSummary.findUserRank(
             usernames: leaderboard.map(\.username),
+            scores: leaderboard.map(\.achievements),
             currentUsername: username
         )
     }
@@ -212,6 +217,7 @@ struct MaimaiLeaderboardView: View {
                         let isSelf = item.username == username
                         MaimaiLeaderboardItemView(
                             index: index,
+                            rank: ranks.indices.contains(index) ? ranks[index] : index + 1,
                             item: item,
                             shouldHighlight: isSelf,
                             isPulsing: isSelf && pulseSelfRow,
@@ -237,8 +243,9 @@ struct MaimaiLeaderboardView: View {
                 .frame(maxWidth: .infinity)
             }
             .safeAreaInset(edge: .bottom) {
-                if let rank = userRank, leaderboard.indices.contains(rank - 1) {
-                    let entry = leaderboard[rank - 1]
+                if let pos = userPosition, leaderboard.indices.contains(pos.index) {
+                    let rank = pos.rank
+                    let entry = leaderboard[pos.index]
                     let displayName = (entry.nickname.isEmpty ? entry.username : entry.nickname)
                         .transformingHalfwidthFullwidth()
                     LeaderboardPinnedSelfBar(
@@ -250,7 +257,7 @@ struct MaimaiLeaderboardView: View {
                     ) {
                         jumpTrigger += 1
                         withAnimation(.spring(response: 0.45, dampingFraction: 0.86)) {
-                            scrollProxy.scrollTo(rank - 1, anchor: .center)
+                            scrollProxy.scrollTo(pos.index, anchor: .center)
                         }
                         triggerSelfPulse()
                     }
@@ -277,6 +284,7 @@ struct MaimaiLeaderboardItemView: View {
     @Environment(\.colorScheme) private var colorScheme
 
     var index: Int
+    var rank: Int
     var item: CFQMaimaiLeaderboardEntry
     var shouldHighlight: Bool
     var isPulsing: Bool = false
@@ -287,7 +295,7 @@ struct MaimaiLeaderboardItemView: View {
             .transformingHalfwidthFullwidth()
 
         HStack(spacing: 10) {
-            LeaderboardRankBadge(rank: index + 1, isSelf: shouldHighlight, theme: theme)
+            LeaderboardRankBadge(rank: rank, isSelf: shouldHighlight, theme: theme)
                 .frame(width: 44, alignment: .leading)
 
             Text(displayName)
@@ -323,9 +331,14 @@ struct ChunithmLeaderboardView: View {
     @State private var jumpTrigger = 0
     @State private var pulseSelfRow = false
 
-    private var userRank: Int? {
+    private var ranks: [Int] {
+        SongStatsSummary.competitionRanks(scores: leaderboard.map { Double($0.score) })
+    }
+
+    private var userPosition: (index: Int, rank: Int)? {
         SongStatsSummary.findUserRank(
             usernames: leaderboard.map(\.username),
+            scores: leaderboard.map { Double($0.score) },
             currentUsername: username
         )
     }
@@ -338,6 +351,7 @@ struct ChunithmLeaderboardView: View {
                         let isSelf = item.username == username
                         ChunithmLeaderboardItemView(
                             index: index,
+                            rank: ranks.indices.contains(index) ? ranks[index] : index + 1,
                             item: item,
                             shouldHighlight: isSelf,
                             isPulsing: isSelf && pulseSelfRow,
@@ -363,8 +377,9 @@ struct ChunithmLeaderboardView: View {
                 .frame(maxWidth: .infinity)
             }
             .safeAreaInset(edge: .bottom) {
-                if let rank = userRank, leaderboard.indices.contains(rank - 1) {
-                    let entry = leaderboard[rank - 1]
+                if let pos = userPosition, leaderboard.indices.contains(pos.index) {
+                    let rank = pos.rank
+                    let entry = leaderboard[pos.index]
                     let displayName = (entry.nickname.isEmpty ? entry.username : entry.nickname)
                         .transformingHalfwidthFullwidth()
                     let rankStr = chunithmGradeString(for: entry)
@@ -377,7 +392,7 @@ struct ChunithmLeaderboardView: View {
                     ) {
                         jumpTrigger += 1
                         withAnimation(.spring(response: 0.45, dampingFraction: 0.86)) {
-                            scrollProxy.scrollTo(rank - 1, anchor: .center)
+                            scrollProxy.scrollTo(pos.index, anchor: .center)
                         }
                         triggerSelfPulse()
                     }
@@ -412,6 +427,7 @@ struct ChunithmLeaderboardItemView: View {
     @Environment(\.colorScheme) private var colorScheme
 
     var index: Int
+    var rank: Int
     var item: CFQChunithmLeaderboardEntry
     var shouldHighlight: Bool
     var isPulsing: Bool = false
@@ -428,7 +444,7 @@ struct ChunithmLeaderboardItemView: View {
             .transformingHalfwidthFullwidth()
 
         HStack(spacing: 10) {
-            LeaderboardRankBadge(rank: index + 1, isSelf: shouldHighlight, theme: theme)
+            LeaderboardRankBadge(rank: rank, isSelf: shouldHighlight, theme: theme)
                 .frame(width: 44, alignment: .leading)
 
             Text(displayName)

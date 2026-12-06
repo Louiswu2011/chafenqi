@@ -372,10 +372,28 @@ struct SongStatsSummary: Equatable, Sendable {
         }
     }
 
-    static func findUserRank(usernames: [String], currentUsername: String) -> Int? {
+    /// Competition ranking (1,1,3): equal scores share a rank, the next rank skips.
+    /// `scores` must already be in leaderboard order.
+    static func competitionRanks(scores: [Double]) -> [Int] {
+        var ranks: [Int] = []
+        ranks.reserveCapacity(scores.count)
+        for (index, score) in scores.enumerated() {
+            if index > 0, score == scores[index - 1] {
+                ranks.append(ranks[index - 1])
+            } else {
+                ranks.append(index + 1)
+            }
+        }
+        return ranks
+    }
+
+    /// Returns the array index (for scrolling) and the displayed competition rank.
+    static func findUserRank(usernames: [String], scores: [Double], currentUsername: String) -> (index: Int, rank: Int)? {
         guard !currentUsername.isEmpty else { return nil }
         guard let index = usernames.firstIndex(of: currentUsername) else { return nil }
-        return index + 1
+        let ranks = competitionRanks(scores: scores)
+        guard ranks.indices.contains(index) else { return (index, index + 1) }
+        return (index, ranks[index])
     }
 }
 
@@ -401,7 +419,8 @@ struct SongHistorySummary<Record> {
         records: [Record],
         timestamp: (Record) -> Int,
         score: (Record) -> Double,
-        grade: (Record) -> String
+        grade: (Record) -> String,
+        knownBest: Double? = nil
     ) {
         self.playCount = records.count
         let descending = records.sorted { timestamp($0) > timestamp($1) }
@@ -409,7 +428,7 @@ struct SongHistorySummary<Record> {
 
         self.allRecordsDescending = descending
         self.recentPreview = Array(descending.prefix(3))
-        self.bestScore = records.map(score).max()
+        self.bestScore = [records.map(score).max(), knownBest].compactMap { $0 }.max()
 
         let recent5 = Array(descending.prefix(5))
         if recent5.isEmpty {
@@ -433,23 +452,25 @@ struct SongHistorySummary<Record> {
 }
 
 extension SongHistorySummary where Record == UserMaimaiRecentScoreEntry {
-    static func maimai(_ records: [UserMaimaiRecentScoreEntry]) -> SongHistorySummary<UserMaimaiRecentScoreEntry> {
+    static func maimai(_ records: [UserMaimaiRecentScoreEntry], knownBest: Double? = nil) -> SongHistorySummary<UserMaimaiRecentScoreEntry> {
         SongHistorySummary(
             records: records,
             timestamp: { $0.timestamp },
             score: { $0.achievements },
-            grade: { $0.rateString }
+            grade: { $0.rateString },
+            knownBest: knownBest
         )
     }
 }
 
 extension SongHistorySummary where Record == UserChunithmRecentScoreEntry {
-    static func chunithm(_ records: [UserChunithmRecentScoreEntry]) -> SongHistorySummary<UserChunithmRecentScoreEntry> {
+    static func chunithm(_ records: [UserChunithmRecentScoreEntry], knownBest: Double? = nil) -> SongHistorySummary<UserChunithmRecentScoreEntry> {
         SongHistorySummary(
             records: records,
             timestamp: { $0.timestamp },
             score: { Double($0.score) },
-            grade: { $0.grade }
+            grade: { $0.grade },
+            knownBest: knownBest
         )
     }
 }

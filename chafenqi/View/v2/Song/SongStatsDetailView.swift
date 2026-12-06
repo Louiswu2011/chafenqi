@@ -193,7 +193,9 @@ struct SongStatsPagerContent: View {
                         user: user,
                         maiRecords: isMaimai ? maiRecordsForDiff : nil,
                         chuRecords: isMaimai ? nil : chuRecordsForDiff,
-                        theme: theme
+                        theme: theme,
+                        maiBestScore: maiBestEntry?.achievements,
+                        chuBestScore: chuBestEntry.map { Double($0.score) }
                     )
                     .transition(.opacity)
                     #if DEBUG

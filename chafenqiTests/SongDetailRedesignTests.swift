@@ -155,9 +155,11 @@ final class SongDetailRedesignTests: XCTestCase {
         XCTAssertEqual(summary.rankSlices[0].ratio, 0.2, accuracy: 0.0001)
         XCTAssertEqual(summary.rankSlices[1].ratio, 0.3, accuracy: 0.0001)
 
-        XCTAssertEqual(SongStatsSummary.findUserRank(usernames: ["alice", "bob", "carol"], currentUsername: "bob"), 2)
-        XCTAssertNil(SongStatsSummary.findUserRank(usernames: ["alice", "bob"], currentUsername: "dave"))
-        XCTAssertNil(SongStatsSummary.findUserRank(usernames: ["alice"], currentUsername: ""))
+        let found = SongStatsSummary.findUserRank(usernames: ["alice", "bob", "carol"], scores: [3, 2, 1], currentUsername: "bob")
+        XCTAssertEqual(found?.index, 1)
+        XCTAssertEqual(found?.rank, 2)
+        XCTAssertNil(SongStatsSummary.findUserRank(usernames: ["alice", "bob"], scores: [2, 1], currentUsername: "dave"))
+        XCTAssertNil(SongStatsSummary.findUserRank(usernames: ["alice"], scores: [1], currentUsername: ""))
     }
 
     // MARK: - 5. SongHistorySummary
@@ -346,5 +348,55 @@ final class SongDetailRedesignTests: XCTestCase {
         XCTAssertTrue(SongStatsLoadState.loading.isLoading)
         XCTAssertFalse(SongStatsLoadState.loaded.isLoading)
         XCTAssertFalse(SongStatsLoadState.failed.isLoading)
+    }
+
+    // MARK: - SR9 history best uses known best
+
+    private func makeMaiRecent(ts: Int, score: Double) -> UserMaimaiRecentScoreEntry {
+        UserMaimaiRecentScoreEntry(
+            timestamp: ts, musicId: 1, difficulty: "Master", type: "DX",
+            achievements: score, newRecord: false, dxScore: 2000,
+            judgeStatus: "", syncStatus: "",
+            noteTap: [], noteHold: [], noteSlide: [], noteTouch: [], noteBreak: [],
+            maxCombo: "", maxSync: "", players: [], associatedSong: nil
+        )
+    }
+
+    func testHistoryBestOnlyRecent() {
+        let s = SongHistorySummary.maimai([makeMaiRecent(ts: 1, score: 98), makeMaiRecent(ts: 2, score: 99)])
+        XCTAssertEqual(s.bestScore, 99)
+    }
+
+    func testHistoryBestOnlyKnownBest() {
+        let s = SongHistorySummary.maimai([], knownBest: 100.5)
+        XCTAssertEqual(s.bestScore, 100.5)
+    }
+
+    func testHistoryBestKnownHigherAndLower() {
+        let recs = [makeMaiRecent(ts: 1, score: 98), makeMaiRecent(ts: 2, score: 99)]
+        XCTAssertEqual(SongHistorySummary.maimai(recs, knownBest: 100.2).bestScore, 100.2)
+        XCTAssertEqual(SongHistorySummary.maimai(recs, knownBest: 90).bestScore, 99)
+    }
+
+    func testHistoryBestBothEmpty() {
+        XCTAssertNil(SongHistorySummary<UserMaimaiRecentScoreEntry>.maimai([]).bestScore)
+    }
+
+    // MARK: - SR10 competition ranking
+
+    func testCompetitionRanks() {
+        XCTAssertEqual(SongStatsSummary.competitionRanks(scores: []), [])
+        XCTAssertEqual(SongStatsSummary.competitionRanks(scores: [5, 4, 3]), [1, 2, 3])
+        XCTAssertEqual(SongStatsSummary.competitionRanks(scores: [5, 5, 3]), [1, 1, 3])
+        XCTAssertEqual(SongStatsSummary.competitionRanks(scores: [5, 4, 4, 2]), [1, 2, 2, 4])
+        XCTAssertEqual(SongStatsSummary.competitionRanks(scores: [7, 7, 7]), [1, 1, 1])
+    }
+
+    func testFindUserRankWithTies() {
+        let r = SongStatsSummary.findUserRank(
+            usernames: ["a", "b", "c", "d"], scores: [9, 8, 8, 5], currentUsername: "c"
+        )
+        XCTAssertEqual(r?.index, 2)
+        XCTAssertEqual(r?.rank, 2)
     }
 }
