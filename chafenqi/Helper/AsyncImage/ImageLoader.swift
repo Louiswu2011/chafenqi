@@ -9,6 +9,7 @@ import Combine
 import UIKit
 import SwiftUI
 
+@MainActor
 class ImageLoader: ObservableObject {
     @Published var image: UIImage?
     
@@ -33,10 +34,8 @@ class ImageLoader: ObservableObject {
         let url = self.url
         task = Task { [weak self] in
             let result = await CoverImageStore.shared.image(for: url)
-            await MainActor.run {
-                self?.image = result
-                self?.task = nil
-            }
+            self?.image = result
+            self?.task = nil
         }
     }
     

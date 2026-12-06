@@ -11,23 +11,123 @@ struct MiscAuditTests {
         #expect(TeamActivityEntryView.activityText(nickname: nickname, activity: activity) == expected)
     }
 
-    @Test func cacheSizeIncludesSQLiteSidecarsWhenPresent() throws {
+    @Test func cacheSizeAndClearCoverBothCategoriesAndMemory() async throws {
+        let fixture = try ImageCacheFixture()
+        let cache = BinaryImageCache(directory: fixture.cacheDirectory)
+        let controller = CacheController(cache: cache, legacyDirectory: fixture.directory)
+        let coverURL = URL(string: "https://example.com/cache/1.png")!
+        let coverPNG = ImageCacheFixture.png()
+        let chartPNG = ImageCacheFixture.png(width: 8, height: 4)
+        let downloads = ImageDownloadCounter()
+        let covers = CoverImageStore(cache: cache) { _ in
+            _ = await downloads.record()
+            return coverPNG
+        }
+        try fixture.seed(chartPNG, at: cache.fileURL(for: coverURL, category: .charts))
+
+        #expect(await covers.image(for: coverURL) != nil)
+        #expect(await cache.byteCount() == Int64(coverPNG.count + chartPNG.count))
+        #expect(await controller.getCacheSize() != "0 KB")
+        await controller.clearCache()
+        #expect(await controller.getCacheSize() == "0 KB")
+        #expect(await cache.byteCount() == 0)
+
+        #expect(await covers.image(for: coverURL) != nil)
+        #expect(await downloads.count == 2)
+        #expect(await cache.byteCount() == Int64(coverPNG.count))
+    }
+
+    @Test func cacheEvictsLeastRecentAcrossCategoriesAndCountsMemoryHits() async throws {
+        let fixture = try ImageCacheFixture()
+        let png = ImageCacheFixture.png()
+        let cache = BinaryImageCache(directory: fixture.cacheDirectory, byteLimit: Int64(png.count * 2))
+        let oldChart = URL(string: "https://example.com/chart/old?diff=1")!
+        let cover = URL(string: "https://example.com/cover/1.png")!
+        let newCover = URL(string: "https://example.com/cover/2.png")!
+        let chartFile = cache.fileURL(for: oldChart, category: .charts)
+        let coverFile = cache.fileURL(for: cover, category: .covers)
+        let initialDate = Date(timeIntervalSince1970: 1_000)
+        try fixture.seed(png, at: coverFile, date: initialDate)
+        try fixture.seed(png, at: chartFile, date: initialDate.addingTimeInterval(10))
+        let store = CoverImageStore(cache: cache) { _ in png }
+        #expect(await store.image(for: cover) != nil)
+
+        // Make the next cover hit older on disk, then verify a memory hit refreshes it.
+        try FileManager.default.setAttributes([.modificationDate: initialDate], ofItemAtPath: coverFile.path)
+        #expect(store.cachedImage(for: cover) != nil)
+        _ = await cache.byteCount() // Flushes the pending memory access before reopening.
+        let touched = try coverFile.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
+        #expect(try #require(touched) > initialDate.addingTimeInterval(10))
+
+        // Reopen from disk to verify the recent access survives relaunch.
+        let reopened = BinaryImageCache(directory: fixture.cacheDirectory, byteLimit: Int64(png.count * 2))
+        let reopenedStore = CoverImageStore(cache: reopened) { _ in png }
+        #expect(await reopenedStore.image(for: newCover) != nil)
+        #expect(FileManager.default.fileExists(atPath: chartFile.path) == false)
+        #expect(FileManager.default.fileExists(atPath: coverFile.path))
+        #expect(await reopened.byteCount() == Int64(png.count * 2))
+    }
+
+    @Test func oversizedCacheEntryStillLoadsAndPurgedDirectoryRecreates() async throws {
+        let fixture = try ImageCacheFixture()
+        let png = ImageCacheFixture.png()
+        let largePNG = ImageCacheFixture.png(width: 128, height: 128)
+        try #require(largePNG.count > png.count)
+        let cache = BinaryImageCache(directory: fixture.cacheDirectory, byteLimit: Int64(png.count))
+        let largeURL = URL(string: "https://example.com/large.png")!
+        let smallURL = URL(string: "https://example.com/small.png")!
+        let freshURL = URL(string: "https://example.com/fresh.png")!
+        let store = CoverImageStore(cache: cache) { url in url == largeURL ? largePNG : png }
+
+        #expect(await store.image(for: largeURL) != nil)
+        #expect(await cache.byteCount() == 0)
+        #expect(await store.image(for: smallURL) != nil)
+        try FileManager.default.removeItem(at: fixture.cacheDirectory)
+        #expect(await store.image(for: freshURL) != nil)
+        #expect(await cache.byteCount() == Int64(png.count))
+        #expect(FileManager.default.fileExists(atPath: cache.fileURL(for: freshURL, category: .covers).path))
+    }
+
+    @Test func legacyCleanupIsRepeatableAndWidgetImagesRemainReadableOffline() async throws {
+        let fixture = try ImageCacheFixture()
+        let cache = BinaryImageCache(directory: fixture.cacheDirectory)
+        let controller = CacheController(cache: cache, legacyDirectory: fixture.directory)
         let files = FileManager.default
-        let directory = files.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
-        try files.createDirectory(at: directory, withIntermediateDirectories: true)
-        defer { try? files.removeItem(at: directory) }
+        let sqliteNames = ["ImageCache.sqlite", "ImageCache.sqlite-wal", "ImageCache.sqlite-shm"]
+        for name in sqliteNames {
+            try Data([1, 2, 3]).write(to: fixture.directory.appendingPathComponent(name))
+        }
+        let unrelated = fixture.directory.appendingPathComponent("ImageCache.sqlite-backup")
+        try Data().write(to: unrelated)
 
-        let store = directory.appendingPathComponent("ImageCache.sqlite")
-        try Data(count: 13).write(to: store)
-        #expect(try CacheController.cacheByteCount(storeURLs: [store]) == 13)
+        let widgetStore = fixture.directory.appendingPathComponent("WidgetData.sqlite")
+        let widget = WidgetDataController(storeURL: widgetStore)
+        let png = ImageCacheFixture.png()
+        var data = WidgetData(username: "offline", isPremium: true)
+        data.maiCover = png
+        data.chuCover = png
+        data.maiBg = png
+        data.chuBg = png
+        data.maiChar = png
+        data.chuChar = png
+        try widget.save(data: data)
+        let suite = UUID().uuidString
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.set("offline", forKey: "currentUser")
 
-        let wal = directory.appendingPathComponent("ImageCache.sqlite-wal")
-        let shm = directory.appendingPathComponent("ImageCache.sqlite-shm")
-        try Data(count: 21).write(to: wal)
-        try Data(count: 34).write(to: shm)
-        #expect(try CacheController.cacheByteCount(storeURLs: [store]) == 68)
-        try files.removeItem(at: wal)
-        #expect(try CacheController.cacheByteCount(storeURLs: [store]) == 47)
+        await controller.removeLegacyCache()
+        await controller.removeLegacyCache()
+        await controller.clearCache()
+        for name in sqliteNames {
+            #expect(files.fileExists(atPath: fixture.directory.appendingPathComponent(name).path) == false)
+        }
+        #expect(files.fileExists(atPath: unrelated.path))
+
+        let reopened = WidgetDataController(storeURL: widgetStore)
+        let snapshot = UserInfoFetcher.loadSnapshot(defaults: defaults, controller: reopened)
+        #expect([snapshot.maiCover, snapshot.chuCover, snapshot.maiBg, snapshot.chuBg, snapshot.maiChar, snapshot.chuChar]
+                    == Array(repeating: png, count: 6))
     }
 
     @Test func duplicateHomeModulesHaveUniqueIdentitiesThatSurviveReordering() {
