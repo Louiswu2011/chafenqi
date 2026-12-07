@@ -14,23 +14,12 @@ private struct ProfileMediaRow<Accessory: View, Trailing: View>: View {
     let title: String
     var badge: String?
     let theme: SongGameTheme
-    var onThumbnailTap: (() -> Void)?
     @ViewBuilder let detail: () -> Accessory
     @ViewBuilder let trailing: () -> Trailing
 
     var body: some View {
         HStack(alignment: .center, spacing: 12) {
-            if let onThumbnailTap {
-                Button(action: onThumbnailTap) {
-                    ProfileThumbnail(url: url)
-                        .frame(minWidth: 48, minHeight: 48)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.borderless)
-                .accessibilityLabel("查看\(title)大图")
-            } else {
-                ProfileThumbnail(url: url)
-            }
+            ProfileThumbnail(url: url)
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 6) {
                     Text(title)
@@ -52,7 +41,8 @@ private struct ProfileMediaRow<Accessory: View, Trailing: View>: View {
 // MARK: - I3 maimai partners
 
 struct ProfileMaimaiPartnerListView: View {
-    let characters: [UserMaimaiCharacterEntry]
+    let items: [ProfileMaimaiPartnerItem]
+    private let areas: [String]
 
     @State private var filter = ProfileListFilter()
     @State private var sort = ProfileMaimaiPartnerLogic.Sort.area
@@ -60,15 +50,21 @@ struct ProfileMaimaiPartnerListView: View {
 
     private let theme = SongGameTheme.maimai
 
+    init(characters: [UserMaimaiCharacterEntry]) {
+        let mapped = ProfileMaimaiPartnerLogic.items(characters)
+        self.items = mapped
+        self.areas = ProfileCollectionLogic.areas(mapped) { $0.member.area }
+    }
+
     private var chipOptions: [ProfileChipOption<String>] {
-        [ProfileChipOption(title: "全部区域", count: characters.count, value: nil)]
-            + ProfileCollectionLogic.areas(characters, area: \.area).map {
+        [ProfileChipOption(title: "全部区域", count: items.count, value: nil)]
+            + areas.map {
                 ProfileChipOption(title: $0, count: nil, value: $0)
             }
     }
 
     var body: some View {
-        let visible = ProfileMaimaiPartnerLogic.filtered(characters, filter: filter)
+        let visible = ProfileMaimaiPartnerLogic.filtered(items, filter: filter)
 
         List {
             Section {
@@ -80,8 +76,8 @@ struct ProfileMaimaiPartnerListView: View {
             case .area:
                 ForEach(ProfileMaimaiPartnerLogic.areaSections(visible), id: \.area) { group in
                     Section {
-                        ForEach(Array(group.items.enumerated()), id: \.offset) { _, member in
-                            row(member, showArea: false)
+                        ForEach(group.items) { item in
+                            row(item.member, showArea: false)
                         }
                     } header: {
                         Text(ProfileMaimaiPartnerLogic.areaHeader(area: group.area, count: group.items.count))
@@ -90,8 +86,8 @@ struct ProfileMaimaiPartnerListView: View {
             case .level:
                 if !visible.isEmpty {
                     Section {
-                        ForEach(Array(ProfileMaimaiPartnerLogic.sortedByLevel(visible).enumerated()), id: \.offset) { _, member in
-                            row(member, showArea: true)
+                        ForEach(ProfileMaimaiPartnerLogic.sortedByLevel(visible)) { item in
+                            row(item.member, showArea: true)
                         }
                     } header: {
                         Text(ProfileMaimaiPartnerLogic.levelHeader(count: visible.count))
@@ -124,20 +120,17 @@ struct ProfileMaimaiPartnerListView: View {
         }
     }
 
+    @ViewBuilder
     private func row(_ member: UserMaimaiCharacterEntry, showArea: Bool) -> some View {
         let url = URL(string: member.url)
         let level = ProfileHomeLogic.levelText(member.level)
-        return ProfileMediaRow(
+        let text = ProfileMaimaiPartnerLogic.rowDescription(area: member.area, description: member.description, showArea: showArea)
+        let content = ProfileMediaRow(
             url: url,
             title: member.name,
             badge: ProfileMaimaiPartnerLogic.isInParty(member) ? "已编入" : nil,
-            theme: theme,
-            onThumbnailTap: {
-                let subtitle = [member.area, level].filter { !$0.isEmpty }.joined(separator: " · ")
-                preview = ProfilePreviewItem(title: member.name, subtitle: subtitle, url: url)
-            }
+            theme: theme
         ) {
-            let text = ProfileMaimaiPartnerLogic.rowDescription(area: member.area, description: member.description, showArea: showArea)
             if !text.isEmpty {
                 Text(text)
                     .font(.footnote)
@@ -145,9 +138,31 @@ struct ProfileMaimaiPartnerListView: View {
                     .lineLimit(2)
             }
         } trailing: {
-            if !level.isEmpty {
-                ProfileLevelChip(text: level, theme: theme)
+            HStack(spacing: 8) {
+                if !level.isEmpty {
+                    ProfileLevelChip(text: level, theme: theme)
+                }
+                if url != nil {
+                    Image(systemName: "arrow.up.left.and.arrow.down.right")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.tertiary)
+                        .accessibilityHidden(true)
+                }
             }
+        }
+
+        if let url {
+            Button {
+                let subtitle = [member.area, level].filter { !$0.isEmpty }.joined(separator: " · ")
+                preview = ProfilePreviewItem(title: member.name, subtitle: subtitle, url: url)
+            } label: {
+                content
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint("轻点查看大图")
+        } else {
+            content
         }
     }
 }
@@ -155,7 +170,7 @@ struct ProfileMaimaiPartnerListView: View {
 // MARK: - I8 chunithm characters
 
 struct ProfileChunithmCharacterListView: View {
-    let characters: [UserChunithmCharacterEntry]
+    let items: [ProfileChunithmCharacterItem]
 
     @State private var query = ""
     @State private var sort = ProfileChunithmListLogic.Sort.defaultOrder
@@ -164,17 +179,21 @@ struct ProfileChunithmCharacterListView: View {
 
     private let theme = SongGameTheme.chunithm
 
+    init(characters: [UserChunithmCharacterEntry]) {
+        self.items = ProfileChunithmListLogic.characterItems(characters)
+    }
+
     var body: some View {
-        let searched = ProfileCollectionLogic.search(characters, query: query) { [$0.name] }
+        let searched = ProfileCollectionLogic.search(items, query: query) { [$0.character.name] }
         let visible = ProfileChunithmListLogic.sorted(searched, sort: sort) {
-            ProfileChunithmListLogic.characterSortLevel(rank: $0.rank)
+            ProfileChunithmListLogic.characterSortLevel(rank: $0.character.rank)
         }
 
         List {
             if !visible.isEmpty {
                 Section {
-                    ForEach(Array(visible.enumerated()), id: \.offset) { _, character in
-                        row(character)
+                    ForEach(visible) { item in
+                        row(item.character)
                     }
                 } header: {
                     Text(ProfileChunithmListLogic.characterHeader(count: visible.count))
@@ -200,31 +219,50 @@ struct ProfileChunithmCharacterListView: View {
         }
     }
 
+    @ViewBuilder
     private func row(_ character: UserChunithmCharacterEntry) -> some View {
         let url = URL(string: ProfileHomeLogic.chunithmAvatarURL(character.url))
         let fraction = ProfileMisc.clampedExp(character.exp)
         let levelText = ProfileChunithmListLogic.characterLevelText(rank: character.rank)
-        return ProfileMediaRow(
+        let content = ProfileMediaRow(
             url: url,
             title: character.name,
             badge: character.current ? "当前角色" : nil,
-            theme: theme,
-            onThumbnailTap: {
-                preview = ProfilePreviewItem(
-                    title: character.name,
-                    subtitle: levelText.isEmpty ? nil : levelText,
-                    url: url
-                )
-            }
+            theme: theme
         ) {
             ProgressView(value: fraction)
                 .tint(theme.primaryColor(for: colorScheme))
                 .accessibilityLabel("经验")
                 .accessibilityValue(ProfileFormat.percent(fraction))
         } trailing: {
-            if !levelText.isEmpty {
-                ProfileLevelChip(text: levelText, theme: theme)
+            HStack(spacing: 8) {
+                if !levelText.isEmpty {
+                    ProfileLevelChip(text: levelText, theme: theme)
+                }
+                if url != nil {
+                    Image(systemName: "arrow.up.left.and.arrow.down.right")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.tertiary)
+                        .accessibilityHidden(true)
+                }
             }
+        }
+
+        if let url {
+            Button {
+                preview = ProfilePreviewItem(
+                    title: character.name,
+                    subtitle: levelText.isEmpty ? nil : levelText,
+                    url: url
+                )
+            } label: {
+                content
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint("轻点查看大图")
+        } else {
+            content
         }
     }
 }
@@ -232,7 +270,7 @@ struct ProfileChunithmCharacterListView: View {
 // MARK: - I9 chunithm skills
 
 struct ProfileChunithmSkillListView: View {
-    let skills: [UserChunithmSkillEntry]
+    let items: [ProfileChunithmSkillItem]
 
     @State private var query = ""
     @State private var sort = ProfileChunithmListLogic.Sort.defaultOrder
@@ -240,15 +278,27 @@ struct ProfileChunithmSkillListView: View {
 
     private let theme = SongGameTheme.chunithm
 
+    init(skills: [UserChunithmSkillEntry]) {
+        self.items = ProfileChunithmListLogic.skillItems(skills)
+    }
+
     var body: some View {
-        let searched = ProfileCollectionLogic.search(skills, query: query) { [$0.name, $0.description] }
-        let visible = ProfileChunithmListLogic.sorted(searched, sort: sort) { $0.level }
+        let searched = ProfileCollectionLogic.search(items, query: query) { [$0.skill.name, $0.skill.description] }
+        let visible = ProfileChunithmListLogic.sorted(searched, sort: sort) { $0.skill.level }
 
         List {
             if !visible.isEmpty {
                 Section {
-                    ForEach(Array(visible.enumerated()), id: \.offset) { offset, skill in
-                        row(skill, id: ProfileCollectionLogic.stableID(name: skill.name, url: skill.url, index: offset))
+                    ForEach(visible) { item in
+                        ProfileChunithmSkillRow(
+                            item: item,
+                            theme: theme,
+                            isExpanded: expanded == item.id
+                        ) {
+                            withAnimation(.easeInOut(duration: 0.2)) {
+                                expanded = ProfileChunithmListLogic.toggledExpansion(current: expanded, tapped: item.id)
+                            }
+                        }
                     }
                 } header: {
                     Text(ProfileChunithmListLogic.skillHeader(count: visible.count))
@@ -270,70 +320,159 @@ struct ProfileChunithmSkillListView: View {
             }
         }
     }
+}
 
-    private func row(_ skill: UserChunithmSkillEntry, id: String) -> some View {
-        let isExpanded = expanded == id
-        return Button {
-            withAnimation(.easeInOut(duration: 0.2)) {
-                expanded = ProfileChunithmListLogic.toggledExpansion(current: expanded, tapped: id)
+private struct ProfileChunithmSkillRow: View {
+    let item: ProfileChunithmSkillItem
+    let theme: SongGameTheme
+    let isExpanded: Bool
+    let onToggle: () -> Void
+
+    @State private var isTruncated = false
+
+    private var canExpand: Bool { isTruncated || isExpanded }
+
+    var body: some View {
+        if canExpand {
+            Button(action: onToggle) {
+                rowContent
+                    .contentShape(Rectangle())
             }
-        } label: {
-            ProfileMediaRow(
-                url: URL(string: skill.url),
-                title: skill.name,
-                badge: skill.current ? "装备中" : nil,
-                theme: theme
-            ) {
-                if !skill.description.isEmpty {
-                    Text(skill.description)
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(isExpanded ? nil : 2)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            } trailing: {
-                ProfileLevelChip(text: "Lv.\(skill.level)", theme: theme)
-            }
-            .contentShape(Rectangle())
+            .buttonStyle(.plain)
+            .accessibilityValue(isExpanded ? "已展开" : "已折叠")
+            .accessibilityHint(isExpanded ? "轻点收起说明" : "轻点展开完整说明")
+        } else {
+            rowContent
         }
-        .buttonStyle(.plain)
-        .accessibilityHint(isExpanded ? "轻点收起说明" : "轻点展开完整说明")
+    }
+
+    private var rowContent: some View {
+        ProfileMediaRow(
+            url: URL(string: item.skill.url),
+            title: item.skill.name,
+            badge: item.skill.current ? "装备中" : nil,
+            theme: theme
+        ) {
+            if !item.skill.description.isEmpty {
+                descriptionView
+            }
+        } trailing: {
+            HStack(spacing: 8) {
+                ProfileLevelChip(text: "Lv.\(item.skill.level)", theme: theme)
+                if canExpand {
+                    Image(systemName: "chevron.down")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.tertiary)
+                        .rotationEffect(.degrees(isExpanded ? 180 : 0))
+                        .accessibilityHidden(true)
+                }
+            }
+        }
+    }
+
+    private var descriptionView: some View {
+        Text(item.skill.description)
+            .font(.footnote)
+            .foregroundStyle(.secondary)
+            .lineLimit(isExpanded ? nil : 2)
+            .fixedSize(horizontal: false, vertical: true)
+            .background {
+                if !isExpanded {
+                    GeometryReader { constrainedGeo in
+                        Text(item.skill.description)
+                            .font(.footnote)
+                            .lineLimit(nil)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .background {
+                                GeometryReader { fullGeo in
+                                    Color.clear
+                                        .onAppear {
+                                            updateTruncation(
+                                                width: constrainedGeo.size.width,
+                                                fullHeight: fullGeo.size.height,
+                                                constrainedHeight: constrainedGeo.size.height
+                                            )
+                                        }
+                                        .onChange(of: fullGeo.size.height) { _, newFull in
+                                            updateTruncation(
+                                                width: constrainedGeo.size.width,
+                                                fullHeight: newFull,
+                                                constrainedHeight: constrainedGeo.size.height
+                                            )
+                                        }
+                                        .onChange(of: constrainedGeo.size.height) { _, newConstrained in
+                                            updateTruncation(
+                                                width: constrainedGeo.size.width,
+                                                fullHeight: fullGeo.size.height,
+                                                constrainedHeight: newConstrained
+                                            )
+                                        }
+                                        .onChange(of: constrainedGeo.size.width) { _, newWidth in
+                                            updateTruncation(
+                                                width: newWidth,
+                                                fullHeight: fullGeo.size.height,
+                                                constrainedHeight: constrainedGeo.size.height
+                                            )
+                                        }
+                                }
+                            }
+                            .frame(width: constrainedGeo.size.width, alignment: .leading)
+                            .hidden()
+                    }
+                }
+            }
+    }
+
+    private func updateTruncation(width: CGFloat, fullHeight: CGFloat, constrainedHeight: CGFloat) {
+        guard width > 0 else { return }
+        let truncated = ProfileChunithmListLogic.isSkillDescriptionTruncated(
+            description: item.skill.description,
+            fullHeight: fullHeight,
+            constrainedHeight: constrainedHeight
+        )
+        if isTruncated != truncated {
+            isTruncated = truncated
+        }
     }
 }
 
 // MARK: - I12 chunithm tickets
 
 struct ProfileChunithmTicketListView: View {
-    let tickets: [UserChunithmTicketEntry]
+    let heldItems: [ProfileChunithmTicketItem]
 
     @State private var query = ""
 
     private let theme = SongGameTheme.chunithm
 
+    init(tickets: [UserChunithmTicketEntry]) {
+        self.heldItems = ProfileChunithmListLogic.heldTicketItems(tickets)
+    }
+
     var body: some View {
-        let visible = ProfileCollectionLogic.search(tickets, query: query) { [$0.name, $0.description] }
+        let visible = ProfileCollectionLogic.search(heldItems, query: query) { [$0.ticket.name, $0.ticket.description] }
 
         List {
             if !visible.isEmpty {
                 Section {
-                    ForEach(Array(visible.enumerated()), id: \.offset) { _, ticket in
+                    ForEach(visible) { item in
                         ProfileMediaRow(
-                            url: URL(string: ticket.url),
-                            title: ticket.name,
+                            url: URL(string: item.ticket.url),
+                            title: item.ticket.name,
                             theme: theme
                         ) {
-                            if !ticket.description.isEmpty {
-                                Text(ticket.description)
+                            if !item.ticket.description.isEmpty {
+                                Text(item.ticket.description)
                                     .font(.footnote)
                                     .foregroundStyle(.secondary)
                                     .fixedSize(horizontal: false, vertical: true)
                             }
                         } trailing: {
-                            ProfileCountPill(text: ProfileChunithmListLogic.ticketCountText(ticket.count))
+                            ProfileCountPill(text: ProfileChunithmListLogic.ticketCountText(item.ticket.count))
                         }
                     }
                 } header: {
-                    Text(ProfileChunithmListLogic.ticketHeader(visible))
+                    Text(ProfileChunithmListLogic.ticketHeader(visible.map(\.ticket)))
                 }
             }
         }

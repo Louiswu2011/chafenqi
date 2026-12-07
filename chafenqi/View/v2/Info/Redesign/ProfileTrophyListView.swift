@@ -6,7 +6,6 @@
 //
 
 import SwiftUI
-import AlertToast
 
 struct ProfileTrophyListView: View {
     let game: ProfileGame
@@ -29,10 +28,19 @@ struct ProfileTrophyListView: View {
     }
 
     private var chipOptions: [ProfileChipOption<ProfileTrophyRarity>] {
-        let counts = ProfileTrophyLogic.counts(items)
+        let counts = ProfileTrophyLogic.counts(items, query: filter.query)
         return [ProfileChipOption(title: "全部", count: counts.all, value: nil)]
-            + ProfileTrophyRarity.filterOrder.map {
-                ProfileChipOption(title: $0.displayName(for: game), count: counts.byRarity[$0] ?? 0, value: $0)
+            + ProfileTrophyRarity.filterOrder.map { rarity in
+                let count = counts.byRarity[rarity] ?? 0
+                return ProfileChipOption(
+                    title: rarity.displayName(for: game),
+                    count: count,
+                    value: rarity,
+                    isDisabled: ProfileTrophyLogic.isRarityChipDisabled(
+                        count: count,
+                        isSelected: filter.rarity == rarity
+                    )
+                )
             }
     }
 
@@ -80,7 +88,6 @@ struct ProfileTrophyListView: View {
                 }
             }
         }
-        .profileToast()
     }
 
     private func row(_ item: ProfileTrophyItem) -> some View {
@@ -88,24 +95,31 @@ struct ProfileTrophyListView: View {
             UIPasteboard.general.string = item.name
             ProfileToast.showCopied(ProfileTrophyLogic.copiedMessage(item.name))
         } label: {
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 6) {
-                    TrophyRarityCapsule(rarity: item.rarity, game: game)
-                    Text(item.name)
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.primary)
-                    if item.isCurrent {
-                        ProfileLevelChip(text: ProfileGalleryLogic.currentBadge, theme: theme)
+            HStack(alignment: .center, spacing: 12) {
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(spacing: 6) {
+                        TrophyRarityCapsule(rarity: item.rarity, game: game)
+                        Text(item.name)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.primary)
+                        if item.isCurrent {
+                            ProfileLevelChip(text: ProfileGalleryLogic.currentBadge, theme: theme)
+                        }
+                    }
+                    if !item.description.isEmpty {
+                        Text(item.description)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }
-                if !item.description.isEmpty {
-                    Text(item.description)
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+                Image(systemName: "doc.on.doc")
+                    .font(.footnote)
+                    .foregroundStyle(.tertiary)
+                    .accessibilityHidden(true)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.vertical, 4)
             .contentShape(Rectangle())
         }

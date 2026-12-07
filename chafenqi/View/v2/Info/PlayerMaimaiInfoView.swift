@@ -10,9 +10,9 @@ import SwiftUI
 struct PlayerMaimaiInfoView: View {
     @ObservedObject var user: CFQNUser
 
-    @State private var frameImage: UIImage?
-    @State private var nameplateImage: UIImage?
-    @State private var captainImage: UIImage?
+    @State private var frameImage: ProfileLoadedImage?
+    @State private var nameplateImage: ProfileLoadedImage?
+    @State private var captainImage: ProfileLoadedImage?
     @State private var preview: ProfilePreviewItem?
     @StateObject private var saver = ProfileImageSaver()
     @Environment(\.colorScheme) private var colorScheme
@@ -21,6 +21,14 @@ struct PlayerMaimaiInfoView: View {
 
     private var extra: UserMaimaiExtra { user.maimai.extra }
     private var info: UserMaimaiPlayerInfoEntry? { user.maimai.info.last }
+    private var currentFrame: UserMaimaiFrameEntry? { ProfileLookup.currentFrame(extra.frames) }
+    private var currentPlate: UserMaimaiNameplateEntry? { ProfileLookup.currentNameplate(extra.nameplates) }
+    private var resolvedCaptain: (party: [UserMaimaiCharacterEntry], captain: ProfileLookup.ResolvedMaimaiCaptain) {
+        ProfileLookup.resolveMaimaiCaptain(characters: extra.characters, captainURL: info?.charUrl ?? "")
+    }
+    private var currentFrameURL: URL? { currentFrame.flatMap { URL(string: $0.url) } }
+    private var currentNameplateURL: URL? { currentPlate.flatMap { URL(string: $0.url) } }
+    private var currentCaptainURL: URL? { resolvedCaptain.captain.avatarURL }
     private var availability: ProfileAvailability {
         ProfileHomeLogic.maimaiAvailability(
             info: info,
@@ -47,19 +55,25 @@ struct PlayerMaimaiInfoView: View {
                 ToolbarItem(placement: .topBarTrailing) { saveMenu }
             }
         }
+        .onChange(of: currentFrameURL) { _, newURL in
+            frameImage = ProfileLoadedImage.reconciled(frameImage, for: newURL)
+        }
+        .onChange(of: currentNameplateURL) { _, newURL in
+            nameplateImage = ProfileLoadedImage.reconciled(nameplateImage, for: newURL)
+        }
+        .onChange(of: currentCaptainURL) { _, newURL in
+            captainImage = ProfileLoadedImage.reconciled(captainImage, for: newURL)
+        }
     }
 
     // MARK: Content
 
     private var content: some View {
-        let currentFrame = ProfileLookup.currentFrame(extra.frames)
-        let currentPlate = ProfileLookup.currentNameplate(extra.nameplates)
-        let resolvedCaptain = ProfileLookup.resolveMaimaiCaptain(
-            characters: extra.characters,
-            captainURL: info?.charUrl ?? ""
-        )
-        let party = resolvedCaptain.party
-        let captain = resolvedCaptain.captain
+        let currentFrame = self.currentFrame
+        let currentPlate = self.currentPlate
+        let resolved = self.resolvedCaptain
+        let party = resolved.party
+        let captain = resolved.captain
         let counts = (rank: user.maimai.custom.rankCounter, status: user.maimai.custom.statusCounter)
         let catalogTotal = user.maimai.custom.catalogChartCount > 0
             ? user.maimai.custom.catalogChartCount
@@ -105,17 +119,20 @@ struct PlayerMaimaiInfoView: View {
                     trophy: ProfileHomeLogic.maimaiCurrentTrophy(infoName: info?.trophy ?? "", trophies: extra.trophies),
                     kpis: kpis,
                     meta: meta,
-                    onNameplateTap: {
-                        guard let currentPlate else { return }
-                        preview = ProfilePreviewItem(title: currentPlate.name, subtitle: currentPlate.area, url: URL(string: currentPlate.url))
+                    onNameplateTap: currentPlate.flatMap { plate in
+                        guard let url = URL(string: plate.url) else { return nil }
+                        return {
+                            preview = ProfilePreviewItem(title: plate.name, subtitle: plate.area, url: url)
+                        }
                     },
-                    onAvatarTap: {
-                        guard let url = captain.avatarURL else { return }
-                        preview = ProfilePreviewItem(
-                            title: captain.previewTitle,
-                            subtitle: captain.previewSubtitle,
-                            url: url
-                        )
+                    onAvatarTap: captain.avatarURL.map { url in
+                        {
+                            preview = ProfilePreviewItem(
+                                title: captain.previewTitle,
+                                subtitle: captain.previewSubtitle,
+                                url: url
+                            )
+                        }
                     }
                 )
                 .listRowInsets(EdgeInsets())
@@ -218,9 +235,11 @@ struct PlayerMaimaiInfoView: View {
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             } else {
+                let partyItems = ProfileMaimaiPartnerLogic.items(party)
+                let captainID = captainIndex.flatMap { partyItems.indices.contains($0) ? partyItems[$0].id : nil }
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8, alignment: .top), count: 5), spacing: 8) {
-                    ForEach(Array(party.enumerated()), id: \.offset) { index, member in
-                        loadoutSlot(member, isCaptain: index == captainIndex)
+                    ForEach(partyItems) { item in
+                        loadoutSlot(item.member, isCaptain: item.id == captainID)
                     }
                 }
                 .padding(.vertical, 4)
@@ -293,25 +312,29 @@ struct PlayerMaimaiInfoView: View {
     // MARK: Menu
 
     private var saveMenu: some View {
-        Menu {
+        let validFrame = frameImage?.image(matching: currentFrameURL)
+        let validNameplate = nameplateImage?.image(matching: currentNameplateURL)
+        let validCaptain = captainImage?.image(matching: currentCaptainURL)
+
+        return Menu {
             Button {
-                saver.save(frameImage)
+                saver.save(frameImage, expectedURL: currentFrameURL)
             } label: {
                 Label("保存当前背景板", systemImage: "rectangle.stack")
             }
-            .disabled(frameImage == nil)
+            .disabled(validFrame == nil || saver.isSaving)
             Button {
-                saver.save(nameplateImage)
+                saver.save(nameplateImage, expectedURL: currentNameplateURL)
             } label: {
                 Label("保存当前姓名框", systemImage: "photo.on.rectangle.angled")
             }
-            .disabled(nameplateImage == nil)
+            .disabled(validNameplate == nil || saver.isSaving)
             Button {
-                saver.save(captainImage)
+                saver.save(captainImage, expectedURL: currentCaptainURL)
             } label: {
                 Label("保存队长立绘", systemImage: "person.crop.square")
             }
-            .disabled(captainImage == nil)
+            .disabled(validCaptain == nil || saver.isSaving)
         } label: {
             Image(systemName: "ellipsis.circle")
         }

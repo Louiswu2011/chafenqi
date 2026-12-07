@@ -7,6 +7,8 @@
 
 import Foundation
 import SwiftUI
+import UIKit
+import AlertToast
 import Testing
 @testable import chafenqi
 
@@ -215,5 +217,128 @@ struct ProfileDistributionSelectionTests {
         let notClearColor = ProfileDistributionPalette.color(colorKey: "status-4", game: .chunithm)
         #expect(notClearColor != ProfileDistributionPalette.color(colorKey: ProfileDistribution.unplayedColorKey, game: .chunithm))
         #expect(notClearColor != Color(.systemGray3))
+    }
+}
+
+@Suite("Profile loaded image, preview state, and saver single-flight")
+struct ProfileImageBatch2Tests {
+    private static func sampleImage() -> UIImage {
+        UIGraphicsImageRenderer(size: CGSize(width: 4, height: 4)).image { context in
+            UIColor.systemBlue.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 4, height: 4))
+        }
+    }
+
+    @Test func loadedImageBindsToExactURLAndReconcilesOnChangeOrNil() throws {
+        let urlA = try #require(URL(string: "https://example.com/a.png"))
+        let urlB = try #require(URL(string: "https://example.com/b.png"))
+        let loaded = ProfileLoadedImage(url: urlA, image: Self.sampleImage())
+
+        #expect(loaded.image(matching: urlA) != nil)
+        #expect(loaded.image(matching: urlB) == nil)
+        #expect(loaded.image(matching: nil) == nil)
+
+        #expect(ProfileLoadedImage.reconciled(loaded, for: urlA) == loaded)
+        #expect(ProfileLoadedImage.reconciled(loaded, for: urlB) == nil)
+        #expect(ProfileLoadedImage.reconciled(loaded, for: nil) == nil)
+    }
+
+    @Test func previewSaveStateRequiresMatchingURLAndNotSaving() throws {
+        let urlA = try #require(URL(string: "https://example.com/a.png"))
+        let urlB = try #require(URL(string: "https://example.com/b.png"))
+        let loadedA = ProfileLoadedImage(url: urlA, image: Self.sampleImage())
+
+        let emptyState = ProfilePreviewSaveState.resolve(url: nil, loadedImage: loadedA, phase: .empty, isSaving: false)
+        #expect(emptyState == .empty)
+        #expect(emptyState.isSaveEnabled == false)
+
+        let staleWhileLoading = ProfilePreviewSaveState.resolve(url: urlB, loadedImage: loadedA, phase: .loading, isSaving: false)
+        #expect(staleWhileLoading == .loading)
+        #expect(staleWhileLoading.isSaveEnabled == false)
+
+        let failedState = ProfilePreviewSaveState.resolve(url: urlA, loadedImage: nil, phase: .failed, isSaving: false)
+        #expect(failedState == .failed)
+        #expect(failedState.isSaveEnabled == false)
+
+        let savingState = ProfilePreviewSaveState.resolve(url: urlA, loadedImage: loadedA, phase: .loaded, isSaving: true)
+        #expect(savingState == .saving)
+        #expect(savingState.isSaveEnabled == false)
+
+        let readyState = ProfilePreviewSaveState.resolve(url: urlA, loadedImage: loadedA, phase: .loaded, isSaving: false)
+        #expect(readyState == .ready)
+        #expect(readyState.isSaveEnabled)
+    }
+
+    @Test func toastEventsCarryDistinctIdentities() {
+        let first = ProfileToastEvent(isSuccess: true, title: "已保存")
+        let second = ProfileToastEvent(isSuccess: true, title: "已保存")
+        #expect(first.id != second.id)
+        #expect(first != second)
+    }
+
+    @Test @MainActor func alertToastModelPresentKeepsShowTrueAcrossConsecutiveToasts() {
+        let model = AlertToastModel()
+        model.present(AlertToast(displayMode: .hud, type: .complete(.green), title: "第一条"))
+        #expect(model.show)
+
+        model.present(AlertToast(displayMode: .hud, type: .complete(.green), title: "第二条"))
+        #expect(model.show)
+
+        model.toast = AlertToast(displayMode: .hud, type: .complete(.green), title: "第三条")
+        #expect(model.show)
+    }
+
+    @Test @MainActor func imageSaverEnforcesSingleFlightAndValidatesURL() throws {
+        var capturedCompletions: [(Error?) -> Void] = []
+        var feedbacks: [ProfileToastEvent] = []
+        let saver = ProfileImageSaver(
+            writeImage: { _, completion in
+                capturedCompletions.append(completion)
+            },
+            onFeedback: { event in
+                feedbacks.append(event)
+            }
+        )
+
+        let urlA = try #require(URL(string: "https://example.com/a.png"))
+        let urlB = try #require(URL(string: "https://example.com/b.png"))
+        let img1 = Self.sampleImage()
+        let img2 = Self.sampleImage()
+
+        // Mismatched URL is rejected before starting a write
+        saver.save(ProfileLoadedImage(url: urlA, image: img1), expectedURL: urlB)
+        #expect(capturedCompletions.isEmpty)
+        #expect(saver.isSaving == false)
+        #expect(feedbacks.count == 1)
+        #expect(feedbacks[0].isSuccess == false)
+
+        // Start first write
+        saver.save(ProfileLoadedImage(url: urlA, image: img1), expectedURL: urlA)
+        #expect(saver.isSaving)
+        #expect(capturedCompletions.count == 1)
+
+        // Re-entrant tap while saving is ignored
+        saver.save(img2)
+        #expect(capturedCompletions.count == 1)
+        #expect(saver.isSaving)
+        #expect(feedbacks.count == 1)
+
+        // Complete first write with success
+        capturedCompletions[0](nil)
+        #expect(saver.isSaving == false)
+        #expect(feedbacks.count == 2)
+        #expect(feedbacks[1].isSuccess)
+        #expect(feedbacks[1].title == "已保存")
+        #expect(saver.lastFeedback?.id == feedbacks[1].id)
+
+        // Next write can start and reports failure properly
+        saver.save(img2)
+        #expect(saver.isSaving)
+        #expect(capturedCompletions.count == 2)
+        enum SampleError: Error { case denied }
+        capturedCompletions[1](SampleError.denied)
+        #expect(saver.isSaving == false)
+        #expect(feedbacks.count == 3)
+        #expect(feedbacks[2].isSuccess == false)
     }
 }

@@ -6,13 +6,12 @@
 //
 
 import SwiftUI
-import AlertToast
 
 struct PlayerChunithmInfoView: View {
     @ObservedObject var user: CFQNUser
 
-    @State private var nameplateImage: UIImage?
-    @State private var avatarImage: UIImage?
+    @State private var nameplateImage: ProfileLoadedImage?
+    @State private var avatarImage: ProfileLoadedImage?
     @State private var preview: ProfilePreviewItem?
     @State private var copyTick = 0
     @StateObject private var saver = ProfileImageSaver()
@@ -22,6 +21,9 @@ struct PlayerChunithmInfoView: View {
 
     private var extra: UserChunithmExtra { user.chunithm.extra }
     private var info: UserChunithmPlayerInfo? { user.chunithm.info.last }
+    private var currentPlate: UserChunithmNameplateEntry? { extra.nameplates.first(where: \.current) }
+    private var currentNameplateURL: URL? { currentPlate.flatMap { URL(string: $0.url) } }
+    private var currentAvatarURL: URL? { info.flatMap { URL(string: ProfileHomeLogic.chunithmAvatarURL($0.charUrl)) } }
     private var availability: ProfileAvailability {
         ProfileHomeLogic.chunithmAvailability(
             info: info,
@@ -48,12 +50,18 @@ struct PlayerChunithmInfoView: View {
                 ToolbarItem(placement: .topBarTrailing) { saveMenu }
             }
         }
+        .onChange(of: currentNameplateURL) { _, newURL in
+            nameplateImage = ProfileLoadedImage.reconciled(nameplateImage, for: newURL)
+        }
+        .onChange(of: currentAvatarURL) { _, newURL in
+            avatarImage = ProfileLoadedImage.reconciled(avatarImage, for: newURL)
+        }
     }
 
     // MARK: Content
 
     private var content: some View {
-        let currentPlate = extra.nameplates.first(where: \.current)
+        let currentPlate = self.currentPlate
         let currentSkill = extra.skills.first(where: \.current)
         let currentIcon = extra.mapIcons.first(where: \.current)
         let trophyName = info?.trophy ?? ""
@@ -66,7 +74,7 @@ struct PlayerChunithmInfoView: View {
         let tickets = ProfileHomeLogic.ticketRowTexts(extra.tickets)
         let friendCode = info?.friendCode ?? ""
         let charLevel = ProfileChunithmListLogic.characterLevelText(rank: info?.charRank ?? "")
-        let avatarURL = info.flatMap { URL(string: ProfileHomeLogic.chunithmAvatarURL($0.charUrl)) }
+        let avatarURL = currentAvatarURL
 
         let kpis: [ProfileKPI]
         let meta: [ProfileMetaItem]
@@ -110,18 +118,21 @@ struct PlayerChunithmInfoView: View {
                     trophy: ProfileHomeLogic.chunithmCurrentTrophy(name: trophyName, trophies: extra.trophies),
                     kpis: kpis,
                     meta: meta,
-                    onNameplateTap: {
-                        guard let currentPlate else { return }
-                        preview = ProfilePreviewItem(title: currentPlate.name, subtitle: "名牌版", url: URL(string: currentPlate.url))
+                    onNameplateTap: currentPlate.flatMap { plate in
+                        guard let url = URL(string: plate.url) else { return nil }
+                        return {
+                            preview = ProfilePreviewItem(title: plate.name, subtitle: "名牌版", url: url)
+                        }
                     },
-                    onAvatarTap: {
-                        guard let avatarURL else { return }
-                        let title = (info?.charName.isEmpty == false) ? info!.charName : "当前角色"
-                        preview = ProfilePreviewItem(
-                            title: title,
-                            subtitle: charLevel.isEmpty ? nil : charLevel,
-                            url: avatarURL
-                        )
+                    onAvatarTap: avatarURL.map { url in
+                        {
+                            let title = (info?.charName.isEmpty == false) ? info!.charName : "当前角色"
+                            preview = ProfilePreviewItem(
+                                title: title,
+                                subtitle: charLevel.isEmpty ? nil : charLevel,
+                                url: url
+                            )
+                        }
                     }
                 )
                 .listRowInsets(EdgeInsets())
@@ -392,27 +403,26 @@ struct PlayerChunithmInfoView: View {
     private func copyFriendCode(_ code: String) {
         UIPasteboard.general.string = code
         copyTick += 1
-        AlertToastModel.shared.toast = AlertToast(
-            displayMode: .hud,
-            type: .complete(.green),
-            title: "已复制好友代码"
-        )
+        ProfileToast.showCopied("已复制好友代码")
     }
 
     private var saveMenu: some View {
-        Menu {
+        let validAvatar = avatarImage?.image(matching: currentAvatarURL)
+        let validNameplate = nameplateImage?.image(matching: currentNameplateURL)
+
+        return Menu {
             Button {
-                saver.save(avatarImage)
+                saver.save(avatarImage, expectedURL: currentAvatarURL)
             } label: {
                 Label("保存当前角色图", systemImage: "person.crop.square")
             }
-            .disabled(avatarImage == nil)
+            .disabled(validAvatar == nil || saver.isSaving)
             Button {
-                saver.save(nameplateImage)
+                saver.save(nameplateImage, expectedURL: currentNameplateURL)
             } label: {
                 Label("保存当前名牌版", systemImage: "photo.on.rectangle.angled")
             }
-            .disabled(nameplateImage == nil)
+            .disabled(validNameplate == nil || saver.isSaving)
             if let code = info?.friendCode, !code.isEmpty {
                 Button {
                     copyFriendCode(code)

@@ -6,6 +6,7 @@
 //
 
 import Foundation
+import CoreGraphics
 
 // MARK: - Filter state shared by the list pages
 
@@ -22,15 +23,22 @@ struct ProfileListFilter: Equatable {
     var rarity: ProfileTrophyRarity?
 
     var trimmedQuery: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
+    var hasQuery: Bool { !trimmedQuery.isEmpty }
     var hasChipFilter: Bool { area != nil || rarity != nil }
-    var isActive: Bool { hasChipFilter || !trimmedQuery.isEmpty }
+    var hasBothQueryAndChipFilter: Bool { hasChipFilter && hasQuery }
+    var isActive: Bool { hasChipFilter || hasQuery }
 
     /// What to show when the filtered list is empty: the system search state when only text is
     /// narrowing the list, otherwise a state with a reset button.
     var emptyResult: EmptyResult {
         if hasChipFilter { return .resetFilter }
-        if !trimmedQuery.isEmpty { return .search(trimmedQuery) }
+        if hasQuery { return .search(trimmedQuery) }
         return .none
+    }
+
+    mutating func clearChipFilters() {
+        area = nil
+        rarity = nil
     }
 
     mutating func reset() {
@@ -73,9 +81,22 @@ extension ProfileTrophyLogic {
     static func filtered(_ items: [ProfileTrophyItem], filter: ProfileListFilter) -> [ProfileTrophyItem] {
         filtered(items, rarity: filter.rarity, query: filter.query)
     }
+
+    static func counts(_ items: [ProfileTrophyItem], query: String) -> (all: Int, byRarity: [ProfileTrophyRarity: Int]) {
+        counts(filtered(items, rarity: nil, query: query))
+    }
+
+    static func isRarityChipDisabled(count: Int, isSelected: Bool) -> Bool {
+        count == 0 && !isSelected
+    }
 }
 
 // MARK: - I3 maimai partners
+
+struct ProfileMaimaiPartnerItem: Identifiable, Equatable {
+    let id: String
+    let member: UserMaimaiCharacterEntry
+}
 
 enum ProfileMaimaiPartnerLogic {
     enum Sort: CaseIterable {
@@ -85,16 +106,37 @@ enum ProfileMaimaiPartnerLogic {
         var label: String { self == .area ? "按区域排序" : "按等级排序" }
     }
 
+    static func items(_ list: [UserMaimaiCharacterEntry]) -> [ProfileMaimaiPartnerItem] {
+        list.enumerated().map { index, member in
+            ProfileMaimaiPartnerItem(
+                id: ProfileCollectionLogic.stableID(name: member.name, url: member.url, qualifier: member.area, index: index),
+                member: member
+            )
+        }
+    }
+
     static func filtered(_ list: [UserMaimaiCharacterEntry], filter: ProfileListFilter) -> [UserMaimaiCharacterEntry] {
         ProfileGalleryLogic.filtered(list, filter: filter, area: \.area, fields: { [$0.name, $0.area] })
+    }
+
+    static func filtered(_ items: [ProfileMaimaiPartnerItem], filter: ProfileListFilter) -> [ProfileMaimaiPartnerItem] {
+        ProfileGalleryLogic.filtered(items, filter: filter, area: { $0.member.area }, fields: { [$0.member.name, $0.member.area] })
     }
 
     static func sortedByLevel(_ list: [UserMaimaiCharacterEntry]) -> [UserMaimaiCharacterEntry] {
         ProfileCollectionLogic.sortedByLevel(list) { ProfileCollectionLogic.levelValue($0.level) }
     }
 
+    static func sortedByLevel(_ items: [ProfileMaimaiPartnerItem]) -> [ProfileMaimaiPartnerItem] {
+        ProfileCollectionLogic.sortedByLevel(items) { ProfileCollectionLogic.levelValue($0.member.level) }
+    }
+
     static func areaSections(_ list: [UserMaimaiCharacterEntry]) -> [ProfileCollectionLogic.AreaGroup<UserMaimaiCharacterEntry>] {
         ProfileCollectionLogic.groupedByArea(list, area: \.area) { ProfileCollectionLogic.levelValue($0.level) }
+    }
+
+    static func areaSections(_ items: [ProfileMaimaiPartnerItem]) -> [ProfileCollectionLogic.AreaGroup<ProfileMaimaiPartnerItem>] {
+        ProfileCollectionLogic.groupedByArea(items, area: { $0.member.area }) { ProfileCollectionLogic.levelValue($0.member.level) }
     }
 
     /// "已编入": the partner is part of the current party.
@@ -113,12 +155,77 @@ enum ProfileMaimaiPartnerLogic {
 
 // MARK: - I8 / I9 / I12 / I13 / I10 chunithm pages
 
+struct ProfileChunithmCharacterItem: Identifiable, Equatable {
+    let id: String
+    let character: UserChunithmCharacterEntry
+}
+
+struct ProfileChunithmSkillItem: Identifiable, Equatable {
+    let id: String
+    let skill: UserChunithmSkillEntry
+}
+
+struct ProfileChunithmTicketItem: Identifiable, Equatable {
+    let id: String
+    let ticket: UserChunithmTicketEntry
+}
+
+struct ProfileChunithmMapIconItem: Identifiable, Equatable {
+    let id: String
+    let icon: UserChunithmMapIconEntry
+}
+
 enum ProfileChunithmListLogic {
     enum Sort: CaseIterable {
         case defaultOrder
         case level
 
         var label: String { self == .defaultOrder ? "默认排序" : "按等级排序" }
+    }
+
+    static func characterItems(_ list: [UserChunithmCharacterEntry]) -> [ProfileChunithmCharacterItem] {
+        list.enumerated().map { index, character in
+            ProfileChunithmCharacterItem(
+                id: ProfileCollectionLogic.stableID(name: character.name, url: character.url, qualifier: character.rank, index: index),
+                character: character
+            )
+        }
+    }
+
+    static func skillItems(_ list: [UserChunithmSkillEntry]) -> [ProfileChunithmSkillItem] {
+        list.enumerated().map { index, skill in
+            ProfileChunithmSkillItem(
+                id: ProfileCollectionLogic.stableID(
+                    name: skill.name,
+                    url: skill.url,
+                    qualifier: "\(skill.level)|\(skill.description)",
+                    index: index
+                ),
+                skill: skill
+            )
+        }
+    }
+
+    static func ticketItems(_ list: [UserChunithmTicketEntry]) -> [ProfileChunithmTicketItem] {
+        list.enumerated().map { index, ticket in
+            ProfileChunithmTicketItem(
+                id: ProfileCollectionLogic.stableID(name: ticket.name, url: ticket.url, qualifier: ticket.description, index: index),
+                ticket: ticket
+            )
+        }
+    }
+
+    static func heldTicketItems(_ list: [UserChunithmTicketEntry]) -> [ProfileChunithmTicketItem] {
+        ticketItems(list).filter { $0.ticket.count > 0 }
+    }
+
+    static func mapIconItems(_ list: [UserChunithmMapIconEntry]) -> [ProfileChunithmMapIconItem] {
+        list.enumerated().map { index, icon in
+            ProfileChunithmMapIconItem(
+                id: ProfileCollectionLogic.stableID(name: icon.name, url: icon.url, index: index),
+                icon: icon
+            )
+        }
     }
 
     static func sorted<T>(_ items: [T], sort: Sort, level: (T) -> Int) -> [T] {
@@ -147,7 +254,15 @@ enum ProfileChunithmListLogic {
         return "共 \(summary.total) 张 · \(summary.kinds) 种功能票"
     }
 
-    static func ticketCountText(_ count: Int) -> String { "×\(count)" }
+    static func ticketCountText(_ count: Int) -> String {
+        count > 0 ? "×\(count)" : "未持有"
+    }
+
+    static func isSkillDescriptionTruncated(description: String, fullHeight: CGFloat, constrainedHeight: CGFloat) -> Bool {
+        let trimmed = description.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, constrainedHeight > 0 else { return false }
+        return fullHeight > constrainedHeight + 1.0
+    }
 
     /// Tapping an expanded row collapses it; tapping another row moves the expansion.
     static func toggledExpansion(current: String?, tapped: String) -> String? {

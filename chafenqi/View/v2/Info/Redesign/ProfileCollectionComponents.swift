@@ -15,6 +15,7 @@ struct ProfileChipOption<Value: Hashable>: Identifiable {
     var count: Int?
     /// `nil` stands for the "全部" chip.
     let value: Value?
+    var isDisabled: Bool = false
 
     var id: String { "\(title)|\(value.map { "\($0)" } ?? "all")" }
 }
@@ -55,6 +56,8 @@ struct ProfileChipRow<Value: Hashable>: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                    .disabled(option.isDisabled)
+                    .opacity(option.isDisabled ? 0.45 : 1)
                     .accessibilityAddTraits(selected ? .isSelected : [])
                 }
             }
@@ -75,7 +78,7 @@ extension View {
 // MARK: - Empty result
 
 /// Shown on top of an empty list: system search state for plain text searches,
-/// otherwise a state with a "重置筛选" button.
+/// otherwise a state with actions to clear chip filters (keeping search) and/or reset all.
 struct ProfileFilterEmptyView: View {
     @Binding var filter: ProfileListFilter
     let theme: SongGameTheme
@@ -91,16 +94,36 @@ struct ProfileFilterEmptyView: View {
             ContentUnavailableView {
                 Label("未找到匹配项", systemImage: "magnifyingglass")
             } description: {
-                Text("尝试更改搜索关键词或清除当前筛选条件。")
+                Text(
+                    filter.hasBothQueryAndChipFilter
+                        ? "当前搜索词与筛选条件组合没有匹配结果。"
+                        : "尝试更改搜索关键词或清除当前筛选条件。"
+                )
             } actions: {
-                Button {
-                    filter.reset()
-                } label: {
-                    Text("重置筛选")
-                        .foregroundStyle(theme.primaryButtonForegroundColor(for: colorScheme))
+                if filter.hasBothQueryAndChipFilter {
+                    Button {
+                        filter.clearChipFilters()
+                    } label: {
+                        Text("清除筛选条件")
+                            .foregroundStyle(theme.primaryButtonForegroundColor(for: colorScheme))
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(theme.primaryColor(for: colorScheme))
+
+                    Button("重置全部") {
+                        filter.reset()
+                    }
+                    .buttonStyle(.bordered)
+                } else {
+                    Button {
+                        filter.reset()
+                    } label: {
+                        Text("重置筛选")
+                            .foregroundStyle(theme.primaryButtonForegroundColor(for: colorScheme))
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(theme.primaryColor(for: colorScheme))
                 }
-                .buttonStyle(.borderedProminent)
-                .tint(theme.primaryColor(for: colorScheme))
             }
         case .none:
             ContentUnavailableView(emptyTitle, systemImage: "tray")
@@ -125,27 +148,15 @@ struct ProfileQueryEmptyView: View {
 
 // MARK: - Toast
 
-private struct ProfileToastModifier: ViewModifier {
-    @ObservedObject private var toastModel = AlertToastModel.shared
-
-    func body(content: Content) -> some View {
-        content.toast(isPresenting: $toastModel.show, duration: 1.5, tapToDismiss: true) {
-            toastModel.toast
-        }
-    }
-}
-
-extension View {
-    /// HUD host for the page (copy / save-to-photos feedback).
-    func profileToast() -> some View {
-        modifier(ProfileToastModifier())
-    }
-}
-
 enum ProfileToast {
     @MainActor
+    static func show(_ event: ProfileToastEvent) {
+        AlertToastModel.shared.present(event.makeAlertToast())
+    }
+
+    @MainActor
     static func showCopied(_ message: String) {
-        AlertToastModel.shared.toast = AlertToast(displayMode: .hud, type: .complete(.green), title: message)
+        show(ProfileToastEvent(isSuccess: true, title: message))
     }
 }
 

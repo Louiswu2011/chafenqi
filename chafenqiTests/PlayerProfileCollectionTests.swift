@@ -244,3 +244,136 @@ struct ProfileGalleryLogicTests {
         #expect(ProfileGalleryLogic.currentBadge == "当前装备")
     }
 }
+
+@Suite("Collection stable identities, skill truncation, and PP15 filter consistency")
+struct ProfileCollectionBatch2Tests {
+    @Test func filterClearChipsPreservesQuery() {
+        var filter = ProfileListFilter()
+        filter.query = "  alpha "
+        filter.rarity = .gold
+        filter.area = "Tokyo"
+
+        #expect(filter.hasQuery)
+        #expect(filter.hasBothQueryAndChipFilter)
+
+        filter.clearChipFilters()
+        #expect(filter.query == "  alpha ")
+        #expect(filter.rarity == nil)
+        #expect(filter.area == nil)
+        #expect(filter.hasChipFilter == false)
+        #expect(filter.hasBothQueryAndChipFilter == false)
+        #expect(filter.isActive)
+        #expect(filter.emptyResult == .search("alpha"))
+    }
+
+    @Test func trophyCountsReflectSearchQueryAndDisableZeroUnselectedChips() {
+        let items = [
+            trophy("Alpha Gold", "GOLD"),
+            trophy("Alpha Rainbow", "RAINBOW"),
+            trophy("Beta Gold", "GOLD"),
+            trophy("Gamma Normal", "NORMAL"),
+        ]
+
+        let fullCounts = ProfileTrophyLogic.counts(items, query: "")
+        #expect(fullCounts.all == 4)
+        #expect(fullCounts.byRarity[.gold] == 2)
+        #expect(fullCounts.byRarity[.rainbow] == 1)
+        #expect((fullCounts.byRarity[.silver] ?? 0) == 0)
+
+        let alphaCounts = ProfileTrophyLogic.counts(items, query: "alpha")
+        #expect(alphaCounts.all == 2)
+        #expect(alphaCounts.byRarity[.gold] == 1)
+        #expect(alphaCounts.byRarity[.rainbow] == 1)
+        #expect((alphaCounts.byRarity[.normal] ?? 0) == 0)
+
+        #expect(ProfileTrophyLogic.isRarityChipDisabled(count: 0, isSelected: false))
+        #expect(ProfileTrophyLogic.isRarityChipDisabled(count: 0, isSelected: true) == false)
+        #expect(ProfileTrophyLogic.isRarityChipDisabled(count: 1, isSelected: false) == false)
+    }
+
+    @Test func maimaiPartnerItemsKeepSourceIDAcrossFilterAndSort() throws {
+        let source = [
+            UserMaimaiCharacterEntry(name: "Same", url: "u", description: "d1", level: "5", area: "A1", current: false),
+            UserMaimaiCharacterEntry(name: "Same", url: "u", description: "d2", level: "50", area: "A2", current: true),
+            UserMaimaiCharacterEntry(name: "Other", url: "u2", description: "d3", level: "20", area: "A1", current: false),
+        ]
+
+        let items = ProfileMaimaiPartnerLogic.items(source)
+        #expect(Set(items.map(\.id)).count == 3)
+
+        let sorted = ProfileMaimaiPartnerLogic.sortedByLevel(items)
+        #expect(sorted.map(\.id) == [items[1].id, items[2].id, items[0].id])
+
+        var filter = ProfileListFilter()
+        filter.area = "A1"
+        let filtered = ProfileMaimaiPartnerLogic.filtered(items, filter: filter)
+        #expect(filtered.map(\.id) == [items[0].id, items[2].id])
+
+        let sections = ProfileMaimaiPartnerLogic.areaSections(items)
+        try #require(sections.count == 2)
+        #expect(sections[0].items.map(\.id) == [items[2].id, items[0].id])
+        #expect(sections[1].items.map(\.id) == [items[1].id])
+    }
+
+    @Test func chunithmCharacterSkillAndMapIconPreserveSourceIDAfterSearchAndSort() throws {
+        let characters = [
+            UserChunithmCharacterEntry(name: "Dup", url: "u", rank: "10", exp: 0.2, current: false),
+            UserChunithmCharacterEntry(name: "Dup", url: "u", rank: "max", exp: 1.0, current: true),
+        ]
+        let charItems = ProfileChunithmListLogic.characterItems(characters)
+        #expect(Set(charItems.map(\.id)).count == 2)
+        let sortedChars = ProfileChunithmListLogic.sorted(charItems, sort: .level) {
+            ProfileChunithmListLogic.characterSortLevel(rank: $0.character.rank)
+        }
+        #expect(sortedChars.map(\.id) == [charItems[1].id, charItems[0].id])
+
+        let skills = [
+            UserChunithmSkillEntry(name: "Boost", url: "s", level: 1, description: "short", current: false),
+            UserChunithmSkillEntry(name: "Boost", url: "s", level: 5, description: "long target", current: true),
+            UserChunithmSkillEntry(name: "Guard", url: "g", level: 3, description: "other", current: false),
+        ]
+        let skillItems = ProfileChunithmListLogic.skillItems(skills)
+        #expect(Set(skillItems.map(\.id)).count == 3)
+        let expandedID = ProfileChunithmListLogic.toggledExpansion(current: nil, tapped: skillItems[1].id)
+        let searchedAndSorted = ProfileChunithmListLogic.sorted(
+            ProfileCollectionLogic.search(skillItems, query: "boost") { [$0.skill.name, $0.skill.description] },
+            sort: .level
+        ) { $0.skill.level }
+        let matched = try #require(searchedAndSorted.first)
+        #expect(matched.id == expandedID)
+
+        let icons = [
+            UserChunithmMapIconEntry(name: "Alpha", url: "i", current: false),
+            UserChunithmMapIconEntry(name: "Beta", url: "i", current: true),
+            UserChunithmMapIconEntry(name: "Beta", url: "i", current: false),
+        ]
+        let iconItems = ProfileChunithmListLogic.mapIconItems(icons)
+        #expect(Set(iconItems.map(\.id)).count == 3)
+        let filteredIcons = ProfileCollectionLogic.search(iconItems, query: "beta") { [$0.icon.name] }
+        #expect(filteredIcons.map(\.id) == [iconItems[1].id, iconItems[2].id])
+    }
+
+    @Test func skillTruncationDetectsOnlyOverflowingDescriptions() {
+        #expect(ProfileChunithmListLogic.isSkillDescriptionTruncated(description: "", fullHeight: 40, constrainedHeight: 20) == false)
+        #expect(ProfileChunithmListLogic.isSkillDescriptionTruncated(description: "短说明", fullHeight: 32, constrainedHeight: 32) == false)
+        #expect(ProfileChunithmListLogic.isSkillDescriptionTruncated(description: "边界微差", fullHeight: 32.5, constrainedHeight: 32) == false)
+        #expect(ProfileChunithmListLogic.isSkillDescriptionTruncated(description: "很长很多的技能说明内容", fullHeight: 60, constrainedHeight: 32))
+    }
+
+    @Test func heldTicketsMatchHeaderCountsAndKeepSourceIDs() {
+        let tickets = [
+            UserChunithmTicketEntry(name: "Ticket A", url: "u", count: 3, description: "A"),
+            UserChunithmTicketEntry(name: "Ticket Zero", url: "u", count: 0, description: "Z"),
+            UserChunithmTicketEntry(name: "Ticket B", url: "u", count: 11, description: "B"),
+        ]
+        let allItems = ProfileChunithmListLogic.ticketItems(tickets)
+        let heldItems = ProfileChunithmListLogic.heldTicketItems(tickets)
+
+        #expect(heldItems.map(\.id) == [allItems[0].id, allItems[2].id])
+        #expect(heldItems.allSatisfy { $0.ticket.count > 0 })
+        #expect(heldItems.count == ProfileCollectionLogic.ticketSummary(tickets).kinds)
+        #expect(ProfileChunithmListLogic.ticketHeader(heldItems.map(\.ticket)) == "共 14 张 · 2 种功能票")
+        #expect(ProfileChunithmListLogic.ticketCountText(0) == "未持有")
+        #expect(ProfileChunithmListLogic.ticketCountText(5) == "×5")
+    }
+}

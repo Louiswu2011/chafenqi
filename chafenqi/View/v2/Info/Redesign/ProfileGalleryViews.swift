@@ -107,7 +107,6 @@ struct ProfileGalleryView: View {
         .searchable(text: $filter.query, prompt: ProfileGalleryLogic.searchPrompt(category: category, hasDescription: hasDescription))
         .navigationTitle(category)
         .navigationBarTitleDisplayMode(.inline)
-        .profileToast()
     }
 }
 
@@ -117,11 +116,14 @@ private struct ProfileGalleryCard: View {
     let theme: SongGameTheme
     @ObservedObject var saver: ProfileImageSaver
 
-    @State private var image: UIImage?
+    @State private var loadedImage: ProfileLoadedImage?
+
+    private var imageURL: URL? { URL(string: entry.url) }
+    private var validImage: UIImage? { loadedImage?.image(matching: imageURL) }
 
     var body: some View {
         VStack(spacing: 0) {
-            ProfileRemoteImage(url: URL(string: entry.url), contentMode: .fill, loadedImage: $image)
+            ProfileRemoteImage(url: imageURL, contentMode: .fill, loadedImage: $loadedImage)
                 .aspectRatio(aspectRatio, contentMode: .fit)
                 .overlay(alignment: .topTrailing) {
                     if entry.current {
@@ -136,11 +138,11 @@ private struct ProfileGalleryCard: View {
                 .clipped()
                 .contextMenu {
                     Button {
-                        saver.save(image)
+                        saver.save(loadedImage, expectedURL: imageURL)
                     } label: {
                         Label("保存到相册", systemImage: "square.and.arrow.down")
                     }
-                    .disabled(image == nil)
+                    .disabled(validImage == nil || saver.isSaving)
                 }
 
             HStack(alignment: .center, spacing: 8) {
@@ -156,19 +158,22 @@ private struct ProfileGalleryCard: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
 
                 Button {
-                    saver.save(image)
+                    saver.save(loadedImage, expectedURL: imageURL)
                 } label: {
                     Image(systemName: "square.and.arrow.down")
                         .frame(width: 44, height: 44)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.borderless)
-                .disabled(image == nil)
+                .disabled(validImage == nil || saver.isSaving)
                 .accessibilityLabel("保存\(entry.name)到相册")
             }
             .padding(.leading, 14)
             .padding(.trailing, 4)
             .padding(.vertical, 4)
+        }
+        .onChange(of: entry.url) { _, newURL in
+            loadedImage = ProfileLoadedImage.reconciled(loadedImage, for: URL(string: newURL))
         }
     }
 }
@@ -176,7 +181,7 @@ private struct ProfileGalleryCard: View {
 // MARK: - Template D
 
 struct ProfileMapIconGridView: View {
-    let mapIcons: [UserChunithmMapIconEntry]
+    let items: [ProfileChunithmMapIconItem]
 
     @State private var query = ""
     @State private var preview: ProfilePreviewItem?
@@ -185,8 +190,12 @@ struct ProfileMapIconGridView: View {
     private let theme = SongGameTheme.chunithm
     private let columns = Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .top), count: 3)
 
+    init(mapIcons: [UserChunithmMapIconEntry]) {
+        self.items = ProfileChunithmListLogic.mapIconItems(mapIcons)
+    }
+
     var body: some View {
-        let visible = ProfileCollectionLogic.search(mapIcons, query: query) { [$0.name] }
+        let visible = ProfileCollectionLogic.search(items, query: query) { [$0.icon.name] }
 
         ScrollView {
             if visible.isEmpty {
@@ -199,8 +208,8 @@ struct ProfileMapIconGridView: View {
                         .foregroundStyle(.secondary)
                         .padding(.horizontal, 4)
                     LazyVGrid(columns: columns, spacing: 16) {
-                        ForEach(Array(visible.enumerated()), id: \.offset) { _, icon in
-                            tile(icon)
+                        ForEach(visible) { item in
+                            tile(item.icon)
                         }
                     }
                 }

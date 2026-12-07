@@ -341,6 +341,10 @@ enum ProfileCollectionLogic {
         "\(name)|\(url)|\(index)"
     }
 
+    static func stableID(name: String, url: String, qualifier: String, index: Int) -> String {
+        qualifier.isEmpty ? stableID(name: name, url: url, index: index) : "\(name)|\(url)|\(qualifier)|\(index)"
+    }
+
     /// Empty (or whitespace-only) queries match everything.
     static func search<T>(_ items: [T], query: String, fields: (T) -> [String]) -> [T] {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
