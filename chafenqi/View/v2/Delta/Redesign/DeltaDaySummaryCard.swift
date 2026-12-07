@@ -99,6 +99,7 @@ struct DeltaDaySummaryCard: View {
             Color(.secondarySystemGroupedBackground),
             in: .rect(cornerRadius: 20, style: .continuous)
         )
+        .clipShape(.rect(cornerRadius: 20, style: .continuous))
     }
 
     private func snapshotCell(

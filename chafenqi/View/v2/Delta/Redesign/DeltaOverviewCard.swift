@@ -84,6 +84,7 @@ struct DeltaOverviewCard: View {
             Color(.secondarySystemGroupedBackground),
             in: .rect(cornerRadius: 20, style: .continuous)
         )
+        .clipShape(.rect(cornerRadius: 20, style: .continuous))
     }
 
     private func kpiCell(title: String, value: String, unit: String?) -> some View {

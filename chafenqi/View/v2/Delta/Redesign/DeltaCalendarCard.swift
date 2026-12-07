@@ -258,13 +258,9 @@ struct DeltaCalendarCard: View {
         .frame(maxWidth: .infinity, minHeight: 44, maxHeight: 44)
         .padding(.horizontal, 2)
         .background(
-            theme.softTintColor(for: colorScheme),
+            DeltaSemanticPalette.backgroundColor(for: resolvedTrend, colorScheme: colorScheme),
             in: .rect(cornerRadius: 10, style: .continuous)
         )
-        .overlay {
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .strokeBorder(accentColor.opacity(0.28), lineWidth: 0.75)
-        }
     }
 
     private func footerRow(summaryText: String) -> some View {
