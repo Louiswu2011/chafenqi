@@ -34,25 +34,9 @@ struct RecentDetail: View {
 
     @ScaledMetric(relativeTo: .largeTitle) private var heroScoreSize: CGFloat = 40
 
-    // Pre-resolved immutable view data computed once in init
-    private let resolvedMaiSong: MaimaiSongData?
-    private let resolvedChuSong: ChunithmMusicData?
-    private let coverURL: URL?
-    private let songTaskIdentity: String
-    private let title: String
-    private let artist: String
-    private let difficultyOption: SongDifficultyOption?
-    private let chartTypeTag: (text: String, isDX: Bool)?
-    private let playTimeText: String
-    private let scoreText: String
-    private let isNewRecord: Bool
-    private let gradeText: String
-    private let judgeBadgeText: String?
-    private let syncBadgeText: String?
-    private let clearBadgeText: String?
-    private let maimaiJudgeSummary: MaimaiRecentJudgeSummary?
-    private let maimaiSyncSummary: MaimaiSyncCompanionSummary?
-    private let chunithmJudgeSummary: ChunithmRecentJudgeSummary?
+    /// Built when the view appears, not in `init`: the list creates one `RecentDetail`
+    /// per row, so `init` must stay free of song lookups and formatting.
+    @State private var model: RecentDetailModel?
 
     @State private var showLoss = false
     @State private var availablePreviewLevels: [Int]?
@@ -76,95 +60,50 @@ struct RecentDetail: View {
         self.chuEntry = chuEntry
         self.maiEntry = maiEntry
         self.hideSongInfo = hideSongInfo
+        _coverLoader = StateObject(wrappedValue: CoverArtworkLoader(initialURL: nil))
+    }
 
-        if let entry = maiEntry {
-            let song = RecentPlayLogic.resolveAssociatedMaimaiSong(
-                for: entry,
-                in: user.data.maimai.songlist
-            )
-            var enriched = entry
-            if enriched.associatedSong == nil {
-                enriched.associatedSong = song
-            }
-
-            let resolvedURL = song.map { MaimaiDataGrabber.getSongCoverUrl(coverId: $0.coverId) }
-            self.resolvedMaiSong = song
-            self.resolvedChuSong = nil
-            self.coverURL = resolvedURL
-            self.songTaskIdentity = song.map { "mai-\($0.musicId)-\($0.type)" } ?? "none"
-            self.title = song?.title ?? "曲目 #\(entry.musicId)"
-            self.artist = song?.basicInfo.artist ?? ""
-            self.difficultyOption = RecentPlayLogic.maimaiDifficultyOption(for: enriched)
-            self.chartTypeTag = RecentPlayLogic.maimaiChartTypeTag(for: entry.type)
-            self.playTimeText = SongDetailLogic.relativeTimeText(from: entry.timestamp)
-            self.scoreText = SongDetailLogic.formatMaimaiScore(entry.achievements)
-            self.isNewRecord = entry.newRecord
-            self.gradeText = entry.rateString.displayRate
-            self.judgeBadgeText = SongDetailLogic.maimaiJudgeBadgeText(from: entry.judgeStatus)
-            self.syncBadgeText = SongDetailLogic.maimaiSyncBadgeText(from: entry.syncStatus)
-            self.clearBadgeText = nil
-            self.maimaiJudgeSummary = MaimaiRecentJudgeSummary(
-                entry: entry,
-                chart: song?.charts[orNil: entry.levelIndex]
-            )
-            self.maimaiSyncSummary = MaimaiSyncCompanionSummary(entry: entry)
-            self.chunithmJudgeSummary = nil
-            _coverLoader = StateObject(wrappedValue: CoverArtworkLoader(initialURL: resolvedURL))
-        } else if let entry = chuEntry {
-            let song = RecentPlayLogic.resolveAssociatedChunithmSong(
-                for: entry,
-                in: user.data.chunithm.musics
-            )
-            var enriched = entry
-            if enriched.associatedSong == nil {
-                enriched.associatedSong = song
-            }
-
-            let musicID = song?.musicID ?? entry.musicId
-            let resolvedURL = musicID > 0
-                ? ChunithmDataGrabber.getSongCoverUrl(musicId: String(musicID))
-                : nil
-
-            self.resolvedMaiSong = nil
-            self.resolvedChuSong = song
-            self.coverURL = resolvedURL
-            self.songTaskIdentity = song.map { "chu-\($0.musicID)" } ?? "none"
-            self.title = song?.title ?? "曲目 #\(entry.musicId)"
-            self.artist = song?.artist ?? ""
-            self.difficultyOption = RecentPlayLogic.chunithmDifficultyOption(for: enriched)
-            self.chartTypeTag = nil
-            self.playTimeText = SongDetailLogic.relativeTimeText(from: entry.timestamp)
-            self.scoreText = SongDetailLogic.formatChunithmScore(entry.score)
-            self.isNewRecord = entry.newRecord
-            self.gradeText = entry.grade.displayRate
-            self.judgeBadgeText = SongDetailLogic.chunithmJudgeBadgeText(from: entry.judgeStatus)
-            self.syncBadgeText = SongDetailLogic.chunithmChainBadgeText(from: entry.chainStatus)
-            self.clearBadgeText = SongDetailLogic.chunithmClearBadgeText(from: entry.clearStatus)
-            self.maimaiJudgeSummary = nil
-            self.maimaiSyncSummary = nil
-            self.chunithmJudgeSummary = ChunithmRecentJudgeSummary(entry: entry)
-            _coverLoader = StateObject(wrappedValue: CoverArtworkLoader(initialURL: resolvedURL))
+    private func buildModelIfNeeded() {
+        guard model == nil else { return }
+        let built: RecentDetailModel
+        if let maiEntry {
+            built = RecentDetailModel.make(maiEntry: maiEntry, songList: user.data.maimai.songlist)
+        } else if let chuEntry {
+            built = RecentDetailModel.make(chuEntry: chuEntry, musics: user.data.chunithm.musics)
         } else {
-            self.resolvedMaiSong = nil
-            self.resolvedChuSong = nil
-            self.coverURL = nil
-            self.songTaskIdentity = "none"
-            self.title = ""
-            self.artist = ""
-            self.difficultyOption = nil
-            self.chartTypeTag = nil
-            self.playTimeText = ""
-            self.scoreText = ""
-            self.isNewRecord = false
-            self.gradeText = ""
-            self.judgeBadgeText = nil
-            self.syncBadgeText = nil
-            self.clearBadgeText = nil
-            self.maimaiJudgeSummary = nil
-            self.maimaiSyncSummary = nil
-            self.chunithmJudgeSummary = nil
-            _coverLoader = StateObject(wrappedValue: CoverArtworkLoader(initialURL: nil))
+            built = .empty
         }
+        if let url = built.coverURL {
+            coverLoader.seedSynchronouslyIfCached(for: url)
+        }
+        model = built
+    }
+
+    private var detail: RecentDetailModel { model ?? .empty }
+    private var resolvedMaiSong: MaimaiSongData? { detail.resolvedMaiSong }
+    private var resolvedChuSong: ChunithmMusicData? { detail.resolvedChuSong }
+    private var coverURL: URL? { detail.coverURL }
+    private var songTaskIdentity: String { detail.songTaskIdentity }
+    private var title: String { detail.title }
+    private var artist: String { detail.artist }
+    private var difficultyOption: SongDifficultyOption? { detail.difficultyOption }
+    private var chartTypeTag: (text: String, isDX: Bool)? { detail.chartTypeTag }
+    private var playTimeText: String { detail.playTimeText }
+    private var scoreText: String { detail.scoreText }
+    private var isNewRecord: Bool { detail.isNewRecord }
+    private var gradeText: String { detail.gradeText }
+    private var judgeBadgeText: String? { detail.judgeBadgeText }
+    private var syncBadgeText: String? { detail.syncBadgeText }
+    private var clearBadgeText: String? { detail.clearBadgeText }
+    private var maimaiJudgeSummary: MaimaiRecentJudgeSummary? { detail.maimaiJudgeSummary }
+    private var maimaiSyncSummary: MaimaiSyncCompanionSummary? { detail.maimaiSyncSummary }
+    private var chunithmJudgeSummary: ChunithmRecentJudgeSummary? { detail.chunithmJudgeSummary }
+
+    /// Cheap title for analytics; does not require the model to be built.
+    private var analyticsTitle: String {
+        if let maiEntry { return maiEntry.associatedSong?.title ?? "曲目 #\(maiEntry.musicId)" }
+        if let chuEntry { return chuEntry.associatedSong?.title ?? "曲目 #\(chuEntry.musicId)" }
+        return ""
     }
 
     // MARK: - Derived Properties
@@ -214,7 +153,10 @@ struct RecentDetail: View {
             Color(.systemGroupedBackground)
                 .ignoresSafeArea()
 
-            if hasEntry {
+            if hasEntry && model == nil {
+                ProgressView()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if hasEntry {
                 CoverAmbientHeaderBackground(
                     ambientImage: coverLoader.ambientImage,
                     palette: coverLoader.palette,
@@ -305,6 +247,9 @@ struct RecentDetail: View {
         } message: {
             Text("服务器暂未收录该难度的动态谱面，是否前往 Bilibili 搜索谱面确认？")
         }
+        .onAppear {
+            buildModelIfNeeded()
+        }
         .task(id: coverURL) {
             guard hasEntry, let coverURL else { return }
             await coverLoader.load(url: coverURL)
@@ -317,7 +262,7 @@ struct RecentDetail: View {
         }
         .analyticsScreen(
             name: "recent_detail_screen",
-            extraParameters: ["musicTitle": title, "mode": user.currentMode]
+            extraParameters: ["musicTitle": analyticsTitle, "mode": user.currentMode]
         )
     }
 

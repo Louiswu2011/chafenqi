@@ -614,4 +614,150 @@ final class RecentPlayRedesignTests: XCTestCase {
         XCTAssertEqual(built.sections.count, 1)
         XCTAssertEqual(built.sections[0].items.map(\.showDuplicateDXBadge), [true, false, false])
     }
+
+    // MARK: - Batch 3: source change detection, row identity, paging, detail model
+
+    private func pagingEntries(count: Int, startTs: Int, song: MaimaiSongData) -> [UserMaimaiRecentScoreEntry] {
+        // Newest first; 7 plays per day, every 5th entry repeats the previous key exactly.
+        (0..<count).map { i in
+            let day = i / 7
+            let ts = startTs - day * 86_400 - (i % 7) * 600
+            let repeatsPrevious = i % 5 == 4
+            return makeMaiEntry(
+                timestamp: repeatsPrevious ? startTs - (i - 1) / 7 * 86_400 - ((i - 1) % 7) * 600 : ts,
+                musicId: 101,
+                difficulty: "Master",
+                achievements: 99.0 + Double(i % 9) / 10,
+                associatedSong: song
+            )
+        }
+    }
+
+    func testRecentSourceChangeDetectsSameCountReplacementAndCorrections() {
+        let song = makeMaiSong(musicId: 101, title: "A")
+        let base = [
+            makeMaiEntry(timestamp: 300, musicId: 101, achievements: 99.0, associatedSong: song),
+            makeMaiEntry(timestamp: 200, musicId: 101, achievements: 98.0, associatedSong: song)
+        ]
+        func snap(
+            mai: [UserMaimaiRecentScoreEntry],
+            songs: [MaimaiSongData]
+        ) -> RecentSourceSnapshot {
+            RecentSourceSnapshot(maiRecent: mai, chuRecent: [], maiSongs: songs)
+        }
+        let old = snap(mai: base, songs: [song])
+
+        // identical content in a distinct buffer
+        let same = snap(mai: Array(base.map { $0 }), songs: [song])
+        XCTAssertTrue(RecentSourceChange.diff(old: old, new: same).isEmpty)
+
+        // same count, first entry replaced, same timestamp
+        var replaced = base
+        replaced[0] = makeMaiEntry(timestamp: 300, musicId: 101, achievements: 100.5, associatedSong: song)
+        XCTAssertEqual(RecentSourceChange.diff(old: old, new: snap(mai: replaced, songs: [song])), [.records])
+
+        // same count, non-first entry corrected
+        var corrected = base
+        corrected[1] = makeMaiEntry(timestamp: 200, musicId: 101, achievements: 98.0, judgeStatus: "fc", associatedSong: song)
+        XCTAssertEqual(RecentSourceChange.diff(old: old, new: snap(mai: corrected, songs: [song])), [.records])
+
+        // library change: same count, different title
+        let renamed = makeMaiSong(musicId: 101, title: "B")
+        XCTAssertEqual(RecentSourceChange.diff(old: old, new: snap(mai: base, songs: [renamed])), [.library])
+
+        // nothing to compare against -> everything
+        XCTAssertEqual(RecentSourceChange.diff(old: nil, new: old), [.records, .library])
+    }
+
+    func testRowIDsStayStableWhenNewestRecordIsPrependedAndAreUnique() {
+        let song = makeMaiSong(musicId: 101, title: "A")
+        let ts = 1_764_742_920
+        // Three plays with exactly the same key plus two distinct ones.
+        let original = [
+            makeMaiEntry(timestamp: ts, musicId: 101, achievements: 99.0, associatedSong: song),
+            makeMaiEntry(timestamp: ts, musicId: 101, achievements: 99.1, associatedSong: song),
+            makeMaiEntry(timestamp: ts, musicId: 101, achievements: 99.2, associatedSong: song),
+            makeMaiEntry(timestamp: ts - 60, musicId: 101, difficulty: "Expert", associatedSong: song),
+            makeMaiEntry(timestamp: ts - 120, musicId: 101, associatedSong: song)
+        ]
+        let newest = makeMaiEntry(timestamp: ts + 600, musicId: 101, associatedSong: song)
+        let extended = [newest] + original
+
+        func ids(_ entries: [UserMaimaiRecentScoreEntry]) -> [String] {
+            let index = RecentPlayLogic.maimaiIndex(entries: entries, filter: RecentPlayFilter(), calendar: fixedCalendar)
+            var sections: [RecentSessionSection<UserMaimaiRecentScoreEntry>] = []
+            RecentPlayLogic.appendRows(
+                to: &sections, index: index, range: 0..<index.totalFilteredCount,
+                now: Date(timeIntervalSince1970: TimeInterval(ts + 3600)), calendar: fixedCalendar
+            ) { element in
+                RecentPlayLogic.maimaiRow(element: element, duplicateTitles: [], calendar: fixedCalendar) { $0 }
+            }
+            return sections.flatMap(\.items).map(\.id)
+        }
+
+        let before = ids(original)
+        let after = ids(extended)
+        XCTAssertEqual(Set(before).count, before.count)
+        XCTAssertEqual(Set(after).count, after.count)
+        XCTAssertEqual(Array(after.dropFirst()), before, "inserting at the head must not change older row IDs")
+    }
+
+    func testPagingTwiceMatchesSingleBuildAndOnlyBuildsNewRows() {
+        let song = makeMaiSong(musicId: 101, title: "A")
+        let now = makeDate(year: 2026, month: 12, day: 6, hour: 22, minute: 0)
+        let startTs = Int(makeDate(year: 2026, month: 12, day: 6, hour: 14, minute: 0).timeIntervalSince1970)
+        let entries = pagingEntries(count: 120, startTs: startTs, song: song)
+        let index = RecentPlayLogic.maimaiIndex(entries: entries, filter: RecentPlayFilter(), calendar: fixedCalendar)
+
+        var builtRows = 0
+        func appender(_ sections: inout [RecentSessionSection<UserMaimaiRecentScoreEntry>], _ range: Range<Int>) {
+            RecentPlayLogic.appendRows(to: &sections, index: index, range: range, now: now, calendar: fixedCalendar) { element in
+                builtRows += 1
+                return RecentPlayLogic.maimaiRow(element: element, duplicateTitles: [], calendar: fixedCalendar) { $0 }
+            }
+        }
+
+        var paged: [RecentSessionSection<UserMaimaiRecentScoreEntry>] = []
+        appender(&paged, 0..<30)
+        XCTAssertEqual(builtRows, 30)
+        appender(&paged, 30..<60)
+        XCTAssertEqual(builtRows, 60, "second page builds only the new 30 rows")
+        appender(&paged, 60..<90)
+        XCTAssertEqual(builtRows, 90)
+
+        var single: [RecentSessionSection<UserMaimaiRecentScoreEntry>] = []
+        appender(&single, 0..<90)
+
+        XCTAssertEqual(paged.map(\.id), single.map(\.id))
+        XCTAssertEqual(paged.map(\.headerText), single.map(\.headerText))
+        XCTAssertEqual(paged.map { $0.items.map(\.id) }, single.map { $0.items.map(\.id) })
+        XCTAssertEqual(paged.map(\.totalCountInDay), single.map(\.totalCountInDay))
+        XCTAssertEqual(paged.flatMap(\.items).count, 90)
+        // no section is duplicated when a day straddles the page boundary
+        XCTAssertEqual(Set(paged.map(\.id)).count, paged.count)
+    }
+
+    func testRecentDetailModelResolvesSongAndFormatting() {
+        let song = makeMaiSong(musicId: 101, title: "Daybreak", artist: "Lumina", type: "DX")
+        let entry = makeMaiEntry(timestamp: 1_764_742_920, musicId: 101, achievements: 100.8421, newRecord: true, judgeStatus: "ap")
+        let model = RecentDetailModel.make(maiEntry: entry, songList: [song])
+        XCTAssertEqual(model.title, "Daybreak")
+        XCTAssertEqual(model.artist, "Lumina")
+        XCTAssertEqual(model.scoreText, "100.8421%")
+        XCTAssertTrue(model.isNewRecord)
+        XCTAssertEqual(model.judgeBadgeText, "AP")
+        XCTAssertEqual(model.songTaskIdentity, "mai-101-DX")
+        XCTAssertNotNil(model.maimaiJudgeSummary)
+
+        let missing = RecentDetailModel.make(maiEntry: entry, songList: [])
+        XCTAssertEqual(missing.title, "曲目 #101")
+        XCTAssertNil(missing.resolvedMaiSong)
+
+        let chuSong = makeChuSong(musicId: 8001, title: "Chu", artist: "CA")
+        let chuEntry = makeChuEntry(musicId: 8001)
+        let chuModel = RecentDetailModel.make(chuEntry: chuEntry, musics: [chuSong])
+        XCTAssertEqual(chuModel.title, "Chu")
+        XCTAssertEqual(chuModel.songTaskIdentity, "chu-8001")
+        XCTAssertNotNil(chuModel.chunithmJudgeSummary)
+    }
 }

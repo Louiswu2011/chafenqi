@@ -26,6 +26,7 @@ struct SongItemView: View {
     private let difficultyBadges: [SongListDifficultyBadge]
     private let specialBadgeText: String?
     private let highlightedDifficultyIndex: Int?
+    private let detailInitialLevelIndex: Int?
     private let metric: SongListRowMetric?
     private let gradeBadgeText: String?
     private let isLoved: Bool
@@ -42,9 +43,6 @@ struct SongItemView: View {
         self.user = user
         self.maiSong = maiSong
         self.chuSong = chuSong
-
-        let highlighted = SongListLogic.highlightedDifficultyIndex(option: filterOption)
-        self.highlightedDifficultyIndex = highlighted
 
         if let song = maiSong {
             self.theme = .maimai
@@ -64,6 +62,13 @@ struct SongItemView: View {
                 ? SongListLogic.maimaiDifficultyBadges(for: song)
                 : []
 
+            let isSpecial = self.specialBadgeText != nil
+            let chartExists = SongListFilter.maimaiChartExists(song, levelIndex: filterOption.sortDifficulty)
+            self.highlightedDifficultyIndex = isSpecial
+                ? nil : SongListLogic.highlightedDifficultyIndex(option: filterOption)
+            self.detailInitialLevelIndex = isSpecial
+                ? nil : SongListLogic.detailInitialLevelIndex(option: filterOption, chartExists: chartExists)
+
             let resolvedBest: SongListBestSummary?
             if let bestScoresByDiff {
                 resolvedBest = bestScoresByDiff[filterOption.sortDifficulty]
@@ -78,13 +83,15 @@ struct SongItemView: View {
             }
 
             let constant = song.constants[orNil: filterOption.sortDifficulty] ?? 0.0
-            self.metric = SongListLogic.rowMetric(
+            self.metric = isSpecial ? nil : SongListLogic.rowMetric(
                 option: filterOption,
                 bestSummary: resolvedBest,
                 constant: constant,
-                bpm: song.basicInfo.bpm
+                bpm: song.basicInfo.bpm,
+                chartExists: chartExists
             )
-            self.gradeBadgeText = SongListLogic.rowGradeBadgeText(option: filterOption, bestSummary: resolvedBest)
+            self.gradeBadgeText = isSpecial || !chartExists
+                ? nil : SongListLogic.rowGradeBadgeText(option: filterOption, bestSummary: resolvedBest)
             if let isLoved {
                 self.isLoved = isLoved
             } else {
@@ -102,6 +109,13 @@ struct SongItemView: View {
                 ? SongListLogic.chunithmDifficultyBadges(for: song)
                 : []
 
+            let isSpecial = self.specialBadgeText != nil
+            let chartExists = SongListFilter.chunithmChartExists(song, levelIndex: filterOption.sortDifficulty)
+            self.highlightedDifficultyIndex = isSpecial
+                ? nil : SongListLogic.highlightedDifficultyIndex(option: filterOption)
+            self.detailInitialLevelIndex = isSpecial
+                ? nil : SongListLogic.detailInitialLevelIndex(option: filterOption, chartExists: chartExists)
+
             let resolvedBest: SongListBestSummary?
             if let bestScoresByDiff {
                 resolvedBest = bestScoresByDiff[filterOption.sortDifficulty]
@@ -116,13 +130,15 @@ struct SongItemView: View {
             }
 
             let constant = SongDifficultyOption.chunithmChartInfo(for: song, levelIndex: filterOption.sortDifficulty).constant
-            self.metric = SongListLogic.rowMetric(
+            self.metric = isSpecial ? nil : SongListLogic.rowMetric(
                 option: filterOption,
                 bestSummary: resolvedBest,
                 constant: constant,
-                bpm: song.bpm
+                bpm: song.bpm,
+                chartExists: chartExists
             )
-            self.gradeBadgeText = SongListLogic.rowGradeBadgeText(option: filterOption, bestSummary: resolvedBest)
+            self.gradeBadgeText = isSpecial || !chartExists
+                ? nil : SongListLogic.rowGradeBadgeText(option: filterOption, bestSummary: resolvedBest)
             if let isLoved {
                 self.isLoved = isLoved
             } else {
@@ -137,6 +153,8 @@ struct SongItemView: View {
             self.chartTypeTag = nil
             self.difficultyBadges = []
             self.specialBadgeText = nil
+            self.highlightedDifficultyIndex = nil
+            self.detailInitialLevelIndex = nil
             self.metric = nil
             self.gradeBadgeText = nil
             self.isLoved = false
@@ -154,9 +172,9 @@ struct SongItemView: View {
     @ViewBuilder
     private var destinationView: some View {
         if let song = chuSong {
-            SongDetailView(user: user, chuSong: song, initialLevelIndex: highlightedDifficultyIndex)
+            SongDetailView(user: user, chuSong: song, initialLevelIndex: detailInitialLevelIndex)
         } else if let song = maiSong {
-            SongDetailView(user: user, maiSong: song, initialLevelIndex: highlightedDifficultyIndex)
+            SongDetailView(user: user, maiSong: song, initialLevelIndex: detailInitialLevelIndex)
         }
     }
 
@@ -194,9 +212,20 @@ struct SongItemView: View {
         )
     }
 
+    /// Title comes first: when the row is too narrow the type tag, heart and grade badge give way
+    /// (in that order of importance reversed) before the title is truncated.
     private var topTitleRow: some View {
+        ViewThatFits(in: .horizontal) {
+            titleRow(showTag: true, showHeart: true, showGrade: true)
+            titleRow(showTag: true, showHeart: true, showGrade: false)
+            titleRow(showTag: false, showHeart: true, showGrade: false)
+            titleRow(showTag: false, showHeart: false, showGrade: false)
+        }
+    }
+
+    private func titleRow(showTag: Bool, showHeart: Bool, showGrade: Bool) -> some View {
         HStack(spacing: 5) {
-            if let chartTypeTag {
+            if showTag, let chartTypeTag {
                 Text(chartTypeTag.text)
                     .font(.system(size: tagFontSize, weight: .bold))
                     .foregroundStyle(
@@ -223,7 +252,7 @@ struct SongItemView: View {
 
             Spacer(minLength: 4)
 
-            if isLoved {
+            if showHeart, isLoved {
                 Image(systemName: "heart.fill")
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.red)
@@ -231,7 +260,7 @@ struct SongItemView: View {
                     .fixedSize()
             }
 
-            if let gradeBadgeText {
+            if showGrade, let gradeBadgeText {
                 RecentRowCompactGradeBadge(grade: gradeBadgeText)
             }
         }

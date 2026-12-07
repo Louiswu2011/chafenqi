@@ -306,7 +306,7 @@ final class SongListFilterTests: XCTestCase {
 
     func testMaimaiMatchesReference() {
         for opt in options() {
-            let ctx = SongListFilter.MaimaiContext(option: opt, favList: favList, playedIds: playedIds,
+            let ctx = SongListFilter.MaimaiContext(favList: favList, playedIds: playedIds,
                                                    versionList: versionList, genreList: genreList)
             for s in searches {
                 let expected = refMaimai(maiSongs, option: opt, searchText: s, favList: favList, playedId: playedIds).map(\.musicId)
@@ -322,7 +322,7 @@ final class SongListFilterTests: XCTestCase {
         opt.sortDifficulty = 3 // Master
         opt.hideUtage = true
 
-        let ctx = SongListFilter.MaimaiContext(option: opt, favList: "", playedIds: [],
+        let ctx = SongListFilter.MaimaiContext(favList: "", playedIds: [],
                                                versionList: versionList, genreList: genreList)
 
         // Master levels: 4(13), 2(12+), 10001(12), 5(11+), 1(11)
@@ -367,7 +367,7 @@ final class SongListFilterTests: XCTestCase {
                 opt.sortDifficulty = 3
 
                 let ctx = SongListFilter.MaimaiContext(
-                    option: opt, favList: "", playedIds: [],
+                    favList: "", playedIds: [],
                     versionList: versionList, genreList: genreList, bestScores: maiScores
                 )
                 let result = SongListFilter.maimai(songs: multiUtage, option: opt, searchText: "", context: ctx)
@@ -421,7 +421,7 @@ final class SongListFilterTests: XCTestCase {
         opt.hideUtage = true
 
         let ctxMai = SongListFilter.MaimaiContext(
-            option: opt, favList: "", playedIds: [1, 2, 4],
+            favList: "", playedIds: [1, 2, 4],
             versionList: versionList, genreList: genreList, bestScores: maiScores
         )
 
@@ -476,7 +476,7 @@ final class SongListFilterTests: XCTestCase {
         XCTAssertEqual(chuDefault.count, 5)
 
         let maiCtx = SongListFilter.MaimaiContext(
-            option: opt, favList: "", playedIds: [],
+            favList: "", playedIds: [],
             versionList: versionList, genreList: genreList
         )
         let maiReversed = SongListFilter.maimai(
@@ -500,7 +500,7 @@ final class SongListFilterTests: XCTestCase {
         XCTAssertEqual(byChuGenre.map(\.musicID), [4])
 
         let maiCtx = SongListFilter.MaimaiContext(
-            option: opt, favList: "", playedIds: [],
+            favList: "", playedIds: [],
             versionList: versionList, genreList: genreList
         )
         let byMaiRawGenre = SongListFilter.maimai(songs: maiSongs, option: opt, searchText: "g3", context: maiCtx)
@@ -519,5 +519,110 @@ final class SongListFilterTests: XCTestCase {
     func testDuplicateTitles() {
         XCTAssertEqual(SongListFilter.duplicateTitles(in: maiSongs), ["Alpha"])
         XCTAssertEqual(SongListFilter.duplicateTitles(in: []), [])
+    }
+
+    // MARK: Batch 5: count path, missing charts, deterministic shuffle
+
+    func testCountMatchesFilterCountForAllOptions() {
+        let chuCtx = SongListFilter.ChunithmContext(favList: favList, playedIds: playedIds)
+        let maiCtx = SongListFilter.MaimaiContext(favList: favList, playedIds: playedIds,
+                                                  versionList: versionList, genreList: genreList)
+        for opt in options() {
+            for s in searches {
+                XCTAssertEqual(
+                    SongListFilter.count(songs: chuSongs, option: opt, searchText: s, context: chuCtx),
+                    SongListFilter.chunithm(songs: chuSongs, option: opt, searchText: s, context: chuCtx).count,
+                    "chunithm \(opt) \(s)"
+                )
+                XCTAssertEqual(
+                    SongListFilter.count(songs: maiSongs, option: opt, searchText: s, context: maiCtx),
+                    SongListFilter.maimai(songs: maiSongs, option: opt, searchText: s, context: maiCtx).count,
+                    "maimai \(opt) \(s)"
+                )
+            }
+        }
+    }
+
+    func testMissingTargetChartSortsAfterExistingChartsInBothDirections() {
+        // diff 4 (Re:Master / Ultima) missing for some songs
+        let songs = [
+            mai(1, "NoReM A", level: ["2", "5", "8", "11", ""], constants: [2, 5, 8, 11, 0]),
+            mai(2, "HasReM Low", level: ["2", "5", "8", "11", "12"], constants: [2, 5, 8, 11, 12.0]),
+            mai(3, "NoReM B", level: ["2", "5", "8", "11"], constants: [2, 5, 8, 11]),
+            mai(4, "HasReM High", level: ["2", "5", "8", "11", "14"], constants: [2, 5, 8, 11, 14.2]),
+            mai(5, "Utage", genre: "宴会場", level: ["14?", "", "", "", ""], constants: [0])
+        ]
+        let scores: [Int: [Int: SongListBestSummary]] = [
+            2: [4: .maimai(achievements: 98.0, grade: "S")],
+            4: [4: .maimai(achievements: 100.0, grade: "SSS")]
+        ]
+        let ctx = SongListFilter.MaimaiContext(
+            favList: "", playedIds: [2, 4], versionList: versionList, genreList: genreList, bestScores: scores
+        )
+        for key in [CFQSortKey.level, .constant, .score] {
+            for orient in [CFQSortMethod.ascent, .descent] {
+                var opt = SongListFilterOptions()
+                opt.hideUtage = false
+                opt.sortEnabled = true
+                opt.sortBy = key
+                opt.sortOrientation = orient
+                opt.sortDifficulty = 4
+                let ids = SongListFilter.maimai(songs: songs, option: opt, searchText: "", context: ctx).map(\.musicId)
+                XCTAssertEqual(Set(ids.prefix(2)), Set([2, 4]), "\(key) \(orient)")
+                XCTAssertEqual(ids.prefix(2).first, orient == .descent ? 4 : 2, "\(key) \(orient)")
+                XCTAssertEqual(Array(ids.suffix(3)), [1, 3, 5], "missing in source order, then special: \(key) \(orient)")
+            }
+        }
+
+        let chus = [
+            chu(1, "NoUlt", levels: ["1", "2", "7", "11", "14"]),
+            chu(2, "Ult", levels: ["1", "2", "7", "11", "14"]),
+            chu(3, "Ult2", levels: ["1", "2", "7", "11", "15"])
+        ]
+        var noUltima = chus[0]
+        noUltima.charts.ultima.enabled = false
+        let chuSongsList = [noUltima, chus[1], chus[2]]
+        let chuScores: [Int: [Int: SongListBestSummary]] = [2: [4: .chunithm(score: 1_000_000, grade: "SS")]]
+        let chuCtx = SongListFilter.ChunithmContext(favList: "", playedIds: [2], bestScores: chuScores)
+        for key in [CFQSortKey.level, .constant, .score] {
+            for orient in [CFQSortMethod.ascent, .descent] {
+                var opt = SongListFilterOptions()
+                opt.sortEnabled = true
+                opt.sortBy = key
+                opt.sortOrientation = orient
+                opt.sortDifficulty = 4
+                let ids = SongListFilter.chunithm(songs: chuSongsList, option: opt, searchText: "", context: chuCtx).map(\.musicID)
+                XCTAssertEqual(ids.last, 1, "missing Ultima last: \(key) \(orient)")
+            }
+        }
+    }
+
+    func testSeededShuffleIsDeterministicPerSeed() {
+        let many = (1...40).map { mai($0, "Song \($0)") }
+        var opt = SongListFilterOptions()
+        opt.sortEnabled = true
+        opt.sortOrientation = .random
+        let ctx = SongListFilter.MaimaiContext(favList: "", playedIds: [], versionList: versionList, genreList: genreList)
+
+        func order(_ seed: UInt64, search: String = "") -> [Int] {
+            SongListFilter.maimai(songs: many, option: opt, searchText: search, context: ctx, shuffleSeed: seed).map(\.musicId)
+        }
+        let first = order(7)
+        XCTAssertEqual(first, order(7), "same seed, same order")
+        XCTAssertEqual(Set(first), Set(many.map(\.musicId)))
+        XCTAssertNotEqual(first, order(8), "new seed reshuffles")
+        XCTAssertNotEqual(first, many.map(\.musicId))
+
+        // A search narrows the list without changing the relative order of the survivors.
+        let narrowed = order(7, search: "Song 1")
+        XCTAssertEqual(narrowed, first.filter { narrowed.contains($0) })
+
+        let chus = (1...40).map { chu($0, "Chu \($0)") }
+        let chuCtx = SongListFilter.ChunithmContext(favList: "", playedIds: [])
+        func chuOrder(_ seed: UInt64) -> [Int] {
+            SongListFilter.chunithm(songs: chus, option: opt, searchText: "", context: chuCtx, shuffleSeed: seed).map(\.musicID)
+        }
+        XCTAssertEqual(chuOrder(3), chuOrder(3))
+        XCTAssertNotEqual(chuOrder(3), chuOrder(4))
     }
 }

@@ -7,7 +7,7 @@
 
 import Foundation
 
-struct MaimaiGenreData: Codable {
+struct MaimaiGenreData: Codable, Equatable {
     var id: Int = 0
     var title: String = ""
     var genre: String = ""

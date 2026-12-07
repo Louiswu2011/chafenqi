@@ -14,35 +14,36 @@ private enum RecentListEntry {
 }
 
 private struct RecentListViewData {
-    let sections: [RecentSessionSection<RecentListEntry>]
-    let totalFilteredCount: Int
-    let hasMore: Bool
-    let totalSourceCount: Int
+    var sections: [RecentSessionSection<RecentListEntry>]
+    var totalFilteredCount: Int
+    var totalSourceCount: Int
+    var renderedCount: Int
+
+    var hasMore: Bool { renderedCount < totalFilteredCount }
 
     static let empty = RecentListViewData(
         sections: [],
         totalFilteredCount: 0,
-        hasMore: false,
-        totalSourceCount: 0
+        totalSourceCount: 0,
+        renderedCount: 0
     )
 }
 
-@MainActor
-private struct RecentSourceSignature: Equatable {
-    let mode: Int
-    let maiCount: Int
-    let maiFirstTimestamp: Int
-    let chuCount: Int
-    let chuFirstTimestamp: Int
-    let songListCount: Int
+/// Filtered index for the active game. Rebuilt only when source, filter or mode changes;
+/// paging appends rows from it.
+private enum RecentActiveIndex {
+    case maimai(RecentFilteredIndex<UserMaimaiRecentScoreEntry>)
+    case chunithm(RecentFilteredIndex<UserChunithmRecentScoreEntry>)
+}
 
+extension RecentSourceSnapshot {
+    @MainActor
     init(user: CFQNUser) {
-        self.mode = user.currentMode
-        self.maiCount = user.maimai.recent.count
-        self.maiFirstTimestamp = user.maimai.recent.first?.timestamp ?? 0
-        self.chuCount = user.chunithm.recent.count
-        self.chuFirstTimestamp = user.chunithm.recent.first?.timestamp ?? 0
-        self.songListCount = user.data.maimai.songlist.count
+        self.init(
+            maiRecent: user.maimai.recent,
+            chuRecent: user.chunithm.recent,
+            maiSongs: user.data.maimai.songlist
+        )
     }
 }
 
@@ -51,35 +52,19 @@ struct RecentListView: View {
     @ObservedObject private var alertToast = AlertToastModel.shared
 
     @State private var filter = RecentPlayFilter()
-    @State private var visibleLimit = 30
-    @State private var cachedDuplicateTitles: Set<String>
-    @State private var cachedSongListCount: Int
-    @State private var lastSourceSignature: RecentSourceSignature
-    @State private var viewData: RecentListViewData
+    @State private var hasBuilt = false
+    @State private var cachedDuplicateTitles: Set<String> = []
+    @State private var lastSource: RecentSourceSnapshot?
+    @State private var activeIndex: RecentActiveIndex?
+    @State private var viewData = RecentListViewData.empty
+    @State private var pageToken = 0
 
     private static let pageSize = 30
 
+    /// Keep `init` trivial: the list view is created while its parent builds its body, so the
+    /// catalog scan and grouping happen after first appearance (`buildInitialIfNeeded`).
     init(user: CFQNUser) {
         self.user = user
-
-        let initialFilter = RecentPlayFilter()
-        let initialLimit = Self.pageSize
-        let songList = user.data.maimai.songlist
-        let duplicateTitles = RecentPlayLogic.duplicateMaimaiTitles(in: songList)
-        let signature = RecentSourceSignature(user: user)
-        let initialData = Self.makeViewData(
-            user: user,
-            duplicateTitles: duplicateTitles,
-            filter: initialFilter,
-            visibleLimit: initialLimit
-        )
-
-        _filter = State(initialValue: initialFilter)
-        _visibleLimit = State(initialValue: initialLimit)
-        _cachedDuplicateTitles = State(initialValue: duplicateTitles)
-        _cachedSongListCount = State(initialValue: songList.count)
-        _lastSourceSignature = State(initialValue: signature)
-        _viewData = State(initialValue: initialData)
     }
 
     private var isMaimai: Bool {
@@ -90,8 +75,8 @@ struct RecentListView: View {
         SongGameTheme(isMaimai: isMaimai)
     }
 
-    private var sourceSignature: RecentSourceSignature {
-        RecentSourceSignature(user: user)
+    private var sourceSnapshot: RecentSourceSnapshot {
+        RecentSourceSnapshot(user: user)
     }
 
     private var difficultyFilterOptions: [(index: Int, label: String)] {
@@ -115,7 +100,10 @@ struct RecentListView: View {
 
     var body: some View {
         Group {
-            if viewData.totalSourceCount == 0 {
+            if !hasBuilt {
+                ProgressView()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if viewData.totalSourceCount == 0 {
                 ContentUnavailableView(
                     "暂无游玩记录",
                     systemImage: "clock.arrow.circlepath",
@@ -158,9 +146,9 @@ struct RecentListView: View {
                                 ProgressView()
                                 Spacer()
                             }
-                            .id(visibleLimit)
+                            .id(pageToken)
                             .listRowBackground(Color.clear)
-                            .task(id: visibleLimit) {
+                            .task(id: pageToken) {
                                 await Task.yield()
                                 guard !Task.isCancelled else { return }
                                 loadMoreIfNeeded()
@@ -186,30 +174,20 @@ struct RecentListView: View {
                 filterMenu
             }
         }
-        .onAppear {
-            if sourceSignature != lastSourceSignature {
-                rebuildViewData()
-            }
+        .task {
+            buildInitialIfNeeded()
         }
         .onChange(of: user.currentMode) { _, _ in
-            if visibleLimit != Self.pageSize {
-                visibleLimit = Self.pageSize
-            } else {
-                rebuildViewData()
-            }
+            guard hasBuilt else { return }
+            rebuildIndexAndFirstPage()
         }
         .onChange(of: filter) { _, _ in
-            if visibleLimit != Self.pageSize {
-                visibleLimit = Self.pageSize
-            } else {
-                rebuildViewData()
-            }
+            guard hasBuilt else { return }
+            rebuildIndexAndFirstPage()
         }
-        .onChange(of: visibleLimit) { _, _ in
-            rebuildViewData()
-        }
-        .onChange(of: sourceSignature) { _, _ in
-            rebuildViewData()
+        .onChange(of: sourceSnapshot) { _, _ in
+            guard hasBuilt else { return }
+            refreshForSourceChange()
         }
         .toast(isPresenting: $alertToast.show) {
             alertToast.toast
@@ -257,108 +235,71 @@ struct RecentListView: View {
         }
     }
 
-    private func rebuildViewData() {
-        let songList = user.data.maimai.songlist
-        if cachedSongListCount != songList.count {
-            cachedDuplicateTitles = RecentPlayLogic.duplicateMaimaiTitles(in: songList)
-            cachedSongListCount = songList.count
-        }
-        lastSourceSignature = sourceSignature
-        viewData = Self.makeViewData(
-            user: user,
-            duplicateTitles: cachedDuplicateTitles,
-            filter: filter,
-            visibleLimit: visibleLimit
-        )
+    private func buildInitialIfNeeded() {
+        guard !hasBuilt else { return }
+        let snapshot = sourceSnapshot
+        cachedDuplicateTitles = RecentPlayLogic.duplicateMaimaiTitles(in: snapshot.maiSongs)
+        lastSource = snapshot
+        rebuildIndexAndFirstPage()
+        hasBuilt = true
     }
 
-    private static func makeViewData(
-        user: CFQNUser,
-        duplicateTitles: Set<String>,
-        filter: RecentPlayFilter,
-        visibleLimit: Int
-    ) -> RecentListViewData {
-        if user.currentMode == 1 {
-            let built = RecentPlayLogic.buildSections(
-                entries: user.maimai.recent,
-                duplicateTitles: duplicateTitles,
-                filter: filter,
-                visibleLimit: visibleLimit
-            )
-            let mappedSections = built.sections.map { section in
-                RecentSessionSection(
-                    id: section.id,
-                    title: section.title,
-                    totalCountInDay: section.totalCountInDay,
-                    items: section.items.map { item in
-                        RecentListRowItem(
-                            id: item.id,
-                            entry: RecentListEntry.maimai(item.entry),
-                            title: item.title,
-                            artist: item.artist,
-                            coverURL: item.coverURL,
-                            levelIndex: item.levelIndex,
-                            difficultyBadgeText: item.difficultyBadgeText,
-                            showDuplicateDXBadge: item.showDuplicateDXBadge,
-                            timeText: item.timeText,
-                            scoreText: item.scoreText,
-                            isNewRecord: item.isNewRecord,
-                            gradeText: item.gradeText,
-                            statusBadgeText: item.statusBadgeText,
-                            statusBadgeStyle: item.statusBadgeStyle
-                        )
-                    }
-                )
-            }
-            return RecentListViewData(
-                sections: mappedSections,
-                totalFilteredCount: built.totalFilteredCount,
-                hasMore: built.hasMore,
-                totalSourceCount: user.maimai.recent.count
-            )
+    private func refreshForSourceChange() {
+        let snapshot = sourceSnapshot
+        let kinds = RecentSourceChange.diff(old: lastSource, new: snapshot)
+        guard !kinds.isEmpty else { return }
+        if kinds.contains(.library) {
+            cachedDuplicateTitles = RecentPlayLogic.duplicateMaimaiTitles(in: snapshot.maiSongs)
         }
+        lastSource = snapshot
+        rebuildIndexAndFirstPage()
+    }
 
-        let built = RecentPlayLogic.buildSections(
-            entries: user.chunithm.recent,
-            filter: filter,
-            visibleLimit: visibleLimit
-        )
-        let mappedSections = built.sections.map { section in
-            RecentSessionSection(
-                id: section.id,
-                title: section.title,
-                totalCountInDay: section.totalCountInDay,
-                items: section.items.map { item in
-                    RecentListRowItem(
-                        id: item.id,
-                        entry: RecentListEntry.chunithm(item.entry),
-                        title: item.title,
-                        artist: item.artist,
-                        coverURL: item.coverURL,
-                        levelIndex: item.levelIndex,
-                        difficultyBadgeText: item.difficultyBadgeText,
-                        showDuplicateDXBadge: item.showDuplicateDXBadge,
-                        timeText: item.timeText,
-                        scoreText: item.scoreText,
-                        isNewRecord: item.isNewRecord,
-                        gradeText: item.gradeText,
-                        statusBadgeText: item.statusBadgeText,
-                        statusBadgeStyle: item.statusBadgeStyle
-                    )
-                }
-            )
+    /// Full rebuild: refilter, recount days, and render the first page.
+    private func rebuildIndexAndFirstPage() {
+        let calendar = Calendar.current
+        if user.currentMode == 1 {
+            activeIndex = .maimai(RecentPlayLogic.maimaiIndex(
+                entries: user.maimai.recent, filter: filter, calendar: calendar
+            ))
+        } else {
+            activeIndex = .chunithm(RecentPlayLogic.chunithmIndex(
+                entries: user.chunithm.recent, filter: filter, calendar: calendar
+            ))
         }
-        return RecentListViewData(
-            sections: mappedSections,
-            totalFilteredCount: built.totalFilteredCount,
-            hasMore: built.hasMore,
-            totalSourceCount: user.chunithm.recent.count
-        )
+        var data = RecentListViewData.empty
+        data.totalSourceCount = user.currentMode == 1 ? user.maimai.recent.count : user.chunithm.recent.count
+        viewData = data
+        appendRows(upTo: Self.pageSize)
+    }
+
+    /// Appends rows `[renderedCount, target)` to the existing sections.
+    private func appendRows(upTo target: Int) {
+        guard let activeIndex else { return }
+        let calendar = Calendar.current
+        var data = viewData
+        let start = data.renderedCount
+        switch activeIndex {
+        case .maimai(let index):
+            data.totalFilteredCount = index.totalFilteredCount
+            let titles = cachedDuplicateTitles
+            RecentPlayLogic.appendRows(to: &data.sections, index: index, range: start..<target, calendar: calendar) {
+                RecentPlayLogic.maimaiRow(element: $0, duplicateTitles: titles, calendar: calendar) { RecentListEntry.maimai($0) }
+            }
+        case .chunithm(let index):
+            data.totalFilteredCount = index.totalFilteredCount
+            RecentPlayLogic.appendRows(to: &data.sections, index: index, range: start..<target, calendar: calendar) {
+                RecentPlayLogic.chunithmRow(element: $0, calendar: calendar) { RecentListEntry.chunithm($0) }
+            }
+        }
+        data.renderedCount = min(target, data.totalFilteredCount)
+        viewData = data
     }
 
     private func loadMoreIfNeeded() {
         guard viewData.hasMore else { return }
-        visibleLimit += Self.pageSize
+        appendRows(upTo: viewData.renderedCount + Self.pageSize)
+        pageToken += 1
     }
 
     private func refreshRecords() async {

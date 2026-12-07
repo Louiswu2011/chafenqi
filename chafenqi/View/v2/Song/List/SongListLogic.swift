@@ -52,6 +52,37 @@ struct SongListActiveFacetChip: Identifiable, Equatable, Sendable {
     let label: String
 }
 
+enum SongListSortPreset: CaseIterable, Identifiable, Sendable {
+    case constant
+    case level
+    case score
+    case bpm
+    case shuffle
+
+    var id: Self { self }
+
+    /// Menu title.
+    var title: String {
+        switch self {
+        case .constant: return "定数（高→低）"
+        case .level: return "等级（高→低）"
+        case .score: return "成绩（高→低）"
+        case .bpm: return "BPM（高→低）"
+        case .shuffle: return "乱序"
+        }
+    }
+
+    var sortKey: CFQSortKey? {
+        switch self {
+        case .constant: return .constant
+        case .level: return .level
+        case .score: return .score
+        case .bpm: return .bpm
+        case .shuffle: return nil
+        }
+    }
+}
+
 struct SongListChartTypeTag: Equatable, Sendable {
     let text: String
     let isDX: Bool
@@ -109,6 +140,21 @@ enum SongListLogic {
         )
     }
 
+    // MARK: - Search Debounce
+
+    static let searchDebounceNanoseconds: UInt64 = 220_000_000
+
+    /// Clearing the search refreshes immediately; typing waits for a pause.
+    static func searchDebounceDelay(for text: String) -> UInt64 {
+        text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? 0 : searchDebounceNanoseconds
+    }
+
+    /// The filter trims the query, so only a change of the trimmed text needs a refresh
+    /// (this also keeps `onSubmit` from repeating a refresh the debounce already did).
+    static func searchNeedsRefresh(applied: String, new: String) -> Bool {
+        applied.trimmingCharacters(in: .whitespacesAndNewlines) != new.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
     // MARK: - Filter State & Quick Bar Chips
 
     static func activeFilterCount(option: SongListFilterOptions, isMaimai: Bool) -> Int {
@@ -143,14 +189,30 @@ enum SongListLogic {
         return "\(diffShort) \(option.sortBy.rawValue)\(arrow)"
     }
 
-    @discardableResult
-    static func toggleQuickMasterConstantSort(option: inout SongListFilterOptions) -> Bool {
-        guard !option.sortEnabled else { return false }
+    /// Whether the option currently asks for a shuffled order.
+    static func isShuffleActive(_ option: SongListFilterOptions) -> Bool {
+        option.sortEnabled && option.sortOrientation == .random
+    }
+
+    /// Applies a quick sort preset. Keeps the currently chosen target difficulty (default Master).
+    static func apply(preset: SongListSortPreset, to option: inout SongListFilterOptions) {
         option.sortEnabled = true
-        option.sortBy = .constant
-        option.sortOrientation = .descent
-        option.sortDifficulty = 3
-        return true
+        option.sortOrientation = preset == .shuffle ? .random : .descent
+        if let key = preset.sortKey {
+            option.sortBy = key
+        }
+    }
+
+    static func disableSort(_ option: inout SongListFilterOptions) {
+        option.sortEnabled = false
+    }
+
+    /// The preset that matches the current option exactly, if any (used for the menu checkmark).
+    static func currentPreset(of option: SongListFilterOptions) -> SongListSortPreset? {
+        guard option.sortEnabled else { return nil }
+        if option.sortOrientation == .random { return .shuffle }
+        guard option.sortOrientation == .descent else { return nil }
+        return SongListSortPreset.allCases.first { $0.sortKey == option.sortBy }
     }
 
     static func activeFacetChips(from option: SongListFilterOptions) -> [SongListActiveFacetChip] {
@@ -192,32 +254,48 @@ enum SongListLogic {
 
     // MARK: - Row Display Helpers
 
+    /// Difficulty chip to highlight. Not shown for BPM (not chart-specific) or shuffle (no target chart).
     static func highlightedDifficultyIndex(option: SongListFilterOptions) -> Int? {
-        guard option.sortEnabled, option.sortBy != .bpm else { return nil }
+        guard option.sortEnabled, option.sortBy != .bpm, option.sortOrientation != .random else { return nil }
         return option.sortDifficulty
     }
+
+    /// Difficulty to open the detail page with: the highlighted chart, but only when the song has it.
+    static func detailInitialLevelIndex(option: SongListFilterOptions, chartExists: Bool) -> Int? {
+        guard chartExists else { return nil }
+        return highlightedDifficultyIndex(option: option)
+    }
+
+    static let missingChartMetricText = "无此难度"
 
     static func rowMetric(
         option: SongListFilterOptions,
         bestSummary: SongListBestSummary?,
         constant: Double,
-        bpm: Int
+        bpm: Int,
+        chartExists: Bool = true
     ) -> SongListRowMetric? {
-        guard option.sortEnabled else { return nil }
+        guard option.sortEnabled, option.sortOrientation != .random else { return nil }
         switch option.sortBy {
-        case .level:
-            return nil
-        case .constant:
-            guard constant > 0 else { return nil }
-            return SongListRowMetric(text: String(format: "%.1f", constant), isMuted: false)
         case .bpm:
             guard bpm > 0 else { return nil }
             return SongListRowMetric(text: "BPM \(bpm)", isMuted: false)
-        case .score:
-            if let bestSummary {
-                return SongListRowMetric(text: bestSummary.formattedScore, isMuted: false)
+        case .level, .constant, .score:
+            guard chartExists else {
+                return SongListRowMetric(text: missingChartMetricText, isMuted: true)
             }
-            return SongListRowMetric(text: "未游玩", isMuted: true)
+            switch option.sortBy {
+            case .constant:
+                guard constant > 0 else { return nil }
+                return SongListRowMetric(text: String(format: "%.1f", constant), isMuted: false)
+            case .score:
+                if let bestSummary {
+                    return SongListRowMetric(text: bestSummary.formattedScore, isMuted: false)
+                }
+                return SongListRowMetric(text: "未游玩", isMuted: true)
+            default:
+                return nil
+            }
         }
     }
 
@@ -226,6 +304,7 @@ enum SongListLogic {
         bestSummary: SongListBestSummary?
     ) -> String? {
         guard option.sortEnabled,
+              option.sortOrientation != .random,
               option.sortBy == .score,
               let bestSummary,
               !bestSummary.grade.isEmpty else {
@@ -325,5 +404,158 @@ enum SongListLogic {
     static func chunithmVersionOptions(preferred: [String], musics: [ChunithmMusicData]) -> [String] {
         guard preferred.isEmpty else { return preferred }
         return musics.map(\.from).filter { !$0.isEmpty }.unique
+    }
+}
+
+// MARK: - Source Change Detection
+
+/// Array comparison with an O(1) fast path when both arrays share the same buffer
+/// (the common case: nothing was replaced), falling back to element-wise comparison.
+func sourceArraysEqual<T>(_ lhs: [T], _ rhs: [T], by isEqual: (T, T) -> Bool) -> Bool {
+    guard lhs.count == rhs.count else { return false }
+    if lhs.isEmpty { return true }
+    let sameBuffer = lhs.withUnsafeBufferPointer { l in
+        rhs.withUnsafeBufferPointer { r in l.baseAddress == r.baseAddress }
+    }
+    if sameBuffer { return true }
+    for index in lhs.indices where !isEqual(lhs[index], rhs[index]) {
+        return false
+    }
+    return true
+}
+
+extension MaimaiSongData {
+    /// Full content comparison. `==` only compares `musicId`, so it cannot detect edits.
+    func contentEquals(_ other: MaimaiSongData) -> Bool {
+        musicId == other.musicId && title == other.title && type == other.type
+            && constants == other.constants && level == other.level && charts == other.charts
+            && coverId == other.coverId && basicInfo == other.basicInfo
+    }
+}
+
+extension ChunithmMusicData {
+    /// Full content comparison. `==` only compares `musicID`, so it cannot detect edits.
+    func contentEquals(_ other: ChunithmMusicData) -> Bool {
+        musicID == other.musicID && title == other.title && artist == other.artist
+            && genre == other.genre && bpm == other.bpm && from == other.from && charts == other.charts
+    }
+}
+
+/// Everything the song list derives its state from. Stores the source arrays themselves so that
+/// same-count edits are detected without relying on element counts.
+struct SongListSourceSnapshot: Equatable {
+    var chuMusics: [ChunithmMusicData]
+    var chuBest: [UserChunithmBestScoreEntry]
+    var maiSongs: [MaimaiSongData]
+    var maiBest: [UserMaimaiBestScoreEntry]
+    var versionList: [MaimaiVersionData]
+    var genreList: [MaimaiGenreData]
+    var chuFavList: String
+    var maiFavList: String
+
+    func libraryEquals(_ other: SongListSourceSnapshot) -> Bool {
+        sourceArraysEqual(chuMusics, other.chuMusics) { $0.contentEquals($1) }
+            && sourceArraysEqual(maiSongs, other.maiSongs) { $0.contentEquals($1) }
+            && sourceArraysEqual(versionList, other.versionList, by: ==)
+            && sourceArraysEqual(genreList, other.genreList, by: ==)
+    }
+
+    static func == (lhs: SongListSourceSnapshot, rhs: SongListSourceSnapshot) -> Bool {
+        SongListSourceChange.diff(old: lhs, new: rhs).isEmpty
+    }
+}
+
+enum SongListSourceChange {
+    enum Kind: Hashable, Sendable {
+        case library
+        case scores
+        case favorites
+    }
+
+    static func diff(old: SongListSourceSnapshot?, new: SongListSourceSnapshot) -> Set<Kind> {
+        guard let old else { return [.library, .scores, .favorites] }
+        var kinds = Set<Kind>()
+        if !old.libraryEquals(new) { kinds.insert(.library) }
+        if !sourceArraysEqual(old.chuBest, new.chuBest, by: ==)
+            || !sourceArraysEqual(old.maiBest, new.maiBest, by: ==) {
+            kinds.insert(.scores)
+        }
+        if old.chuFavList != new.chuFavList || old.maiFavList != new.maiFavList {
+            kinds.insert(.favorites)
+        }
+        return kinds
+    }
+
+    /// Library and score changes always change the visible list; favorites only matter while
+    /// the "loved only" filter is on.
+    static func needsListRebuild(_ kinds: Set<Kind>, onlyShowLoved: Bool) -> Bool {
+        kinds.contains(.library) || kinds.contains(.scores) || (kinds.contains(.favorites) && onlyShowLoved)
+    }
+}
+
+// MARK: - Hidden Special Charts (Utage / World's End)
+
+extension SongListLogic {
+    /// Whether the option hides this game's special charts.
+    static func hidesSpecialCharts(option: SongListFilterOptions, isMaimai: Bool) -> Bool {
+        isMaimai ? option.hideUtage : option.hideWorldsEnd
+    }
+
+    /// How many results the hide switch removes: `countWithSpecialShown - resultCount` while the switch is on,
+    /// else 0. A positive value means turning the switch off would add results.
+    static func hiddenSpecialCount(
+        option: SongListFilterOptions,
+        isMaimai: Bool,
+        resultCount: Int,
+        countWithSpecialShown: Int
+    ) -> Int {
+        guard hidesSpecialCharts(option: option, isMaimai: isMaimai) else { return 0 }
+        return max(0, countWithSpecialShown - resultCount)
+    }
+
+    /// True when the user picked a facet that can only match special charts (Utage genre, special level).
+    static func selectionTargetsSpecialCharts(
+        option: SongListFilterOptions,
+        isMaimai: Bool,
+        utageGenreTitle: String? = nil
+    ) -> Bool {
+        if isMaimai {
+            let genreHit = option.genreSelection.contains { $0 == "宴会場" || $0 == "宴会场" || $0 == utageGenreTitle }
+            let levelHit = option.levelSelection.contains { $0.contains("?") || $0.contains("？") }
+            return genreHit || levelHit
+        }
+        return option.levelSelection.contains { $0.contains("⭐️") || $0.contains("★") || $0.uppercased().contains("WORLD") }
+    }
+
+    static func specialChartName(isMaimai: Bool) -> String {
+        isMaimai ? "宴会场" : "World's End"
+    }
+
+    static func showSpecialChartsActionTitle(isMaimai: Bool) -> String {
+        isMaimai ? "显示宴会场谱面" : "显示 World's End 谱面"
+    }
+
+    static func hiddenSpecialHeaderText(count: Int, isMaimai: Bool) -> String {
+        "已隐藏 \(count) 首\(specialChartName(isMaimai: isMaimai))谱面"
+    }
+}
+
+// MARK: - Match Count Memo
+
+/// Memoizes preview match counts by normalized options, so changing only sort fields never rescans the library.
+struct SongListMatchCountMemo {
+    private var storage: [SongListFilterOptions: Int] = [:]
+
+    /// Drop everything when the underlying data (library, scores, favorites, search text) changes.
+    mutating func invalidate() {
+        storage.removeAll()
+    }
+
+    mutating func count(for option: SongListFilterOptions, compute: (SongListFilterOptions) -> Int) -> Int {
+        let key = SongListFilter.normalizedForCounting(option)
+        if let cached = storage[key] { return cached }
+        let value = compute(key)
+        storage[key] = value
+        return value
     }
 }

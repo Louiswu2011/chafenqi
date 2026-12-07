@@ -8,24 +8,19 @@
 
 import SwiftUI
 
-@MainActor
-private struct SongListSourceSignature: Equatable {
-    let mode: Int
-    let chuMusicCount: Int
-    let chuBestCount: Int
-    let chuFavList: String
-    let maiSongCount: Int
-    let maiBestCount: Int
-    let maiFavList: String
-
+extension SongListSourceSnapshot {
+    @MainActor
     init(user: CFQNUser) {
-        self.mode = user.currentMode
-        self.chuMusicCount = user.data.chunithm.musics.count
-        self.chuBestCount = user.chunithm.best.count
-        self.chuFavList = user.remoteOptions.chunithmFavList
-        self.maiSongCount = user.data.maimai.songlist.count
-        self.maiBestCount = user.maimai.best.count
-        self.maiFavList = user.remoteOptions.maimaiFavList
+        self.init(
+            chuMusics: user.data.chunithm.musics,
+            chuBest: user.chunithm.best,
+            maiSongs: user.data.maimai.songlist,
+            maiBest: user.maimai.best,
+            versionList: user.data.maimai.versionList,
+            genreList: user.data.maimai.genreList,
+            chuFavList: user.remoteOptions.chunithmFavList,
+            maiFavList: user.remoteOptions.maimaiFavList
+        )
     }
 }
 
@@ -35,21 +30,34 @@ struct SongListView: View {
 
     @State private var showFilterView: Bool = false
     @State private var searchText: String = ""
+    /// Search text the visible list was built with (debounced from `searchText`).
+    @State private var appliedSearchText: String = ""
 
     @State private var chuSongList: [ChunithmMusicData] = []
     @State private var maiSongList: [MaimaiSongData] = []
+    /// False until the first filtered list has been built, so "no matches" is never shown for "not built yet".
+    @State private var hasBuiltList: Bool = false
 
-    @State private var chuPlayedId: [Int] = []
-    @State private var maiPlayedId: [Int] = []
     @State private var chuBestMap: [Int: [Int: SongListBestSummary]] = [:]
     @State private var maiBestMap: [Int: [Int: SongListBestSummary]] = [:]
     @State private var chuFavIds: Set<String> = []
     @State private var maiFavIds: Set<String> = []
     @State private var maiDuplicateTitles: Set<String> = []
+    /// Filter contexts, rebuilt only when the underlying data version changes (not per keystroke).
+    @State private var chuContext: SongListFilter.ChunithmContext?
+    @State private var maiContext: SongListFilter.MaimaiContext?
 
     @State private var chuOption: SongListFilterOptions = SongListFilterOptions()
     @State private var maiOption: SongListFilterOptions = SongListFilterOptions()
-    @State private var lastSourceSignature: SongListSourceSignature? = nil
+    @State private var lastSource: SongListSourceSnapshot? = nil
+    @State private var shuffleSeed: UInt64 = UInt64.random(in: 1...UInt64.max)
+    /// Results hidden only because Utage / World's End charts are hidden.
+    @State private var hiddenSpecialCount: Int = 0
+
+    @State private var showReloadButton: Bool = false
+    @State private var isReloading: Bool = false
+
+    private static let reloadButtonDelay: UInt64 = 6_000_000_000
 
     private var isMaimai: Bool {
         user.currentMode == 1
@@ -63,10 +71,6 @@ struct SongListView: View {
         isMaimai ? maiOption : chuOption
     }
 
-    private var currentOptionBinding: Binding<SongListFilterOptions> {
-        isMaimai ? $maiOption : $chuOption
-    }
-
     private var activeFilterCount: Int {
         SongListLogic.activeFilterCount(option: currentOption, isMaimai: isMaimai)
     }
@@ -74,7 +78,7 @@ struct SongListView: View {
     private var isFilterOrSearchActive: Bool {
         SongListLogic.isFilterOrSearchActive(
             option: currentOption,
-            searchText: searchText,
+            searchText: appliedSearchText,
             isMaimai: isMaimai
         )
     }
@@ -87,16 +91,14 @@ struct SongListView: View {
         isMaimai ? maiSongList.count : chuSongList.count
     }
 
-    private var currentSourceSignature: SongListSourceSignature {
-        SongListSourceSignature(user: user)
+    private var currentSource: SongListSourceSnapshot {
+        SongListSourceSnapshot(user: user)
     }
 
     var body: some View {
         Group {
             if isSourceEmpty {
-                ProgressView()
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(Color(.systemGroupedBackground))
+                libraryLoadingView
             } else {
                 List {
                     Section {
@@ -106,16 +108,12 @@ struct SongListView: View {
                             .listRowSeparator(.hidden)
                     }
 
-                    if isFilterOrSearchActive {
-                        Section {
-                            songListSectionContent
-                        } header: {
-                            resultHeaderBar
-                        }
-                    } else {
-                        Section {
-                            songListSectionContent
-                        }
+                    // One section in every state: only the header content changes, so the list keeps its
+                    // identity (and scroll position) while searching, filtering or clearing.
+                    Section {
+                        songListSectionContent
+                    } header: {
+                        resultHeader
                     }
                 }
                 .listStyle(.insetGrouped)
@@ -160,10 +158,12 @@ struct SongListView: View {
         .sheet(isPresented: $showFilterView) {
             SongListFilterView(
                 user: user,
-                selection: currentOptionBinding,
-                showFilterView: $showFilterView,
+                initialOptions: currentOption,
                 matchCountProvider: { previewOption in
                     previewMatchCount(for: previewOption)
+                },
+                onApply: { applied in
+                    applyOptions(applied)
                 }
             )
         }
@@ -171,7 +171,7 @@ struct SongListView: View {
         .onAppear {
             syncWithSourceIfNeeded()
         }
-        .onChange(of: currentSourceSignature) { _, _ in
+        .onChange(of: currentSource) { _, _ in
             syncWithSourceIfNeeded()
         }
         .onChange(of: user.currentMode) { _, _ in
@@ -187,11 +187,61 @@ struct SongListView: View {
                 refresh()
             }
         }
-        .onChange(of: searchText) { _, _ in
-            refresh()
+        .task(id: searchText) {
+            await debounceSearch(for: searchText)
         }
         .onSubmit(of: .search) {
-            refresh()
+            applySearchIfNeeded(searchText)
+        }
+        .task(id: isSourceEmpty) {
+            await revealReloadButtonIfStillEmpty()
+        }
+    }
+
+    // MARK: - Library Loading
+
+    private var libraryLoadingView: some View {
+        VStack(spacing: 14) {
+            ProgressView()
+            Text("正在加载曲库…")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+
+            if showReloadButton {
+                Button {
+                    reloadLibrary()
+                } label: {
+                    if isReloading {
+                        ProgressView()
+                    } else {
+                        Text("重新加载")
+                    }
+                }
+                .buttonStyle(.bordered)
+                .disabled(isReloading)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color(.systemGroupedBackground))
+    }
+
+    private func revealReloadButtonIfStillEmpty() async {
+        guard isSourceEmpty else {
+            showReloadButton = false
+            return
+        }
+        try? await Task.sleep(nanoseconds: Self.reloadButtonDelay)
+        guard !Task.isCancelled else { return }
+        showReloadButton = isSourceEmpty
+    }
+
+    private func reloadLibrary() {
+        guard !isReloading else { return }
+        isReloading = true
+        Task {
+            // Existing refresh entry point; failures simply leave the button available for another try.
+            try? await user.refresh()
+            isReloading = false
         }
     }
 
@@ -199,21 +249,20 @@ struct SongListView: View {
 
     @ViewBuilder
     private var songListSectionContent: some View {
-        if currentResultCount == 0 {
-            ContentUnavailableView {
-                Label("未找到匹配曲目", systemImage: "magnifyingglass")
-            } description: {
-                Text("尝试调整关键词或清除部分筛选条件")
-            } actions: {
-                Button("清除筛选与搜索") {
-                    resetAll()
-                }
-                .buttonStyle(.borderedProminent)
-                .foregroundStyle(theme.primaryButtonForegroundColor(for: colorScheme))
+        if !hasBuiltList {
+            HStack {
+                Spacer()
+                ProgressView()
+                Spacer()
             }
-            .frame(maxWidth: .infinity, minHeight: 320)
+            .frame(minHeight: 200)
             .listRowBackground(Color.clear)
             .listRowSeparator(.hidden)
+        } else if currentResultCount == 0 {
+            emptyResultView
+                .frame(maxWidth: .infinity, minHeight: 320)
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
         } else if !isMaimai {
             ForEach(chuSongList, id: \.musicID) { entry in
                 SongItemView(
@@ -238,17 +287,71 @@ struct SongListView: View {
         }
     }
 
-    private var resultHeaderBar: some View {
-        HStack {
-            Text("\(currentResultCount) 首")
-                .font(.footnote.weight(.semibold).monospacedDigit())
-                .foregroundStyle(.secondary)
-            Spacer()
-            Button("重置") {
-                resetAll()
+    private var emptyResultView: some View {
+        ContentUnavailableView {
+            Label("未找到匹配曲目", systemImage: "magnifyingglass")
+        } description: {
+            if hiddenSpecialCount > 0 {
+                Text("有 \(hiddenSpecialCount) 首\(SongListLogic.specialChartName(isMaimai: isMaimai))谱面被隐藏")
+            } else {
+                Text("尝试调整关键词或清除部分筛选条件")
             }
-            .font(.footnote.weight(.semibold))
-            .foregroundStyle(theme.primaryColor(for: colorScheme))
+        } actions: {
+            if hiddenSpecialCount > 0 {
+                Button(SongListLogic.showSpecialChartsActionTitle(isMaimai: isMaimai)) {
+                    showHiddenSpecialCharts()
+                }
+                .buttonStyle(.borderedProminent)
+                .foregroundStyle(theme.primaryButtonForegroundColor(for: colorScheme))
+
+                Button("清除筛选与搜索") {
+                    resetAll()
+                }
+                .buttonStyle(.bordered)
+            } else {
+                Button("清除筛选与搜索") {
+                    resetAll()
+                }
+                .buttonStyle(.borderedProminent)
+                .foregroundStyle(theme.primaryButtonForegroundColor(for: colorScheme))
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var resultHeader: some View {
+        if isFilterOrSearchActive && hasBuiltList {
+            resultHeaderBar
+        }
+    }
+
+    private var resultHeaderBar: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Text("\(currentResultCount) 首")
+                    .font(.footnote.weight(.semibold).monospacedDigit())
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Button("重置") {
+                    resetAll()
+                }
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(theme.primaryColor(for: colorScheme))
+            }
+
+            if hiddenSpecialCount > 0 && currentResultCount > 0 {
+                HStack(spacing: 4) {
+                    Text(SongListLogic.hiddenSpecialHeaderText(count: hiddenSpecialCount, isMaimai: isMaimai))
+                        .foregroundStyle(.secondary)
+                    Text("·")
+                        .foregroundStyle(.secondary)
+                    Button("显示") {
+                        showHiddenSpecialCharts()
+                    }
+                    .foregroundStyle(theme.primaryColor(for: colorScheme))
+                }
+                .font(.footnote)
+            }
         }
         .textCase(nil)
     }
@@ -271,9 +374,31 @@ struct SongListView: View {
         let playedActive = currentOption.hideNotPlayed
         let sortActive = currentOption.sortEnabled
         let facetChips = SongListLogic.activeFacetChips(from: currentOption)
+        let currentPreset = SongListLogic.currentPreset(of: currentOption)
 
         return ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 7) {
+                // Applied level / genre / version conditions first, then quick toggles, then sort.
+                ForEach(facetChips) { chip in
+                    Button {
+                        clearFacetChip(chip.facet)
+                    } label: {
+                        HStack(spacing: 5) {
+                            Text(chip.label)
+                            Image(systemName: "xmark")
+                                .font(.caption2.weight(.bold))
+                                .opacity(0.78)
+                        }
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(primaryColor)
+                        .padding(.horizontal, 11)
+                        .frame(minHeight: 32)
+                        .background(Capsule().fill(softTint))
+                    }
+                    .buttonStyle(.borderless)
+                    .accessibilityLabel(Text("移除\(chip.label)筛选"))
+                }
+
                 Button {
                     toggleLovedFilter()
                 } label: {
@@ -312,8 +437,30 @@ struct SongListView: View {
                 .buttonStyle(.borderless)
                 .accessibilityAddTraits(playedActive ? [.isSelected] : [])
 
-                Button {
-                    handleSortQuickChipTap()
+                Menu {
+                    ForEach(SongListSortPreset.allCases) { preset in
+                        Button {
+                            applySortPreset(preset)
+                        } label: {
+                            if currentPreset == preset {
+                                Label(preset.title, systemImage: "checkmark")
+                            } else {
+                                Text(preset.title)
+                            }
+                        }
+                    }
+
+                    Divider()
+
+                    Button("更多排序选项…") {
+                        showFilterView = true
+                    }
+
+                    if sortActive {
+                        Button("关闭排序", role: .destructive) {
+                            disableSort()
+                        }
+                    }
                 } label: {
                     Label(
                         SongListLogic.sortChipLabel(option: currentOption, isMaimai: isMaimai),
@@ -331,41 +478,21 @@ struct SongListView: View {
                         )
                     )
                 }
-                .buttonStyle(.borderless)
                 .accessibilityAddTraits(sortActive ? [.isSelected] : [])
 
-                ForEach(facetChips) { chip in
+                if SongListLogic.isShuffleActive(currentOption) {
                     Button {
-                        clearFacetChip(chip.facet)
+                        reshuffle()
                     } label: {
-                        HStack(spacing: 5) {
-                            Text(chip.label)
-                            Image(systemName: "xmark")
-                                .font(.caption2.weight(.bold))
-                                .opacity(0.78)
-                        }
-                        .font(.footnote.weight(.semibold))
-                        .foregroundStyle(primaryColor)
-                        .padding(.horizontal, 11)
-                        .frame(minHeight: 32)
-                        .background(Capsule().fill(softTint))
+                        Label("重新洗牌", systemImage: "shuffle")
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(primaryColor)
+                            .padding(.horizontal, 11)
+                            .frame(minHeight: 32)
+                            .background(Capsule().fill(softTint))
                     }
                     .buttonStyle(.borderless)
-                    .accessibilityLabel(Text("移除\(chip.label)筛选"))
                 }
-
-                Button {
-                    showFilterView = true
-                } label: {
-                    Label("更多筛选", systemImage: "slider.horizontal.3")
-                        .font(.footnote.weight(.semibold))
-                        .foregroundStyle(Color.primary)
-                        .padding(.horizontal, 11)
-                        .frame(minHeight: 32)
-                        .background(Capsule().fill(chipBg))
-                        .overlay(Capsule().strokeBorder(chipBorder, lineWidth: 0.5))
-                }
-                .buttonStyle(.borderless)
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 2)
@@ -373,161 +500,218 @@ struct SongListView: View {
         .sensoryFeedback(.selection, trigger: currentOption)
     }
 
-    // MARK: - Actions & Pre-indexing
+    // MARK: - Actions
+
+    private func updateCurrentOption(_ mutate: (inout SongListFilterOptions) -> Void) {
+        if isMaimai {
+            mutate(&maiOption)
+        } else {
+            mutate(&chuOption)
+        }
+    }
 
     private func toggleLovedFilter() {
-        if isMaimai {
-            maiOption.onlyShowLoved.toggle()
-        } else {
-            chuOption.onlyShowLoved.toggle()
-        }
+        updateCurrentOption { $0.onlyShowLoved.toggle() }
     }
 
     private func toggleHideNotPlayedFilter() {
-        if isMaimai {
-            maiOption.hideNotPlayed.toggle()
-        } else {
-            chuOption.hideNotPlayed.toggle()
-        }
-    }
-
-    private func handleSortQuickChipTap() {
-        if isMaimai {
-            if !SongListLogic.toggleQuickMasterConstantSort(option: &maiOption) {
-                showFilterView = true
-            }
-        } else {
-            if !SongListLogic.toggleQuickMasterConstantSort(option: &chuOption) {
-                showFilterView = true
-            }
-        }
+        updateCurrentOption { $0.hideNotPlayed.toggle() }
     }
 
     private func clearFacetChip(_ facet: SongListFilterFacet) {
-        if isMaimai {
-            SongListLogic.clearFacet(facet, in: &maiOption)
-        } else {
-            SongListLogic.clearFacet(facet, in: &chuOption)
+        updateCurrentOption { SongListLogic.clearFacet(facet, in: &$0) }
+    }
+
+    private func applySortPreset(_ preset: SongListSortPreset) {
+        let before = currentOption
+        if preset == .shuffle {
+            shuffleSeed = Self.newSeed()
+        }
+        updateCurrentOption { SongListLogic.apply(preset: preset, to: &$0) }
+        // Re-picking shuffle changes only the seed, not the options, so refresh by hand.
+        if currentOption == before {
+            refresh()
+        }
+    }
+
+    private func disableSort() {
+        updateCurrentOption { SongListLogic.disableSort(&$0) }
+    }
+
+    private func reshuffle() {
+        shuffleSeed = Self.newSeed()
+        refresh()
+    }
+
+    private func applyOptions(_ applied: SongListFilterOptions) {
+        if SongListLogic.isShuffleActive(applied) && !SongListLogic.isShuffleActive(currentOption) {
+            shuffleSeed = Self.newSeed()
+        }
+        updateCurrentOption { $0 = applied }
+    }
+
+    private func showHiddenSpecialCharts() {
+        let isMaimai = isMaimai
+        updateCurrentOption {
+            if isMaimai { $0.hideUtage = false } else { $0.hideWorldsEnd = false }
         }
     }
 
     private func resetAll() {
         searchText = ""
-        if isMaimai {
-            maiOption = SongListFilterOptions()
-        } else {
-            chuOption = SongListFilterOptions()
-        }
-    }
-
-    private func syncWithSourceIfNeeded() {
-        let current = currentSourceSignature
-        guard let previous = lastSourceSignature else {
-            loadVar()
-            lastSourceSignature = current
-            return
-        }
-
-        guard current != previous else { return }
-
-        let onlyFavChanged =
-            current.mode == previous.mode &&
-            current.chuMusicCount == previous.chuMusicCount &&
-            current.chuBestCount == previous.chuBestCount &&
-            current.maiSongCount == previous.maiSongCount &&
-            current.maiBestCount == previous.maiBestCount
-
-        if onlyFavChanged {
-            chuFavIds = SongListLogic.buildFavSet(favList: user.remoteOptions.chunithmFavList)
-            maiFavIds = SongListLogic.buildFavSet(favList: user.remoteOptions.maimaiFavList)
-            lastSourceSignature = current
-            if currentOption.onlyShowLoved {
-                refresh()
-            }
-        } else {
-            loadVar()
-            lastSourceSignature = current
-        }
-    }
-
-    func loadVar() {
-        chuPlayedId = user.chunithm.best.compactMap { entry in
-            let id = entry.associatedSong?.musicID ?? entry.musicId
-            return id > 0 ? id : nil
-        }
-        maiPlayedId = user.maimai.best.compactMap { entry in
-            let id = entry.associatedSong?.musicId ?? entry.musicId
-            return id > 0 ? id : nil
-        }
-        chuBestMap = SongListLogic.buildChunithmBestMap(best: user.chunithm.best)
-        maiBestMap = SongListLogic.buildMaimaiBestMap(best: user.maimai.best)
-        chuFavIds = SongListLogic.buildFavSet(favList: user.remoteOptions.chunithmFavList)
-        maiFavIds = SongListLogic.buildFavSet(favList: user.remoteOptions.maimaiFavList)
-        maiDuplicateTitles = SongListFilter.duplicateTitles(in: user.data.maimai.songlist)
+        appliedSearchText = ""
+        updateCurrentOption { $0 = SongListFilterOptions() }
         refresh()
     }
 
-    func refresh() {
-        if !isMaimai {
-            let context = SongListFilter.ChunithmContext(
-                favList: user.remoteOptions.chunithmFavList,
-                playedIds: chuPlayedId,
-                bestScores: chuBestMap
-            )
-            chuSongList = SongListFilter.chunithm(
-                songs: user.data.chunithm.musics,
-                option: chuOption,
-                searchText: searchText,
-                context: context
-            )
-        } else {
-            let context = SongListFilter.MaimaiContext(
-                option: maiOption,
-                favList: user.remoteOptions.maimaiFavList,
-                playedIds: maiPlayedId,
-                versionList: user.data.maimai.versionList,
-                genreList: user.data.maimai.genreList,
-                bestScores: maiBestMap
-            )
-            maiSongList = SongListFilter.maimai(
-                songs: user.data.maimai.songlist,
-                option: maiOption,
-                searchText: searchText,
-                context: context
-            )
+    private static func newSeed() -> UInt64 {
+        UInt64.random(in: 1...UInt64.max)
+    }
+
+    // MARK: - Search
+
+    private func debounceSearch(for text: String) async {
+        let delay = SongListLogic.searchDebounceDelay(for: text)
+        if delay > 0 {
+            try? await Task.sleep(nanoseconds: delay)
+            guard !Task.isCancelled else { return }
+        }
+        applySearchIfNeeded(text)
+    }
+
+    private func applySearchIfNeeded(_ text: String) {
+        guard SongListLogic.searchNeedsRefresh(applied: appliedSearchText, new: text) else {
+            appliedSearchText = text
+            return
+        }
+        appliedSearchText = text
+        refresh()
+    }
+
+    // MARK: - Data Sync & Pre-indexing
+
+    private func syncWithSourceIfNeeded() {
+        let current = currentSource
+        let kinds = SongListSourceChange.diff(old: lastSource, new: current)
+        guard !kinds.isEmpty else { return }
+        lastSource = current
+
+        if kinds.contains(.library) {
+            maiDuplicateTitles = SongListFilter.duplicateTitles(in: current.maiSongs)
+        }
+        if kinds.contains(.scores) {
+            chuBestMap = SongListLogic.buildChunithmBestMap(best: current.chuBest)
+            maiBestMap = SongListLogic.buildMaimaiBestMap(best: current.maiBest)
+        }
+        if kinds.contains(.favorites) {
+            chuFavIds = SongListLogic.buildFavSet(favList: current.chuFavList)
+            maiFavIds = SongListLogic.buildFavSet(favList: current.maiFavList)
+        }
+        rebuildContexts(from: current)
+
+        if SongListSourceChange.needsListRebuild(kinds, onlyShowLoved: currentOption.onlyShowLoved) {
+            refresh()
         }
     }
 
-    private func previewMatchCount(for previewOption: SongListFilterOptions) -> Int {
-        var countOnlyOption = previewOption
-        countOnlyOption.sortEnabled = false
+    private func rebuildContexts(from source: SongListSourceSnapshot) {
+        let chuPlayed = Set(source.chuBest.compactMap { entry -> Int? in
+            let id = entry.associatedSong?.musicID ?? entry.musicId
+            return id > 0 ? id : nil
+        })
+        let maiPlayed = Set(source.maiBest.compactMap { entry -> Int? in
+            let id = entry.associatedSong?.musicId ?? entry.musicId
+            return id > 0 ? id : nil
+        })
+        chuContext = SongListFilter.ChunithmContext(
+            favIds: chuFavIds,
+            playedIds: chuPlayed,
+            bestScores: chuBestMap
+        )
+        maiContext = SongListFilter.MaimaiContext(
+            favIds: maiFavIds,
+            playedIds: maiPlayed,
+            versionList: source.versionList,
+            genreList: source.genreList,
+            bestScores: maiBestMap
+        )
+    }
+
+    func refresh() {
+        guard let chuContext, let maiContext else { return }
+        let query = appliedSearchText
         if !isMaimai {
-            let context = SongListFilter.ChunithmContext(
-                favList: user.remoteOptions.chunithmFavList,
-                playedIds: chuPlayedId,
-                bestScores: chuBestMap
-            )
-            return SongListFilter.chunithm(
+            chuSongList = SongListFilter.chunithm(
                 songs: user.data.chunithm.musics,
-                option: countOnlyOption,
-                searchText: searchText,
-                context: context
-            ).count
-        } else {
-            let context = SongListFilter.MaimaiContext(
-                option: countOnlyOption,
-                favList: user.remoteOptions.maimaiFavList,
-                playedIds: maiPlayedId,
-                versionList: user.data.maimai.versionList,
-                genreList: user.data.maimai.genreList,
-                bestScores: maiBestMap
+                option: chuOption,
+                searchText: query,
+                context: chuContext,
+                shuffleSeed: shuffleSeed
             )
-            return SongListFilter.maimai(
+            hiddenSpecialCount = computeHiddenSpecialCount(
+                option: chuOption,
+                resultCount: chuSongList.count
+            ) { probe in
+                SongListFilter.count(songs: user.data.chunithm.musics, option: probe, searchText: query, context: chuContext)
+            }
+        } else {
+            maiSongList = SongListFilter.maimai(
                 songs: user.data.maimai.songlist,
-                option: countOnlyOption,
-                searchText: searchText,
-                context: context
-            ).count
+                option: maiOption,
+                searchText: query,
+                context: maiContext,
+                shuffleSeed: shuffleSeed
+            )
+            hiddenSpecialCount = computeHiddenSpecialCount(
+                option: maiOption,
+                resultCount: maiSongList.count
+            ) { probe in
+                SongListFilter.count(songs: user.data.maimai.songlist, option: probe, searchText: query, context: maiContext)
+            }
+        }
+        hasBuiltList = true
+    }
+
+    /// Only counts again (with the special charts shown) when the answer can be used: an empty result,
+    /// or a facet that targets special charts.
+    private func computeHiddenSpecialCount(
+        option: SongListFilterOptions,
+        resultCount: Int,
+        countWithSpecialShown: (SongListFilterOptions) -> Int
+    ) -> Int {
+        guard SongListLogic.hidesSpecialCharts(option: option, isMaimai: isMaimai) else { return 0 }
+        let utageTitle = user.data.maimai.genreList.first { $0.genre == "宴会場" }?.title
+        let relevant = resultCount == 0
+            || SongListLogic.selectionTargetsSpecialCharts(option: option, isMaimai: isMaimai, utageGenreTitle: utageTitle)
+        guard relevant else { return 0 }
+        var probe = option
+        if isMaimai { probe.hideUtage = false } else { probe.hideWorldsEnd = false }
+        return SongListLogic.hiddenSpecialCount(
+            option: option,
+            isMaimai: isMaimai,
+            resultCount: resultCount,
+            countWithSpecialShown: countWithSpecialShown(probe)
+        )
+    }
+
+    private func previewMatchCount(for previewOption: SongListFilterOptions) -> Int {
+        let query = appliedSearchText
+        if !isMaimai {
+            guard let chuContext else { return 0 }
+            return SongListFilter.count(
+                songs: user.data.chunithm.musics,
+                option: previewOption,
+                searchText: query,
+                context: chuContext
+            )
+        } else {
+            guard let maiContext else { return 0 }
+            return SongListFilter.count(
+                songs: user.data.maimai.songlist,
+                option: previewOption,
+                searchText: query,
+                context: maiContext
+            )
         }
     }
 }

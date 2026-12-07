@@ -16,15 +16,15 @@ struct ChunithmMusicData: Hashable, Equatable, Codable {
         return lhs.musicID == rhs.musicID
     }
     
-    struct Charts: Codable {
-        struct Chart: Codable {
+    struct Charts: Codable, Equatable {
+        struct Chart: Codable, Equatable {
             var enabled: Bool
             var constant: Double
             var level: String
             var charter: String?
         }
         
-        struct WEChart: Codable {
+        struct WEChart: Codable, Equatable {
             var enabled: Bool
             var constant: Double
             var level: String
