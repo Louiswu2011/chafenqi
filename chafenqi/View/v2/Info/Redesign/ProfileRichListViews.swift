@@ -127,7 +127,7 @@ struct ProfileMaimaiPartnerListView: View {
             }
         }
         .settingsListStyle()
-        .listSectionSpacing(.compact)
+        .profileChipFirstListSpacing()
         .scrollContentBackground(.hidden)
         .profileReadableWidth()
         .background(Color(.systemGroupedBackground))
@@ -317,7 +317,6 @@ struct ProfileChunithmSkillListView: View {
     @State private var debouncedQuery = ""
     @State private var sort = ProfileChunithmListLogic.Sort.defaultOrder
     @State private var expanded: String?
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private let theme = SongGameTheme.chunithm
 
@@ -338,7 +337,10 @@ struct ProfileChunithmSkillListView: View {
                             theme: theme,
                             isExpanded: expanded == item.id
                         ) {
-                            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) {
+                            // One-frame switch: animating the row height made the list bounce.
+                            var transaction = Transaction()
+                            transaction.disablesAnimations = true
+                            withTransaction(transaction) {
                                 expanded = ProfileChunithmListLogic.toggledExpansion(current: expanded, tapped: item.id)
                             }
                         }
@@ -412,6 +414,7 @@ private struct ProfileChunithmSkillRow: View {
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.tertiary)
                         .rotationEffect(.degrees(isExpanded ? 180 : 0))
+                        .animation(nil, value: isExpanded)
                         .accessibilityHidden(true)
                 }
             }

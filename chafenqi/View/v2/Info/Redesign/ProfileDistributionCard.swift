@@ -143,7 +143,7 @@ struct ProfileDistributionSection: View {
                 }
             } else {
                 HStack(alignment: .center, spacing: 12) {
-                    ring(diameter: 150, centerMaxWidth: 100)
+                    ring(diameter: 136, centerMaxWidth: 92)
                     legend
                 }
             }
@@ -255,16 +255,22 @@ struct ProfileDistributionSection: View {
                         .font(.footnote.weight(isSelected ? .bold : .regular))
                         .foregroundStyle(.primary)
                         .lineLimit(1)
+                        .minimumScaleFactor(0.85)
+                        .layoutPriority(2)
                     Spacer(minLength: 4)
                     Text(ProfileFormat.grouped(slice.count))
                         .font(.footnote.weight(.semibold))
                         .monospacedDigit()
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
                         .foregroundStyle(interactive ? .primary : .secondary)
                     Text(ProfileFormat.percent(slice.fraction))
                         .font(.caption)
                         .monospacedDigit()
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
                         .foregroundStyle(.secondary)
-                        .frame(minWidth: 44, alignment: .trailing)
+                        .frame(minWidth: 38, alignment: .trailing)
                 }
             }
         }

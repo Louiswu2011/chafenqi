@@ -709,10 +709,8 @@ enum ProfileHomeLogic {
         String(format: "%.2f", rating)
     }
 
-    /// Nameplate strip is cropped to fill: maimai keeps the right side of the frame, chunithm the left side of the plate.
-    static func nameplateAlignment(for game: ProfileGame) -> Alignment {
-        game == .maimai ? .trailing : .leading
-    }
+    /// Placeholder shape of the nameplate strip while the image is not loaded; once loaded the image's own ratio wins.
+    static let nameplatePlaceholderAspectRatio: CGFloat = 3.85
 
     /// "上次游玩 今天 21:30" / "昨天" / "12/03" / "2025/12/03"; "—" when the timestamp (seconds) is missing.
     static func lastPlayedSubtitle(timestamp: Int, now: Date = Date(), calendar: Calendar = .current) -> String {

@@ -73,6 +73,15 @@ extension View {
             .listRowInsets(EdgeInsets())
             .listRowBackground(Color.clear)
     }
+
+    /// For lists whose first section is the chip bar: pulls the bar close under the search field
+    /// and keeps a normal gap to the next section.
+    func profileChipFirstListSpacing() -> some View {
+        self
+            // The drawer search field leaves ~28pt above the list; -16 brings the chip bar to ~8pt below it.
+            .contentMargins(.top, -16, for: .scrollContent)
+            .listSectionSpacing(12)
+    }
 }
 
 // MARK: - Empty result

@@ -52,7 +52,8 @@ enum ProfileRemoteImagePhase: Equatable {
 struct ProfileRemoteImage: View {
     let url: URL?
     var contentMode: ContentMode = .fill
-    var alignment: Alignment = .center
+    /// Only used with `.fit`: shape of the placeholder until the image is loaded (then the image's own ratio is used).
+    var placeholderAspectRatio: CGFloat? = nil
     var maxPixelSize: Int? = nil
     var loadedImage: Binding<ProfileLoadedImage?>?
     var retryID: Int = 0
@@ -70,15 +71,21 @@ struct ProfileRemoteImage: View {
                 Loaded(
                     url: url,
                     contentMode: contentMode,
-                    alignment: alignment,
+                    placeholderAspectRatio: placeholderAspectRatio,
                     maxPixelSize: maxPixelSize,
                     loadedImage: loadedImage,
                     phase: phase
                 )
                 .id(LoadedKey(url: url, maxPixelSize: maxPixelSize, retryID: retryID))
             } else {
-                ImageFailurePlaceholder()
-                    .onAppear {
+                Group {
+                    if let placeholderAspectRatio {
+                        ImageFailurePlaceholder().aspectRatio(placeholderAspectRatio, contentMode: .fit)
+                    } else {
+                        ImageFailurePlaceholder()
+                    }
+                }
+                .onAppear {
                         loadedImage?.wrappedValue = nil
                         phase?.wrappedValue = .empty
                     }
@@ -96,14 +103,14 @@ struct ProfileRemoteImage: View {
         @StateObject private var loader: ImageLoader
         let url: URL
         let contentMode: ContentMode
-        let alignment: Alignment
+        let placeholderAspectRatio: CGFloat?
         let loadedImage: Binding<ProfileLoadedImage?>?
         let phase: Binding<ProfileRemoteImagePhase>?
 
         init(
             url: URL,
             contentMode: ContentMode,
-            alignment: Alignment,
+            placeholderAspectRatio: CGFloat?,
             maxPixelSize: Int?,
             loadedImage: Binding<ProfileLoadedImage?>?,
             phase: Binding<ProfileRemoteImagePhase>?
@@ -111,7 +118,7 @@ struct ProfileRemoteImage: View {
             _loader = StateObject(wrappedValue: ImageLoader(url: url, maxPixelSize: maxPixelSize))
             self.url = url
             self.contentMode = contentMode
-            self.alignment = alignment
+            self.placeholderAspectRatio = placeholderAspectRatio
             self.loadedImage = loadedImage
             self.phase = phase
         }
@@ -123,8 +130,8 @@ struct ProfileRemoteImage: View {
                         .resizable()
                         .aspectRatio(contentMode: .fit)
                 } else {
-                    Color(.tertiarySystemFill)
-                        .overlay(alignment: alignment) {
+                    placeholderBase
+                        .overlay {
                             if let image = loader.image {
                                 Image(uiImage: image)
                                     .resizable()
@@ -150,6 +157,15 @@ struct ProfileRemoteImage: View {
             }
             .onChange(of: loader.failed) { _, _ in
                 syncState()
+            }
+        }
+
+        @ViewBuilder
+        private var placeholderBase: some View {
+            if contentMode == .fit, let ratio = placeholderAspectRatio {
+                Color(.tertiarySystemFill).aspectRatio(ratio, contentMode: .fit)
+            } else {
+                Color(.tertiarySystemFill)
             }
         }
 
@@ -453,17 +469,16 @@ struct ProfileHeroCard: View {
     }
 
     private var nameplateContent: some View {
-        Color(.tertiarySystemFill)
-            .opacity(0.55)
-            .aspectRatio(3.85, contentMode: .fit)
-            .overlay {
-                ProfileRemoteImage(url: nameplateURL, contentMode: .fill, alignment: ProfileHomeLogic.nameplateAlignment(for: game))
-            }
-            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.5)
-            }
+        ProfileRemoteImage(
+            url: nameplateURL,
+            contentMode: .fit,
+            placeholderAspectRatio: ProfileHomeLogic.nameplatePlaceholderAspectRatio
+        )
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.5)
+        }
     }
 
     @ViewBuilder

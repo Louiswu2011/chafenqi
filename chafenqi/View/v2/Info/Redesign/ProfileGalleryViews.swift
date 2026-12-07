@@ -102,7 +102,7 @@ struct ProfileGalleryView: View {
         .scrollContentBackground(.hidden)
         .profileReadableWidth()
         .background(Color(.systemGroupedBackground))
-        .listSectionSpacing(12)
+        .profileChipFirstListSpacing()
         .overlay {
             if visible.isEmpty {
                 ProfileFilterEmptyView(filter: $filter, theme: theme, emptyTitle: "暂无\(category)")

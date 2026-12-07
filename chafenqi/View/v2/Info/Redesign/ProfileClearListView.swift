@@ -128,6 +128,7 @@ struct ProfileClearListView: View {
         return VStack(spacing: 0) {
             levelStrip
                 .fixedSize(horizontal: false, vertical: true)
+                .padding(.bottom, 4)
             List {
                 Section {
                     summaryCard(level)

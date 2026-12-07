@@ -70,6 +70,7 @@ struct ProfileTrophyListView: View {
             }
         }
         .settingsListStyle()
+        .profileChipFirstListSpacing()
         .scrollContentBackground(.hidden)
         .profileReadableWidth()
         .background(Color(.systemGroupedBackground))

@@ -668,11 +668,6 @@ struct ProfileHeroKPITests {
             charExp: 0, charIllust: "", ghostStatue: 0, silverStatue: 0, goldStatue: 0, rainbowStatue: 0)
     }
 
-    @Test func nameplateAlignmentPerGame() {
-        #expect(ProfileHomeLogic.nameplateAlignment(for: .maimai) == .trailing)
-        #expect(ProfileHomeLogic.nameplateAlignment(for: .chunithm) == .leading)
-    }
-
     private var calendar: Calendar {
         var c = Calendar(identifier: .gregorian)
         c.timeZone = TimeZone(identifier: "UTC")!
