@@ -789,6 +789,42 @@ enum DeltaChartLogic {
     }
 }
 
+/// Shared tap/drag-to-pin tracker for Swift Charts `.chartXSelection` bindings.
+/// Keeps selection pinned on finger lift, and unpins only when tapping an already-pinned day without dragging.
+struct DeltaChartPinTracker<Key: Equatable>: Equatable, Sendable where Key: Sendable {
+    private(set) var lastObservedRawKey: Key?
+    private(set) var selectionAtGestureStart: Date?
+    private(set) var didChangeDuringGesture = false
+
+    mutating func handleRawSelectionChange(
+        _ newRawKey: Key?,
+        resolvedID: (Key) -> Date?,
+        selectedSessionID: inout Date?
+    ) {
+        if let newRawKey {
+            if lastObservedRawKey == nil {
+                selectionAtGestureStart = selectedSessionID
+                didChangeDuringGesture = false
+            } else if lastObservedRawKey != newRawKey {
+                didChangeDuringGesture = true
+            }
+            lastObservedRawKey = newRawKey
+            if let mapped = resolvedID(newRawKey), selectedSessionID != mapped {
+                selectedSessionID = mapped
+            }
+        } else if let endedKey = lastObservedRawKey {
+            if !didChangeDuringGesture,
+               let mapped = resolvedID(endedKey),
+               selectionAtGestureStart == mapped {
+                selectedSessionID = nil
+            }
+            lastObservedRawKey = nil
+            selectionAtGestureStart = nil
+            didChangeDuringGesture = false
+        }
+    }
+}
+
 // MARK: - 4. DeltaCalendarLogic
 
 struct DeltaCalendarCell: Identifiable, Equatable {

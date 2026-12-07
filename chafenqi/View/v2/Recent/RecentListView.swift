@@ -366,7 +366,7 @@ struct RecentListView: View {
 
 // MARK: - List Row View
 
-private struct RecentPlayRowView<Entry>: View {
+struct RecentPlayRowView<Entry>: View {
     @Environment(\.colorScheme) private var colorScheme
 
     let item: RecentListRowItem<Entry>

@@ -327,6 +327,12 @@
 		CF0300000000000000000012 /* HomeUtilityStrips.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF0300000000000000000011 /* HomeUtilityStrips.swift */; };
 		CF0400000000000000000002 /* DeltaRedesignTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF0400000000000000000001 /* DeltaRedesignTests.swift */; };
 		CF0400000000000000000004 /* DeltaRedesignLogic.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF0400000000000000000003 /* DeltaRedesignLogic.swift */; };
+		CF0400000000000000000006 /* DeltaOverviewCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF0400000000000000000005 /* DeltaOverviewCard.swift */; };
+		CF0400000000000000000008 /* DeltaTrendChartCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF0400000000000000000007 /* DeltaTrendChartCard.swift */; };
+		CF040000000000000000000A /* DeltaCalendarCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF0400000000000000000009 /* DeltaCalendarCard.swift */; };
+		CF040000000000000000000C /* DeltaMonthSessionList.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF040000000000000000000B /* DeltaMonthSessionList.swift */; };
+		CF040000000000000000000E /* DeltaDaySummaryCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF040000000000000000000D /* DeltaDaySummaryCard.swift */; };
+		CF0400000000000000000010 /* DeltaDayBreakdownCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF040000000000000000000F /* DeltaDayBreakdownCard.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -672,6 +678,12 @@
 		CF0300000000000000000011 /* HomeUtilityStrips.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeUtilityStrips.swift; sourceTree = "<group>"; };
 		CF0400000000000000000001 /* DeltaRedesignTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeltaRedesignTests.swift; sourceTree = "<group>"; };
 		CF0400000000000000000003 /* DeltaRedesignLogic.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeltaRedesignLogic.swift; sourceTree = "<group>"; };
+		CF0400000000000000000005 /* DeltaOverviewCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeltaOverviewCard.swift; sourceTree = "<group>"; };
+		CF0400000000000000000007 /* DeltaTrendChartCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeltaTrendChartCard.swift; sourceTree = "<group>"; };
+		CF0400000000000000000009 /* DeltaCalendarCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeltaCalendarCard.swift; sourceTree = "<group>"; };
+		CF040000000000000000000B /* DeltaMonthSessionList.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeltaMonthSessionList.swift; sourceTree = "<group>"; };
+		CF040000000000000000000D /* DeltaDaySummaryCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeltaDaySummaryCard.swift; sourceTree = "<group>"; };
+		CF040000000000000000000F /* DeltaDayBreakdownCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeltaDayBreakdownCard.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -769,6 +781,12 @@
 			isa = PBXGroup;
 			children = (
 				CF0400000000000000000003 /* DeltaRedesignLogic.swift */,
+				CF0400000000000000000005 /* DeltaOverviewCard.swift */,
+				CF0400000000000000000007 /* DeltaTrendChartCard.swift */,
+				CF0400000000000000000009 /* DeltaCalendarCard.swift */,
+				CF040000000000000000000B /* DeltaMonthSessionList.swift */,
+				CF040000000000000000000D /* DeltaDaySummaryCard.swift */,
+				CF040000000000000000000F /* DeltaDayBreakdownCard.swift */,
 			);
 			path = Redesign;
 			sourceTree = "<group>";
@@ -1911,6 +1929,12 @@
 			buildActionMask = 2147483647;
 			files = (
 				CF0400000000000000000004 /* DeltaRedesignLogic.swift in Sources */,
+				CF0400000000000000000006 /* DeltaOverviewCard.swift in Sources */,
+				CF0400000000000000000008 /* DeltaTrendChartCard.swift in Sources */,
+				CF040000000000000000000A /* DeltaCalendarCard.swift in Sources */,
+				CF040000000000000000000C /* DeltaMonthSessionList.swift in Sources */,
+				CF040000000000000000000E /* DeltaDaySummaryCard.swift in Sources */,
+				CF0400000000000000000010 /* DeltaDayBreakdownCard.swift in Sources */,
 				CF0300000000000000000004 /* HomeRedesignLogic.swift in Sources */,
 				CF0300000000000000000006 /* HomeAmbientHeaderBackground.swift in Sources */,
 				CF0300000000000000000008 /* HomeDuplicateDXBadge.swift in Sources */,
