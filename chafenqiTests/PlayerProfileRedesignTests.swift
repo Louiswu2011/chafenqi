@@ -34,7 +34,7 @@ struct ProfileDistributionTests {
         #expect(ProfileDistribution.names(game: .maimai, dimension: .rank) == ["SSS+", "SSS", "SS+", "SS", "S+", "S", "其他"])
         #expect(ProfileDistribution.names(game: .maimai, dimension: .status) == ["AP+", "AP", "FC+", "FC", "Clear"])
         #expect(ProfileDistribution.names(game: .chunithm, dimension: .rank) == ["SSS+", "SSS", "SS+", "SS", "S+", "S", "其他"])
-        #expect(ProfileDistribution.names(game: .chunithm, dimension: .status) == ["AJC", "AJ", "FC", "Clear"])
+        #expect(ProfileDistribution.names(game: .chunithm, dimension: .status) == ["AJC", "AJ", "FC", "Clear", "未通关"])
     }
 
     @Test func playedScopeSlices() {
@@ -84,9 +84,9 @@ struct ProfileDistributionTests {
 
     @Test func shortCountArraysArePaddedAndLongOnesTruncated() {
         let short = ProfileDistribution.slices(game: .chunithm, dimension: .status, counts: [3, 1], scope: .played, totalCharts: 0)
-        #expect(short.map(\.count) == [3, 1, 0, 0])
+        #expect(short.map(\.count) == [3, 1, 0, 0, 0])
         let long = ProfileDistribution.slices(game: .chunithm, dimension: .status, counts: [1, 2, 3, 4, 5, 6], scope: .played, totalCharts: 0)
-        #expect(long.map(\.count) == [1, 2, 3, 4])
+        #expect(long.map(\.count) == [1, 2, 3, 4, 5])
     }
 
     @Test func centerTextPlayedScope() {
@@ -130,6 +130,22 @@ struct ProfileDistributionTests {
             ProfileFixtures.chuSong(3, levels: ["4", "7", "10", "13", ""]),                              // 4
         ]
         #expect(ProfileDistribution.chunithmTotalCharts(songs: songs) == 5 + 3 + 4)
+    }
+
+    @Test func maimaiTotalChartsExcludesUtageAndInvalidLevels() {
+        let songs = [
+            ProfileFixtures.maiSong(1, levels: ["13", "16", "", "?"]),
+            ProfileFixtures.maiSong(100_001, type: "UTAGE", genre: "宴会場", levels: ["14", "15?"]),
+        ]
+        #expect(ProfileDistribution.maimaiTotalCharts(songs: songs) == 1)
+    }
+
+    @Test func chunithmTotalChartsRequiresEnabledAndValidLevel() {
+        var song = ProfileFixtures.chuSong(1, levels: ["4", "7", "", "?", ""])
+        song.charts.advanced.enabled = false
+        song.charts.expert.enabled = true
+        song.charts.master.enabled = true
+        #expect(ProfileDistribution.chunithmTotalCharts(songs: [song]) == 1)
     }
 }
 
@@ -366,9 +382,52 @@ struct ProfileMiscTests {
             character("C", url: "c", current: true),
         ]
         #expect(ProfileLookup.party(characters: chars, captainURL: "zzz").map(\.name) == ["A", "C"])
-        #expect(ProfileLookup.captain(characters: chars, captainURL: "zzz")?.name == "A")
+        #expect(ProfileLookup.captain(characters: chars, captainURL: "zzz") == nil)
         // A matching URL on a character outside the party must not pull it in.
         #expect(ProfileLookup.party(characters: chars, captainURL: "b").map(\.name) == ["A", "C"])
+    }
+
+    @Test func resolvedMaimaiCaptainCoversMatchedUnmatchedEmptyAndFallback() {
+        let chars = [
+            character("A", url: "a", current: true),
+            character("B", url: "b", current: false),
+            character("C", url: "c", current: true),
+        ]
+
+        let matched = ProfileLookup.resolveMaimaiCaptain(characters: chars, captainURL: "c")
+        #expect(matched.party.map(\.name) == ["C", "A"])
+        #expect(matched.captain.member?.name == "C")
+        #expect(matched.captain.confirmedIndex == 0)
+        #expect(matched.captain.avatarURL == URL(string: "c"))
+        #expect(matched.captain.previewTitle == "C")
+        #expect(matched.captain.previewSubtitle == "Lv.1")
+
+        let unmatched = ProfileLookup.resolveMaimaiCaptain(characters: chars, captainURL: "zzz")
+        #expect(unmatched.party.map(\.name) == ["A", "C"])
+        #expect(unmatched.captain.member == nil)
+        #expect(unmatched.captain.confirmedIndex == nil)
+        #expect(unmatched.captain.avatarURL == URL(string: "zzz"))
+        #expect(unmatched.captain.previewTitle == "当前头像")
+        #expect(unmatched.captain.previewSubtitle == nil)
+
+        let emptyPartyWithURL = ProfileLookup.resolveMaimaiCaptain(characters: [], captainURL: "zzz")
+        #expect(emptyPartyWithURL.party.isEmpty)
+        #expect(emptyPartyWithURL.captain.member == nil)
+        #expect(emptyPartyWithURL.captain.confirmedIndex == nil)
+        #expect(emptyPartyWithURL.captain.avatarURL == URL(string: "zzz"))
+        #expect(emptyPartyWithURL.captain.previewTitle == "当前头像")
+
+        let fallback = ProfileLookup.resolveMaimaiCaptain(characters: chars, captainURL: "")
+        #expect(fallback.party.map(\.name) == ["A", "C"])
+        #expect(fallback.captain.member?.name == "A")
+        #expect(fallback.captain.confirmedIndex == 0)
+        #expect(fallback.captain.avatarURL == URL(string: "a"))
+        #expect(fallback.captain.previewTitle == "A")
+
+        let emptyAll = ProfileLookup.resolveMaimaiCaptain(characters: [], captainURL: "")
+        #expect(emptyAll.captain.member == nil)
+        #expect(emptyAll.captain.confirmedIndex == nil)
+        #expect(emptyAll.captain.avatarURL == nil)
     }
 }
 

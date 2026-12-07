@@ -13,7 +13,9 @@ enum ProfileFixtures {
         _ id: Int,
         coverId: Int? = nil,
         type: String = "dx",
-        levels: [String]
+        genre: String = "Genre",
+        levels: [String],
+        isNew: Bool = false
     ) -> MaimaiSongData {
         MaimaiSongData(
             musicId: id,
@@ -23,7 +25,7 @@ enum ProfileFixtures {
             level: levels,
             charts: [],
             coverId: coverId ?? id,
-            basicInfo: .init(title: "Song \(id)", artist: "Artist", genre: "Genre", bpm: 150, version: 1, isNew: false)
+            basicInfo: .init(title: "Song \(id)", artist: "Artist", genre: genre, bpm: 150, version: 1, isNew: isNew)
         )
     }
 
@@ -86,6 +88,7 @@ enum ProfileFixtures {
         musicId: Int? = nil,
         levelIndex: Int,
         score: Int = 1_000_000,
+        clearStatus: String = "clear",
         judgeStatus: String = ""
     ) -> UserChunithmBestScoreEntry {
         UserChunithmBestScoreEntry(
@@ -93,7 +96,7 @@ enum ProfileFixtures {
             levelIndex: levelIndex,
             score: score,
             rankIndex: 10,
-            clearStatus: "clear",
+            clearStatus: clearStatus,
             judgeStatus: judgeStatus,
             chainStatus: "",
             lastModified: 1_700_000_000,

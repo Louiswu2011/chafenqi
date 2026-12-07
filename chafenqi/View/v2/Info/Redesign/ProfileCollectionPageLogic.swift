@@ -125,7 +125,17 @@ enum ProfileChunithmListLogic {
         sort == .level ? ProfileCollectionLogic.sortedByLevel(items, level: level) : items
     }
 
-    static func characterLevel(rank: String) -> Int { ProfileCollectionLogic.levelValue(rank) }
+    static func characterSortLevel(rank: String) -> Int {
+        ProfileCollectionLogic.isMaxLevel(rank) ? Int.max : ProfileCollectionLogic.levelValue(rank)
+    }
+
+    static func characterLevel(rank: String) -> Int { characterSortLevel(rank: rank) }
+
+    static func characterLevelText(rank: String) -> String {
+        let trimmed = rank.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return "" }
+        return ProfileCollectionLogic.isMaxLevel(trimmed) ? "满级" : "LV \(trimmed)"
+    }
 
     static func characterHeader(count: Int) -> String { "共 \(count) 名角色" }
     static func skillHeader(count: Int) -> String { "共 \(count) 个技能" }

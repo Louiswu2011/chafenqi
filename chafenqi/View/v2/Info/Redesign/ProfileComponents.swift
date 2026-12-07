@@ -232,11 +232,15 @@ struct ProfileHeroCard: View {
             identityRow
                 .padding(14)
 
-            Divider()
-            kpiStrip
+            if !kpis.isEmpty {
+                Divider()
+                kpiStrip
+            }
 
-            Divider()
-            metaBar
+            if !meta.isEmpty {
+                Divider()
+                metaBar
+            }
         }
         .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
     }

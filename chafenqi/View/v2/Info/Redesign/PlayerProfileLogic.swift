@@ -36,7 +36,7 @@ enum ProfileFormat {
 
 enum ChunithmScoreBuckets {
     static let rankNames = ["SSS+", "SSS", "SS+", "SS", "S+", "S", "其他"]
-    static let statusNames = ["AJC", "AJ", "FC", "Clear"]
+    static let statusNames = ["AJC", "AJ", "FC", "Clear", "未通关"]
 
     /// Lower bounds of the first six rank buckets; everything below falls into "其他".
     private static let rankThresholds = [1_009_000, 1_007_500, 1_005_000, 1_000_000, 990_000, 975_000]
@@ -45,13 +45,16 @@ enum ChunithmScoreBuckets {
         rankThresholds.firstIndex { score >= $0 } ?? rankThresholds.count
     }
 
-    /// `judgeStatus` from the server is `""`, `"fullcombo"` or `"alljustice"`; AJC is derived from a perfect score.
-    static func statusIndex(score: Int, judgeStatus: String) -> Int {
+    /// `judgeStatus` from the server is `""`, `"fullcombo"` or `"alljustice"`; AJC is derived from a perfect score,
+    /// and `clearStatus` distinguishes `"notclear"` (4) from cleared plays (3).
+    static func statusIndex(score: Int, judgeStatus: String, clearStatus: String = "") -> Int {
         if score == 1_010_000 { return 0 }
         switch judgeStatus.trimmingCharacters(in: .whitespaces).lowercased() {
         case "alljustice": return 1
         case "fullcombo": return 2
-        default: return 3
+        default:
+            let clear = clearStatus.trimmingCharacters(in: .whitespaces).lowercased()
+            return clear == "notclear" ? 4 : 3
         }
     }
 
@@ -60,7 +63,31 @@ enum ChunithmScoreBuckets {
         var status = Array(repeating: 0, count: statusNames.count)
         for entry in best {
             rank[rankIndex(score: entry.score)] += 1
-            status[statusIndex(score: entry.score, judgeStatus: entry.judgeStatus)] += 1
+            status[statusIndex(score: entry.score, judgeStatus: entry.judgeStatus, clearStatus: entry.clearStatus)] += 1
+        }
+        return (rank, status)
+    }
+}
+
+enum MaimaiScoreBuckets {
+    static let statusNames = ["AP+", "AP", "FC+", "FC", "Clear"]
+
+    static func statusIndex(judgeStatus: String) -> Int {
+        switch judgeStatus.trimmingCharacters(in: .whitespaces).lowercased() {
+        case "app": return 0
+        case "ap": return 1
+        case "fcp": return 2
+        case "fc": return 3
+        default: return 4
+        }
+    }
+
+    static func counters(for best: UserMaimaiBestScores) -> (rank: [Int], status: [Int]) {
+        var rank = Array(repeating: 0, count: ChunithmScoreBuckets.rankNames.count)
+        var status = Array(repeating: 0, count: statusNames.count)
+        for entry in best {
+            rank[CFQMaimaiLevelRecords.gradeIndex(achievements: entry.achievements)] += 1
+            status[statusIndex(judgeStatus: entry.judgeStatus)] += 1
         }
         return (rank, status)
     }
@@ -95,7 +122,7 @@ enum ProfileDistribution {
     static let unplayedName = "未游玩"
     static let unplayedColorKey = "unplayed"
 
-    private static let maimaiStatusNames = ["AP+", "AP", "FC+", "FC", "Clear"]
+    private static let maimaiStatusNames = MaimaiScoreBuckets.statusNames
 
     static func names(game: ProfileGame, dimension: ProfileDistributionDimension) -> [String] {
         switch (game, dimension) {
@@ -192,14 +219,14 @@ enum ProfileDistribution {
         return name
     }
 
-    /// Every chart of every song (levels that are empty strings do not exist).
+    /// Regular charts in the 23-level table (excludes empty levels, utage, and non-standard levels).
     static func maimaiTotalCharts(songs: [MaimaiSongData]) -> Int {
-        songs.reduce(0) { $0 + $1.level.filter { !$0.isEmpty }.count }
+        CFQMaimaiLevelRecords.validChartKeys(from: songs).count
     }
 
-    /// Enabled BASIC...ULTIMA charts; WORLD'S END is excluded.
+    /// Enabled regular BASIC...ULTIMA charts; disabled charts and WORLD'S END are excluded.
     static func chunithmTotalCharts(songs: [ChunithmMusicData]) -> Int {
-        songs.reduce(0) { total, song in total + song.charts.enumerated.filter(\.enabled).count }
+        CFQChunithmLevelRecords.validChartKeys(from: songs).count
     }
 }
 
@@ -323,6 +350,11 @@ enum ProfileCollectionLogic {
         }
     }
 
+    /// Whether a level/rank string explicitly represents max level (`"max"`).
+    static func isMaxLevel(_ raw: String) -> Bool {
+        raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "max"
+    }
+
     /// Digits of the string as a number (`"Lv.45"` -> 45, `"1,024"` -> 1024); no digits -> 0.
     static func levelValue(_ raw: String) -> Int {
         Int(raw.filter(\.isASCIIDigit)) ?? 0
@@ -390,6 +422,14 @@ enum ProfileMisc {
 }
 
 enum ProfileLookup {
+    struct ResolvedMaimaiCaptain: Equatable {
+        let member: UserMaimaiCharacterEntry?
+        let avatarURL: URL?
+        let confirmedIndex: Int?
+        let previewTitle: String
+        let previewSubtitle: String?
+    }
+
     static func currentNameplate(_ list: [UserMaimaiNameplateEntry]) -> UserMaimaiNameplateEntry? {
         list.first(where: \.current)
     }
@@ -402,33 +442,155 @@ enum ProfileLookup {
         list.first(where: \.current)
     }
 
+    /// Single source of truth for the maimai party order and captain identity.
+    static func resolveMaimaiCaptain(
+        characters: [UserMaimaiCharacterEntry],
+        captainURL: String
+    ) -> (party: [UserMaimaiCharacterEntry], captain: ResolvedMaimaiCaptain) {
+        var members = characters.filter(\.current)
+        let trimmedURL = captainURL.trimmingCharacters(in: .whitespacesAndNewlines)
+
+        if !trimmedURL.isEmpty {
+            if let index = members.firstIndex(where: { $0.url == trimmedURL }) {
+                if index != 0 {
+                    members.insert(members.remove(at: index), at: 0)
+                }
+                let leader = members[0]
+                return (
+                    members,
+                    ResolvedMaimaiCaptain(
+                        member: leader,
+                        avatarURL: URL(string: trimmedURL),
+                        confirmedIndex: 0,
+                        previewTitle: leader.name,
+                        previewSubtitle: previewSubtitle(for: leader)
+                    )
+                )
+            }
+            return (
+                members,
+                ResolvedMaimaiCaptain(
+                    member: nil,
+                    avatarURL: URL(string: trimmedURL),
+                    confirmedIndex: nil,
+                    previewTitle: "当前头像",
+                    previewSubtitle: nil
+                )
+            )
+        }
+
+        if let first = members.first {
+            return (
+                members,
+                ResolvedMaimaiCaptain(
+                    member: first,
+                    avatarURL: URL(string: first.url),
+                    confirmedIndex: 0,
+                    previewTitle: first.name,
+                    previewSubtitle: previewSubtitle(for: first)
+                )
+            )
+        }
+
+        return (
+            [],
+            ResolvedMaimaiCaptain(
+                member: nil,
+                avatarURL: nil,
+                confirmedIndex: nil,
+                previewTitle: "当前头像",
+                previewSubtitle: nil
+            )
+        )
+    }
+
     /// Current party members; the one whose `url` equals `captainURL` goes first (otherwise the order is kept).
     static func party(characters: [UserMaimaiCharacterEntry], captainURL: String) -> [UserMaimaiCharacterEntry] {
-        var members = characters.filter(\.current)
-        if let index = members.firstIndex(where: { $0.url == captainURL }), index != 0 {
-            members.insert(members.remove(at: index), at: 0)
-        }
-        return members
+        resolveMaimaiCaptain(characters: characters, captainURL: captainURL).party
     }
 
     static func captain(characters: [UserMaimaiCharacterEntry], captainURL: String) -> UserMaimaiCharacterEntry? {
-        party(characters: characters, captainURL: captainURL).first
+        resolveMaimaiCaptain(characters: characters, captainURL: captainURL).captain.member
+    }
+
+    private static func previewSubtitle(for member: UserMaimaiCharacterEntry) -> String? {
+        let level = ProfileHomeLogic.levelText(member.level)
+        let text = [member.area, level].filter { !$0.isEmpty }.joined(separator: " · ")
+        return text.isEmpty ? nil : text
     }
 }
 
 // MARK: - Batch B: profile home helpers
 
+struct ProfileAvailability: Equatable {
+    let hasInfo: Bool
+    let hasStats: Bool
+    let hasCollections: Bool
+
+    var hasAny: Bool { hasInfo || hasStats || hasCollections }
+}
+
 enum ProfileHomeLogic {
     static let chunithmDefaultAvatarURL = "https://chunithm.wahlap.com/mobile/img/71e1e250b22e2f4f.png"
 
+    /// Only counts collections that have visible entries on the profile home page (excludes avatars and partners).
     static func isMaimaiExtraEmpty(_ extra: UserMaimaiExtra) -> Bool {
-        extra.avatars.isEmpty && extra.characters.isEmpty && extra.frames.isEmpty
-            && extra.nameplates.isEmpty && extra.partners.isEmpty && extra.trophies.isEmpty
+        extra.trophies.isEmpty && extra.characters.isEmpty
+            && extra.nameplates.isEmpty && extra.frames.isEmpty
     }
 
     static func isChunithmExtraEmpty(_ extra: UserChunithmExtra) -> Bool {
         extra.characters.isEmpty && extra.mapIcons.isEmpty && extra.nameplates.isEmpty
             && extra.skills.isEmpty && extra.tickets.isEmpty && extra.trophies.isEmpty
+    }
+
+    static func maimaiAvailability(
+        info: UserMaimaiPlayerInfoEntry?,
+        best: UserMaimaiBestScores,
+        custom: CFQNUser.Maimai.Custom,
+        extra: UserMaimaiExtra
+    ) -> ProfileAvailability {
+        let hasStats = !best.isEmpty
+            || custom.rankCounter.contains { $0 > 0 }
+            || custom.levelRecords.levels.contains { $0.playedCount > 0 }
+        return ProfileAvailability(
+            hasInfo: info != nil,
+            hasStats: hasStats,
+            hasCollections: !isMaimaiExtraEmpty(extra)
+        )
+    }
+
+    static func chunithmAvailability(
+        info: UserChunithmPlayerInfo?,
+        best: UserChunithmBestScores,
+        custom: CFQNUser.Chunithm.Custom,
+        extra: UserChunithmExtra
+    ) -> ProfileAvailability {
+        let hasStats = !best.isEmpty
+            || custom.rankCounter.contains { $0 > 0 }
+            || custom.levelRecords.levels.contains { $0.playedCount > 0 }
+        return ProfileAvailability(
+            hasInfo: info != nil,
+            hasStats: hasStats,
+            hasCollections: !isChunithmExtraEmpty(extra)
+        )
+    }
+
+    static func shouldShowProfileContent(isPremium: Bool, availability: ProfileAvailability) -> Bool {
+        isPremium && availability.hasAny
+    }
+
+    static func shouldShowClearAndDistribution(availability: ProfileAvailability, catalogTotal: Int) -> Bool {
+        availability.hasStats || catalogTotal > 0
+    }
+
+    static func chunithmCurrentCharacterSubtitle(name: String?, rank: String?) -> String? {
+        guard let trimmedName = name?.trimmingCharacters(in: .whitespacesAndNewlines), !trimmedName.isEmpty else {
+            return nil
+        }
+        let levelText = ProfileChunithmListLogic.characterLevelText(rank: rank ?? "")
+        let combined = levelText.isEmpty ? trimmedName : "\(trimmedName) · \(levelText)"
+        return currentSubtitle(combined)
     }
 
     /// `当前：xxx`; nil (no row subtitle) when nothing is equipped.

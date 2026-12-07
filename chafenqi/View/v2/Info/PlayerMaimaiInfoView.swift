@@ -21,11 +21,20 @@ struct PlayerMaimaiInfoView: View {
 
     private var extra: UserMaimaiExtra { user.maimai.extra }
     private var info: UserMaimaiPlayerInfoEntry? { user.maimai.info.last }
-    private var hasData: Bool { user.isPremium && !ProfileHomeLogic.isMaimaiExtraEmpty(extra) }
+    private var availability: ProfileAvailability {
+        ProfileHomeLogic.maimaiAvailability(
+            info: info,
+            best: user.maimai.best,
+            custom: user.maimai.custom,
+            extra: extra
+        )
+    }
 
     var body: some View {
         Group {
-            if hasData {
+            if !user.isPremium {
+                NotPremiumView()
+            } else if availability.hasAny {
                 content
             } else {
                 ProfileEmptyState(theme: theme)
@@ -34,7 +43,7 @@ struct PlayerMaimaiInfoView: View {
         .navigationTitle("玩家档案")
         .navigationBarTitleDisplayMode(.large)
         .toolbar {
-            if hasData {
+            if ProfileHomeLogic.shouldShowProfileContent(isPremium: user.isPremium, availability: availability) {
                 ToolbarItem(placement: .topBarTrailing) { saveMenu }
             }
         }
@@ -45,11 +54,44 @@ struct PlayerMaimaiInfoView: View {
     private var content: some View {
         let currentFrame = ProfileLookup.currentFrame(extra.frames)
         let currentPlate = ProfileLookup.currentNameplate(extra.nameplates)
-        let infoCharURL = info?.charUrl ?? ""
-        let party = ProfileLookup.party(characters: extra.characters, captainURL: infoCharURL)
-        let captain = party.first
+        let resolvedCaptain = ProfileLookup.resolveMaimaiCaptain(
+            characters: extra.characters,
+            captainURL: info?.charUrl ?? ""
+        )
+        let party = resolvedCaptain.party
+        let captain = resolvedCaptain.captain
         let counts = (rank: user.maimai.custom.rankCounter, status: user.maimai.custom.statusCounter)
-        let catalogTotal = ProfileDistribution.maimaiTotalCharts(songs: user.data.maimai.songlist)
+        let catalogTotal = user.maimai.custom.catalogChartCount > 0
+            ? user.maimai.custom.catalogChartCount
+            : ProfileDistribution.maimaiTotalCharts(songs: user.data.maimai.songlist)
+        let showStats = ProfileHomeLogic.shouldShowClearAndDistribution(availability: availability, catalogTotal: catalogTotal)
+
+        var kpis: [ProfileKPI] = []
+        if let info {
+            kpis.append(
+                ProfileKPI(
+                    label: "Rating",
+                    value: ProfileFormat.grouped(info.rating),
+                    subtitle: ProfileHomeLogic.maimaiMaxRatingSubtitle(info.maxRating)
+                )
+            )
+        }
+        if showStats {
+            kpis.append(
+                ProfileKPI(
+                    label: "总游玩谱面数",
+                    value: ProfileFormat.grouped(counts.rank.reduce(0, +)),
+                    subtitle: ProfileHomeLogic.catalogSubtitle(total: catalogTotal)
+                )
+            )
+        }
+
+        let meta: [ProfileMetaItem] = info.map {
+            [
+                ProfileMetaItem(label: "游玩次数", value: ProfileFormat.grouped($0.playCount)),
+                ProfileMetaItem(label: "总星数", value: ProfileFormat.grouped($0.stars)),
+            ]
+        } ?? []
 
         return List {
             Section {
@@ -57,33 +99,23 @@ struct PlayerMaimaiInfoView: View {
                     game: .maimai,
                     nameplateURL: currentPlate.flatMap { URL(string: $0.url) },
                     nameplateImage: $nameplateImage,
-                    avatarURL: URL(string: infoCharURL.isEmpty ? (captain?.url ?? "") : infoCharURL),
+                    avatarURL: captain.avatarURL,
                     avatarImage: $captainImage,
                     nickname: user.maimai.nickname.isEmpty ? (info?.nickname ?? "") : user.maimai.nickname,
                     trophy: ProfileHomeLogic.maimaiCurrentTrophy(infoName: info?.trophy ?? "", trophies: extra.trophies),
-                    kpis: [
-                        ProfileKPI(
-                            label: "Rating",
-                            value: ProfileFormat.grouped(info?.rating ?? 0),
-                            subtitle: ProfileHomeLogic.maimaiMaxRatingSubtitle(info?.maxRating ?? 0)
-                        ),
-                        ProfileKPI(
-                            label: "总游玩谱面数",
-                            value: ProfileFormat.grouped(counts.rank.reduce(0, +)),
-                            subtitle: ProfileHomeLogic.catalogSubtitle(total: catalogTotal)
-                        ),
-                    ],
-                    meta: [
-                        ProfileMetaItem(label: "游玩次数", value: ProfileFormat.grouped(info?.playCount ?? 0)),
-                        ProfileMetaItem(label: "总星数", value: ProfileFormat.grouped(info?.stars ?? 0)),
-                    ],
+                    kpis: kpis,
+                    meta: meta,
                     onNameplateTap: {
                         guard let currentPlate else { return }
                         preview = ProfilePreviewItem(title: currentPlate.name, subtitle: currentPlate.area, url: URL(string: currentPlate.url))
                     },
                     onAvatarTap: {
-                        guard let captain else { return }
-                        preview = previewItem(for: captain)
+                        guard let url = captain.avatarURL else { return }
+                        preview = ProfilePreviewItem(
+                            title: captain.previewTitle,
+                            subtitle: captain.previewSubtitle,
+                            url: url
+                        )
                     }
                 )
                 .listRowInsets(EdgeInsets())
@@ -91,65 +123,76 @@ struct PlayerMaimaiInfoView: View {
             }
 
             if !extra.characters.isEmpty {
-                loadoutSection(party: party)
+                loadoutSection(party: party, captainIndex: captain.confirmedIndex)
             }
 
-            Section {
-                ProfileEntryLink(
-                    title: "歌曲完成度",
-                    systemName: "chart.pie.fill",
-                    color: SettingsBadgeColor.pink
-                ) {
-                    ProfileClearListView(game: .maimai, user: user)
+            if showStats || availability.hasCollections {
+                Section {
+                    if showStats {
+                        ProfileEntryLink(
+                            title: "歌曲完成度",
+                            systemName: "chart.pie.fill",
+                            color: SettingsBadgeColor.pink
+                        ) {
+                            ProfileClearListView(game: .maimai, user: user)
+                        }
+                    }
+                    if availability.hasCollections {
+                        ProfileEntryLink(
+                            title: "称号",
+                            subtitle: ProfileHomeLogic.currentSubtitle(
+                                ProfileHomeLogic.maimaiCurrentTrophy(infoName: info?.trophy ?? "", trophies: extra.trophies)?.name
+                            ),
+                            systemName: "checkmark.seal.fill",
+                            color: SettingsBadgeColor.amber,
+                            trailing: "\(extra.trophies.count)"
+                        ) {
+                            ProfileTrophyListView(maimai: extra.trophies)
+                        }
+                        ProfileEntryLink(
+                            title: "旅行伙伴",
+                            subtitle: ProfileHomeLogic.captainSubtitle(
+                                name: captain.member?.name,
+                                level: captain.member?.level
+                            ),
+                            systemName: "person.2.fill",
+                            color: SettingsBadgeColor.red,
+                            trailing: "\(extra.characters.count)"
+                        ) {
+                            ProfileMaimaiPartnerListView(characters: extra.characters)
+                        }
+                        ProfileEntryLink(
+                            title: "姓名框",
+                            subtitle: ProfileHomeLogic.currentSubtitle(currentPlate?.name),
+                            systemName: "photo.on.rectangle.angled",
+                            color: SettingsBadgeColor.orange,
+                            trailing: "\(extra.nameplates.count)"
+                        ) {
+                            ProfileGalleryView(maimaiNameplates: extra.nameplates)
+                        }
+                        ProfileEntryLink(
+                            title: "背景板",
+                            subtitle: ProfileHomeLogic.currentSubtitle(currentFrame?.name),
+                            systemName: "rectangle.stack.fill",
+                            color: SettingsBadgeColor.maimai,
+                            trailing: "\(extra.frames.count)"
+                        ) {
+                            ProfileGalleryView(maimaiFrames: extra.frames)
+                        }
+                    }
+                } header: {
+                    Text("收藏品与统计")
                 }
-                ProfileEntryLink(
-                    title: "称号",
-                    subtitle: ProfileHomeLogic.currentSubtitle(
-                        ProfileHomeLogic.maimaiCurrentTrophy(infoName: info?.trophy ?? "", trophies: extra.trophies)?.name
-                    ),
-                    systemName: "checkmark.seal.fill",
-                    color: SettingsBadgeColor.amber,
-                    trailing: "\(extra.trophies.count)"
-                ) {
-                    ProfileTrophyListView(maimai: extra.trophies)
-                }
-                ProfileEntryLink(
-                    title: "旅行伙伴",
-                    subtitle: ProfileHomeLogic.captainSubtitle(name: captain?.name, level: captain?.level),
-                    systemName: "person.2.fill",
-                    color: SettingsBadgeColor.red,
-                    trailing: "\(extra.characters.count)"
-                ) {
-                    ProfileMaimaiPartnerListView(characters: extra.characters)
-                }
-                ProfileEntryLink(
-                    title: "姓名框",
-                    subtitle: ProfileHomeLogic.currentSubtitle(currentPlate?.name),
-                    systemName: "photo.on.rectangle.angled",
-                    color: SettingsBadgeColor.orange,
-                    trailing: "\(extra.nameplates.count)"
-                ) {
-                    ProfileGalleryView(maimaiNameplates: extra.nameplates)
-                }
-                ProfileEntryLink(
-                    title: "背景板",
-                    subtitle: ProfileHomeLogic.currentSubtitle(currentFrame?.name),
-                    systemName: "rectangle.stack.fill",
-                    color: SettingsBadgeColor.maimai,
-                    trailing: "\(extra.frames.count)"
-                ) {
-                    ProfileGalleryView(maimaiFrames: extra.frames)
-                }
-            } header: {
-                Text("收藏品与统计")
             }
 
-            ProfileDistributionSection(
-                game: .maimai,
-                rankCounts: counts.rank,
-                statusCounts: counts.status,
-                totalCharts: catalogTotal
-            )
+            if showStats {
+                ProfileDistributionSection(
+                    game: .maimai,
+                    rankCounts: counts.rank,
+                    statusCounts: counts.status,
+                    totalCharts: catalogTotal
+                )
+            }
         }
         .settingsListStyle()
         .scrollContentBackground(.hidden)
@@ -168,7 +211,7 @@ struct PlayerMaimaiInfoView: View {
 
     // MARK: Loadout
 
-    private func loadoutSection(party: [UserMaimaiCharacterEntry]) -> some View {
+    private func loadoutSection(party: [UserMaimaiCharacterEntry], captainIndex: Int?) -> some View {
         Section {
             if party.isEmpty {
                 Text("暂无编队信息")
@@ -177,7 +220,7 @@ struct PlayerMaimaiInfoView: View {
             } else {
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8, alignment: .top), count: 5), spacing: 8) {
                     ForEach(Array(party.enumerated()), id: \.offset) { index, member in
-                        loadoutSlot(member, isCaptain: index == 0)
+                        loadoutSlot(member, isCaptain: index == captainIndex)
                     }
                 }
                 .padding(.vertical, 4)

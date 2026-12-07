@@ -9,7 +9,7 @@ import Charts
 enum ProfileDistributionPalette {
     private static let rank: [UInt] = [0xF5A623, 0xF7C948, 0xA5D63F, 0x4CD98A, 0x2FB5C9, 0x4D8DF5, 0x8E8E93]
     private static let maimaiStatus: [UInt] = [0xF5B82E, 0xF58220, 0x4CD98A, 0x2FB5C9, 0x4D8DF5]
-    private static let chunithmStatus: [UInt] = [0xF5B82E, 0xF58220, 0x4CD98A, 0x4D8DF5]
+    private static let chunithmStatus: [UInt] = [0xF5B82E, 0xF58220, 0x4CD98A, 0x4D8DF5, 0x5C6470]
 
     /// `colorKey` is `rank-3`, `status-1` or `unplayed` (see `ProfileDistribution.slices`).
     static func color(colorKey: String, game: ProfileGame) -> Color {
@@ -32,7 +32,7 @@ struct ProfileDistributionSection: View {
     let game: ProfileGame
     let rankCounts: [Int]
     let statusCounts: [Int]
-    /// All charts in the catalogue; 0 hides the "全部谱面" scope.
+    /// All charts in the catalogue; 0 hides the "全部常规谱面" scope.
     let totalCharts: Int
 
     @State private var scope: ProfileDistributionScope = .played
@@ -79,11 +79,11 @@ struct ProfileDistributionSection: View {
                 Menu {
                     Picker("统计口径", selection: $scope) {
                         Text("已游玩谱面 · \(ProfileFormat.grouped(playedTotal))").tag(ProfileDistributionScope.played)
-                        Text("全部谱面 · \(ProfileFormat.grouped(totalCharts))").tag(ProfileDistributionScope.all)
+                        Text("全部常规谱面 · \(ProfileFormat.grouped(totalCharts))").tag(ProfileDistributionScope.all)
                     }
                 } label: {
                     HStack(spacing: 4) {
-                        Text(scope == .played ? "已游玩谱面" : "全部谱面")
+                        Text(scope == .played ? "已游玩谱面" : "全部常规谱面")
                         Image(systemName: "chevron.up.chevron.down")
                             .font(.caption2.weight(.semibold))
                     }

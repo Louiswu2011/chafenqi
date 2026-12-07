@@ -167,7 +167,7 @@ struct ProfileChunithmCharacterListView: View {
     var body: some View {
         let searched = ProfileCollectionLogic.search(characters, query: query) { [$0.name] }
         let visible = ProfileChunithmListLogic.sorted(searched, sort: sort) {
-            ProfileChunithmListLogic.characterLevel(rank: $0.rank)
+            ProfileChunithmListLogic.characterSortLevel(rank: $0.rank)
         }
 
         List {
@@ -203,13 +203,18 @@ struct ProfileChunithmCharacterListView: View {
     private func row(_ character: UserChunithmCharacterEntry) -> some View {
         let url = URL(string: ProfileHomeLogic.chunithmAvatarURL(character.url))
         let fraction = ProfileMisc.clampedExp(character.exp)
+        let levelText = ProfileChunithmListLogic.characterLevelText(rank: character.rank)
         return ProfileMediaRow(
             url: url,
             title: character.name,
             badge: character.current ? "当前角色" : nil,
             theme: theme,
             onThumbnailTap: {
-                preview = ProfilePreviewItem(title: character.name, subtitle: "LV \(character.rank)", url: url)
+                preview = ProfilePreviewItem(
+                    title: character.name,
+                    subtitle: levelText.isEmpty ? nil : levelText,
+                    url: url
+                )
             }
         ) {
             ProgressView(value: fraction)
@@ -217,7 +222,9 @@ struct ProfileChunithmCharacterListView: View {
                 .accessibilityLabel("经验")
                 .accessibilityValue(ProfileFormat.percent(fraction))
         } trailing: {
-            ProfileLevelChip(text: "LV \(character.rank)", theme: theme)
+            if !levelText.isEmpty {
+                ProfileLevelChip(text: levelText, theme: theme)
+            }
         }
     }
 }

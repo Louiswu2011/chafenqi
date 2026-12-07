@@ -6,6 +6,7 @@
 //
 
 import Foundation
+import SwiftUI
 import Testing
 @testable import chafenqi
 
@@ -18,6 +19,16 @@ struct ProfileHomeLogicTests {
         let plate = UserMaimaiNameplateEntry(name: "n", url: "u", description: "", area: "", current: true)
         let mai = UserMaimaiExtra(avatars: [], characters: [], frames: [], nameplates: [plate], partners: [], trophies: [])
         #expect(!ProfileHomeLogic.isMaimaiExtraEmpty(mai))
+
+        let hiddenOnlyMai = UserMaimaiExtra(
+            avatars: [UserMaimaiAvatarEntry(name: "a", url: "u", description: "", area: "", current: false)],
+            characters: [],
+            frames: [],
+            nameplates: [],
+            partners: [UserMaimaiPartnerEntry(name: "p", url: "u", description: "", current: false)],
+            trophies: []
+        )
+        #expect(ProfileHomeLogic.isMaimaiExtraEmpty(hiddenOnlyMai))
 
         let icon = UserChunithmMapIconEntry(name: "i", url: "u", current: false)
         let chu = UserChunithmExtra(characters: [], mapIcons: [icon], nameplates: [], skills: [], tickets: [], trophies: [])
@@ -96,6 +107,59 @@ struct ProfileHomeLogicTests {
         #expect(ProfileHomeLogic.catalogSubtitle(total: 4_820) == "全曲库 4,820 谱")
         #expect(ProfileHomeLogic.catalogSubtitle(total: 0) == nil)
     }
+
+    @Test func availabilitySeparatesInfoStatsAndCollections() {
+        let song = ProfileFixtures.maiSong(1, levels: ["13"])
+        let catalogOnlyCustom = CFQNUser.Maimai.Custom(orig: [], recent: [], infos: [], list: [song])
+        let catalogOnlyAvail = ProfileHomeLogic.maimaiAvailability(
+            info: nil, best: [], custom: catalogOnlyCustom, extra: .empty
+        )
+        #expect(catalogOnlyAvail == ProfileAvailability(hasInfo: false, hasStats: false, hasCollections: false))
+        #expect(catalogOnlyAvail.hasAny == false)
+        #expect(ProfileHomeLogic.shouldShowClearAndDistribution(availability: catalogOnlyAvail, catalogTotal: catalogOnlyCustom.catalogChartCount))
+
+        let best = [ProfileFixtures.maiBest(song, levelIndex: 0, achievements: 100.5)]
+        let statsCustom = CFQNUser.Maimai.Custom(orig: best, recent: [], infos: [], list: [song])
+        let statsOnlyAvail = ProfileHomeLogic.maimaiAvailability(
+            info: nil, best: best, custom: statsCustom, extra: .empty
+        )
+        #expect(statsOnlyAvail == ProfileAvailability(hasInfo: false, hasStats: true, hasCollections: false))
+        #expect(statsOnlyAvail.hasAny)
+        #expect(ProfileHomeLogic.shouldShowProfileContent(isPremium: true, availability: statsOnlyAvail))
+        #expect(ProfileHomeLogic.shouldShowProfileContent(isPremium: false, availability: statsOnlyAvail) == false)
+
+        let hiddenExtra = UserMaimaiExtra(
+            avatars: [UserMaimaiAvatarEntry(name: "a", url: "u", description: "", area: "", current: false)],
+            characters: [], frames: [], nameplates: [], partners: [], trophies: []
+        )
+        let hiddenOnlyAvail = ProfileHomeLogic.maimaiAvailability(
+            info: nil, best: [], custom: CFQNUser.Maimai.Custom(), extra: hiddenExtra
+        )
+        #expect(hiddenOnlyAvail.hasAny == false)
+
+        let chuSong = ProfileFixtures.chuSong(1, levels: ["", "", "", "13", ""])
+        let chuBest = [ProfileFixtures.chuBest(chuSong, levelIndex: 3, score: 1_000_000)]
+        let chuStatsAvail = ProfileHomeLogic.chunithmAvailability(
+            info: nil, best: chuBest, custom: CFQNUser.Chunithm.Custom(), extra: .empty
+        )
+        #expect(chuStatsAvail == ProfileAvailability(hasInfo: false, hasStats: true, hasCollections: false))
+        #expect(chuStatsAvail.hasAny)
+
+        let chuIcon = UserChunithmMapIconEntry(name: "i", url: "u", current: false)
+        let chuExtra = UserChunithmExtra(characters: [], mapIcons: [chuIcon], nameplates: [], skills: [], tickets: [], trophies: [])
+        let chuCollAvail = ProfileHomeLogic.chunithmAvailability(
+            info: nil, best: [], custom: CFQNUser.Chunithm.Custom(), extra: chuExtra
+        )
+        #expect(chuCollAvail == ProfileAvailability(hasInfo: false, hasStats: false, hasCollections: true))
+    }
+
+    @Test func chunithmCharacterSubtitleHandlesMaxAndEmpty() {
+        #expect(ProfileHomeLogic.chunithmCurrentCharacterSubtitle(name: "企鹅", rank: "max") == "当前：企鹅 · 满级")
+        #expect(ProfileHomeLogic.chunithmCurrentCharacterSubtitle(name: "企鹅", rank: "42") == "当前：企鹅 · LV 42")
+        #expect(ProfileHomeLogic.chunithmCurrentCharacterSubtitle(name: "企鹅", rank: "") == "当前：企鹅")
+        #expect(ProfileHomeLogic.chunithmCurrentCharacterSubtitle(name: nil, rank: "max") == nil)
+        #expect(ProfileHomeLogic.chunithmCurrentCharacterSubtitle(name: "", rank: "") == nil)
+    }
 }
 
 @Suite("Profile distribution selection")
@@ -140,5 +204,16 @@ struct ProfileDistributionSelectionTests {
         // played = 100, unplayed = 0
         #expect(ProfileDistribution.slice(atAngleValue: 99.9, in: all)?.name == "Clear")
         #expect(ProfileDistribution.slice(atAngleValue: 100, in: all)?.name == "Clear")
+    }
+
+    @Test func chunithmNotClearSliceIsSelectable() {
+        let withNotClear = ProfileDistribution.slices(
+            game: .chunithm, dimension: .status, counts: [10, 0, 30, 40, 20], scope: .played, totalCharts: 0
+        )
+        #expect(withNotClear.last?.name == "未通关")
+        #expect(ProfileDistribution.slice(atAngleValue: 85, in: withNotClear)?.name == "未通关")
+        let notClearColor = ProfileDistributionPalette.color(colorKey: "status-4", game: .chunithm)
+        #expect(notClearColor != ProfileDistributionPalette.color(colorKey: ProfileDistribution.unplayedColorKey, game: .chunithm))
+        #expect(notClearColor != Color(.systemGray3))
     }
 }

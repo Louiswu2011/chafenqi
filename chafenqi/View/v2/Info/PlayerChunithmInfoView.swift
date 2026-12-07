@@ -22,11 +22,20 @@ struct PlayerChunithmInfoView: View {
 
     private var extra: UserChunithmExtra { user.chunithm.extra }
     private var info: UserChunithmPlayerInfo? { user.chunithm.info.last }
-    private var hasData: Bool { user.isPremium && !ProfileHomeLogic.isChunithmExtraEmpty(extra) }
+    private var availability: ProfileAvailability {
+        ProfileHomeLogic.chunithmAvailability(
+            info: info,
+            best: user.chunithm.best,
+            custom: user.chunithm.custom,
+            extra: extra
+        )
+    }
 
     var body: some View {
         Group {
-            if hasData {
+            if !user.isPremium {
+                NotPremiumView()
+            } else if availability.hasAny {
                 content
             } else {
                 ProfileEmptyState(theme: theme)
@@ -35,7 +44,7 @@ struct PlayerChunithmInfoView: View {
         .navigationTitle("玩家档案")
         .navigationBarTitleDisplayMode(.large)
         .toolbar {
-            if hasData {
+            if ProfileHomeLogic.shouldShowProfileContent(isPremium: user.isPremium, availability: availability) {
                 ToolbarItem(placement: .topBarTrailing) { saveMenu }
             }
         }
@@ -47,13 +56,46 @@ struct PlayerChunithmInfoView: View {
         let currentPlate = extra.nameplates.first(where: \.current)
         let currentSkill = extra.skills.first(where: \.current)
         let currentIcon = extra.mapIcons.first(where: \.current)
-        let avatarString = ProfileHomeLogic.chunithmAvatarURL(info?.charUrl ?? "")
         let trophyName = info?.trophy ?? ""
         let counts = (rank: user.chunithm.custom.rankCounter, status: user.chunithm.custom.statusCounter)
-        let overpower = ProfileHomeLogic.overpowerText(raw: info?.rawOverpower ?? 0, percent: info?.percentOverpower ?? 0)
+        let playedCount = counts.rank.reduce(0, +)
+        let catalogTotal = user.chunithm.custom.catalogChartCount > 0
+            ? user.chunithm.custom.catalogChartCount
+            : ProfileDistribution.chunithmTotalCharts(songs: user.data.chunithm.musics)
+        let showStats = ProfileHomeLogic.shouldShowClearAndDistribution(availability: availability, catalogTotal: catalogTotal)
         let tickets = ProfileHomeLogic.ticketRowTexts(extra.tickets)
         let friendCode = info?.friendCode ?? ""
-        let charLevel = "LV \(info?.charRank ?? "")"
+        let charLevel = ProfileChunithmListLogic.characterLevelText(rank: info?.charRank ?? "")
+        let avatarURL = info.flatMap { URL(string: ProfileHomeLogic.chunithmAvatarURL($0.charUrl)) }
+
+        let kpis: [ProfileKPI]
+        let meta: [ProfileMetaItem]
+        if let info {
+            let overpower = ProfileHomeLogic.overpowerText(raw: info.rawOverpower, percent: info.percentOverpower)
+            kpis = [
+                ProfileKPI(
+                    label: "Rating",
+                    value: ProfileHomeLogic.chunithmRatingText(info.rating),
+                    subtitle: ProfileHomeLogic.chunithmMaxRatingSubtitle(info.maxRating)
+                ),
+                ProfileKPI(label: "OVERPOWER", value: overpower.value, subtitle: overpower.percent),
+            ]
+            meta = [
+                ProfileMetaItem(label: "游玩次数", value: ProfileFormat.grouped(info.playCount)),
+                ProfileMetaItem(label: "总游玩谱面数", value: ProfileFormat.grouped(playedCount)),
+            ]
+        } else {
+            kpis = showStats
+                ? [
+                    ProfileKPI(
+                        label: "总游玩谱面数",
+                        value: ProfileFormat.grouped(playedCount),
+                        subtitle: ProfileHomeLogic.catalogSubtitle(total: catalogTotal)
+                    )
+                ]
+                : []
+            meta = []
+        }
 
         return List {
             Section {
@@ -61,89 +103,98 @@ struct PlayerChunithmInfoView: View {
                     game: .chunithm,
                     nameplateURL: currentPlate.flatMap { URL(string: $0.url) },
                     nameplateImage: $nameplateImage,
-                    avatarURL: URL(string: avatarString),
+                    avatarURL: avatarURL,
                     avatarImage: $avatarImage,
                     nickname: user.chunithm.nickname.isEmpty ? (info?.nickname ?? "") : user.chunithm.nickname,
                     levelChip: ProfileHomeLogic.levelText(info?.level ?? ""),
                     trophy: ProfileHomeLogic.chunithmCurrentTrophy(name: trophyName, trophies: extra.trophies),
-                    kpis: [
-                        ProfileKPI(
-                            label: "Rating",
-                            value: ProfileHomeLogic.chunithmRatingText(info?.rating ?? 0),
-                            subtitle: ProfileHomeLogic.chunithmMaxRatingSubtitle(info?.maxRating ?? 0)
-                        ),
-                        ProfileKPI(label: "OVERPOWER", value: overpower.value, subtitle: overpower.percent),
-                    ],
-                    meta: [
-                        ProfileMetaItem(label: "游玩次数", value: ProfileFormat.grouped(info?.playCount ?? 0)),
-                        ProfileMetaItem(label: "总游玩谱面数", value: ProfileFormat.grouped(counts.rank.reduce(0, +))),
-                    ],
+                    kpis: kpis,
+                    meta: meta,
                     onNameplateTap: {
                         guard let currentPlate else { return }
                         preview = ProfilePreviewItem(title: currentPlate.name, subtitle: "名牌版", url: URL(string: currentPlate.url))
                     },
                     onAvatarTap: {
-                        preview = ProfilePreviewItem(title: info?.charName ?? "当前角色", subtitle: charLevel, url: URL(string: avatarString))
+                        guard let avatarURL else { return }
+                        let title = (info?.charName.isEmpty == false) ? info!.charName : "当前角色"
+                        preview = ProfilePreviewItem(
+                            title: title,
+                            subtitle: charLevel.isEmpty ? nil : charLevel,
+                            url: avatarURL
+                        )
                     }
                 )
                 .listRowInsets(EdgeInsets())
                 .listRowBackground(Color.clear)
             }
 
-            Section {
-                NavigationLink {
-                    ProfileChunithmCharacterListView(characters: extra.characters)
-                } label: {
-                    characterRow(name: info?.charName ?? "", level: charLevel, avatarString: avatarString)
-                }
-                if let currentSkill {
-                    NavigationLink {
-                        ProfileChunithmSkillListView(skills: extra.skills)
-                    } label: {
-                        skillRow(currentSkill)
+            let hasCharacterInfo = info.map {
+                !$0.charName.trimmingCharacters(in: .whitespaces).isEmpty || !charLevel.isEmpty
+            } ?? false
+            if hasCharacterInfo || currentSkill != nil {
+                Section {
+                    if let info, hasCharacterInfo {
+                        NavigationLink {
+                            ProfileChunithmCharacterListView(characters: extra.characters)
+                        } label: {
+                            characterRow(
+                                info: info,
+                                level: charLevel,
+                                avatarString: ProfileHomeLogic.chunithmAvatarURL(info.charUrl)
+                            )
+                        }
                     }
+                    if let currentSkill {
+                        NavigationLink {
+                            ProfileChunithmSkillListView(skills: extra.skills)
+                        } label: {
+                            skillRow(currentSkill)
+                        }
+                    }
+                } header: {
+                    Text("当前配置")
                 }
-            } header: {
-                Text("当前配置")
             }
 
-            Section {
-                HStack(spacing: 12) {
-                    SettingsIconBadge(systemName: "dollarsign.circle.fill", color: SettingsBadgeColor.amber)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("金币")
-                        Text("累计获得 \(ProfileFormat.grouped(info?.totalGold ?? 0))")
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                    }
-                    Spacer(minLength: 8)
-                    Text(ProfileFormat.grouped(info?.currentGold ?? 0))
-                        .font(.body.weight(.bold))
-                        .monospacedDigit()
-                }
-                .padding(.vertical, 2)
-                .accessibilityElement(children: .combine)
-
-                if let info, ProfileMisc.showsStatues(
-                    ghost: info.ghostStatue, silver: info.silverStatue, gold: info.goldStatue, rainbow: info.rainbowStatue
-                ) {
-                    HStack(alignment: .top, spacing: 12) {
-                        SettingsIconBadge(systemName: "trophy.fill", color: SettingsBadgeColor.indigo)
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text("企鹅像")
-                            HStack(spacing: 6) {
-                                statueChip("幽灵", count: info.ghostStatue, rarity: .normal)
-                                statueChip("银", count: info.silverStatue, rarity: .silver)
-                                statueChip("金", count: info.goldStatue, rarity: .gold)
-                                statueChip("虹", count: info.rainbowStatue, rarity: .rainbow)
-                            }
+            if let info {
+                Section {
+                    HStack(spacing: 12) {
+                        SettingsIconBadge(systemName: "dollarsign.circle.fill", color: SettingsBadgeColor.amber)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("金币")
+                            Text("累计获得 \(ProfileFormat.grouped(info.totalGold))")
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
                         }
+                        Spacer(minLength: 8)
+                        Text(ProfileFormat.grouped(info.currentGold))
+                            .font(.body.weight(.bold))
+                            .monospacedDigit()
                     }
                     .padding(.vertical, 2)
                     .accessibilityElement(children: .combine)
+
+                    if ProfileMisc.showsStatues(
+                        ghost: info.ghostStatue, silver: info.silverStatue, gold: info.goldStatue, rainbow: info.rainbowStatue
+                    ) {
+                        HStack(alignment: .top, spacing: 12) {
+                            SettingsIconBadge(systemName: "trophy.fill", color: SettingsBadgeColor.indigo)
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text("企鹅像")
+                                HStack(spacing: 6) {
+                                    statueChip("幽灵", count: info.ghostStatue, rarity: .normal)
+                                    statueChip("银", count: info.silverStatue, rarity: .silver)
+                                    statueChip("金", count: info.goldStatue, rarity: .gold)
+                                    statueChip("虹", count: info.rainbowStatue, rarity: .rainbow)
+                                }
+                            }
+                        }
+                        .padding(.vertical, 2)
+                        .accessibilityElement(children: .combine)
+                    }
+                } header: {
+                    Text("背包")
                 }
-            } header: {
-                Text("背包")
             }
 
             if !friendCode.isEmpty {
@@ -175,78 +226,86 @@ struct PlayerChunithmInfoView: View {
                 }
             }
 
-            Section {
-                ProfileEntryLink(
-                    title: "歌曲完成度",
-                    systemName: "chart.pie.fill",
-                    color: SettingsBadgeColor.pink
-                ) {
-                    ProfileClearListView(game: .chunithm, user: user)
+            if showStats || availability.hasCollections {
+                Section {
+                    if showStats {
+                        ProfileEntryLink(
+                            title: "歌曲完成度",
+                            systemName: "chart.pie.fill",
+                            color: SettingsBadgeColor.pink
+                        ) {
+                            ProfileClearListView(game: .chunithm, user: user)
+                        }
+                    }
+                    if availability.hasCollections {
+                        ProfileEntryLink(
+                            title: "角色",
+                            subtitle: ProfileHomeLogic.chunithmCurrentCharacterSubtitle(name: info?.charName, rank: info?.charRank),
+                            systemName: "person.2.fill",
+                            color: SettingsBadgeColor.red,
+                            trailing: "\(extra.characters.count)"
+                        ) {
+                            ProfileChunithmCharacterListView(characters: extra.characters)
+                        }
+                        ProfileEntryLink(
+                            title: "技能",
+                            subtitle: currentSkill.flatMap { ProfileHomeLogic.currentSubtitle("\($0.name) · Lv.\($0.level)") },
+                            systemName: "bolt.fill",
+                            color: SettingsBadgeColor.purple,
+                            trailing: "\(extra.skills.count)"
+                        ) {
+                            ProfileChunithmSkillListView(skills: extra.skills)
+                        }
+                        ProfileEntryLink(
+                            title: "名牌版",
+                            subtitle: ProfileHomeLogic.currentSubtitle(currentPlate?.name),
+                            systemName: "photo.on.rectangle.angled",
+                            color: SettingsBadgeColor.orange,
+                            trailing: "\(extra.nameplates.count)"
+                        ) {
+                            ProfileGalleryView(chunithmNameplates: extra.nameplates)
+                        }
+                        ProfileEntryLink(
+                            title: "称号",
+                            subtitle: ProfileHomeLogic.currentSubtitle(trophyName),
+                            systemName: "checkmark.seal.fill",
+                            color: SettingsBadgeColor.amber,
+                            trailing: "\(extra.trophies.count)"
+                        ) {
+                            ProfileTrophyListView(chunithm: extra.trophies, currentName: trophyName)
+                        }
+                        ProfileEntryLink(
+                            title: "功能票",
+                            subtitle: tickets.subtitle,
+                            systemName: "ticket.fill",
+                            color: SettingsBadgeColor.green,
+                            trailing: tickets.trailing
+                        ) {
+                            ProfileChunithmTicketListView(tickets: extra.tickets)
+                        }
+                        ProfileEntryLink(
+                            title: "地图头像",
+                            subtitle: ProfileHomeLogic.currentSubtitle(currentIcon?.name),
+                            systemName: "mappin.and.ellipse",
+                            color: SettingsBadgeColor.teal,
+                            trailing: "\(extra.mapIcons.count)"
+                        ) {
+                            ProfileMapIconGridView(mapIcons: extra.mapIcons)
+                        }
+                    }
+                } header: {
+                    Text("收藏品与统计")
                 }
-                ProfileEntryLink(
-                    title: "角色",
-                    subtitle: info.flatMap { ProfileHomeLogic.currentSubtitle("\($0.charName) · LV \($0.charRank)") },
-                    systemName: "person.2.fill",
-                    color: SettingsBadgeColor.red,
-                    trailing: "\(extra.characters.count)"
-                ) {
-                    ProfileChunithmCharacterListView(characters: extra.characters)
-                }
-                ProfileEntryLink(
-                    title: "技能",
-                    subtitle: currentSkill.flatMap { ProfileHomeLogic.currentSubtitle("\($0.name) · Lv.\($0.level)") },
-                    systemName: "bolt.fill",
-                    color: SettingsBadgeColor.purple,
-                    trailing: "\(extra.skills.count)"
-                ) {
-                    ProfileChunithmSkillListView(skills: extra.skills)
-                }
-                ProfileEntryLink(
-                    title: "名牌版",
-                    subtitle: ProfileHomeLogic.currentSubtitle(currentPlate?.name),
-                    systemName: "photo.on.rectangle.angled",
-                    color: SettingsBadgeColor.orange,
-                    trailing: "\(extra.nameplates.count)"
-                ) {
-                    ProfileGalleryView(chunithmNameplates: extra.nameplates)
-                }
-                ProfileEntryLink(
-                    title: "称号",
-                    subtitle: ProfileHomeLogic.currentSubtitle(trophyName),
-                    systemName: "checkmark.seal.fill",
-                    color: SettingsBadgeColor.amber,
-                    trailing: "\(extra.trophies.count)"
-                ) {
-                    ProfileTrophyListView(chunithm: extra.trophies, currentName: trophyName)
-                }
-                ProfileEntryLink(
-                    title: "功能票",
-                    subtitle: tickets.subtitle,
-                    systemName: "ticket.fill",
-                    color: SettingsBadgeColor.green,
-                    trailing: tickets.trailing
-                ) {
-                    ProfileChunithmTicketListView(tickets: extra.tickets)
-                }
-                ProfileEntryLink(
-                    title: "地图头像",
-                    subtitle: ProfileHomeLogic.currentSubtitle(currentIcon?.name),
-                    systemName: "mappin.and.ellipse",
-                    color: SettingsBadgeColor.teal,
-                    trailing: "\(extra.mapIcons.count)"
-                ) {
-                    ProfileMapIconGridView(mapIcons: extra.mapIcons)
-                }
-            } header: {
-                Text("收藏品与统计")
             }
 
-            ProfileDistributionSection(
-                game: .chunithm,
-                rankCounts: counts.rank,
-                statusCounts: counts.status,
-                totalCharts: ProfileDistribution.chunithmTotalCharts(songs: user.data.chunithm.musics)
-            )
+            if showStats {
+                ProfileDistributionSection(
+                    game: .chunithm,
+                    rankCounts: counts.rank,
+                    statusCounts: counts.status,
+                    totalCharts: catalogTotal
+                )
+            }
         }
         .settingsListStyle()
         .scrollContentBackground(.hidden)
@@ -262,19 +321,22 @@ struct PlayerChunithmInfoView: View {
 
     // MARK: Rows
 
-    private func characterRow(name: String, level: String, avatarString: String) -> some View {
-        let exp = ProfileMisc.clampedExp(info?.charExp ?? 0)
+    private func characterRow(info: UserChunithmPlayerInfo, level: String, avatarString: String) -> some View {
+        let exp = ProfileMisc.clampedExp(info.charExp)
+        let title = info.charName.isEmpty ? "当前角色" : info.charName
         return HStack(spacing: 12) {
             ProfileRemoteImage(url: URL(string: avatarString), contentMode: .fill)
                 .frame(width: 52, height: 52)
                 .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             VStack(alignment: .leading, spacing: 4) {
                 HStack {
-                    Text(name)
+                    Text(title)
                         .fontWeight(.semibold)
                         .lineLimit(1)
                     Spacer(minLength: 8)
-                    ProfileLevelChip(text: level, theme: theme)
+                    if !level.isEmpty {
+                        ProfileLevelChip(text: level, theme: theme)
+                    }
                 }
                 ProgressView(value: exp)
                     .tint(theme.primaryColor(for: colorScheme))

@@ -179,6 +179,24 @@ struct ProfileChunithmCollectionLogicTests {
     @Test func characterLevelParsesRank() {
         #expect(ProfileChunithmListLogic.characterLevel(rank: "42") == 42)
         #expect(ProfileChunithmListLogic.characterLevel(rank: "") == 0)
+        #expect(ProfileCollectionLogic.isMaxLevel("max"))
+        #expect(ProfileCollectionLogic.isMaxLevel(" MAX "))
+        #expect(ProfileCollectionLogic.isMaxLevel("99") == false)
+        #expect(ProfileCollectionLogic.isMaxLevel("") == false)
+        #expect(ProfileChunithmListLogic.characterSortLevel(rank: "max") == Int.max)
+        #expect(ProfileChunithmListLogic.characterSortLevel(rank: "42") == 42)
+        #expect(ProfileChunithmListLogic.characterSortLevel(rank: "") == 0)
+        #expect(ProfileChunithmListLogic.characterLevelText(rank: "max") == "满级")
+        #expect(ProfileChunithmListLogic.characterLevelText(rank: " MAX ") == "满级")
+        #expect(ProfileChunithmListLogic.characterLevelText(rank: "") == "")
+        #expect(ProfileChunithmListLogic.characterLevelText(rank: "  ") == "")
+        #expect(ProfileChunithmListLogic.characterLevelText(rank: "42") == "LV 42")
+
+        let ranks = ["10", "max", "99", ""]
+        let sorted = ProfileChunithmListLogic.sorted(ranks, sort: .level) {
+            ProfileChunithmListLogic.characterSortLevel(rank: $0)
+        }
+        #expect(sorted == ["max", "99", "10", ""])
     }
 
     @Test func skillExpansionTogglesSingleRow() {
