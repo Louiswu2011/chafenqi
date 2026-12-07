@@ -16,8 +16,6 @@ struct UpdaterView: View {
     private enum UpdaterAlertKind: Identifiable {
         case uninstallProfile
         case shortcutGuide
-        case emptyFishBind
-        case expiredFishToken
 
         var id: Self { self }
     }
@@ -39,7 +37,8 @@ struct UpdaterView: View {
     @State private var isNoticeExpanded = false
 
     @State private var activeAlert: UpdaterAlertKind?
-    @State private var didCheckEntryAlerts = false
+    @State private var fishTokenStatus: FishTokenStatus = .valid
+    @State private var fishSyncMessage: UpdaterFishSyncOutcome?
 
     @State private var lastProxyStatus: NEVPNStatus? = nil
     @State private var chuniHealth: UpdaterServerHealth = .loading
@@ -60,8 +59,7 @@ struct UpdaterView: View {
     @State private var isScreenVisible = false
     @State private var statusCheckTimer = Timer.publish(every: 3, tolerance: 0.5, on: .main, in: .common).autoconnect()
 
-    @State private var maiCookieStatus = "加载中..."
-    @State private var chuCookieStatus = "加载中..."
+    @State private var cookieStatuses = UpdaterCookieStatuses.initial
 
     private var proxyDisplayState: UpdaterProxyDisplayState {
         UpdaterProxyDisplayState(status: lastProxyStatus)
@@ -79,8 +77,8 @@ struct UpdaterView: View {
         ScrollView {
             VStack(spacing: 16) {
                 heroStatusCard
-                troubleshootingBanner
                 gameActionSection
+                troubleshootingBanner
                 settingsAndMaintenanceSection
             }
             .padding(.horizontal, 16)
@@ -96,10 +94,6 @@ struct UpdaterView: View {
         .onAppear {
             isScreenVisible = true
             refreshStatus()
-            if !didCheckEntryAlerts {
-                didCheckEntryAlerts = true
-                showAlerts()
-            }
             statusCheckTimer = Timer.publish(every: 3, tolerance: 0.5, on: .main, in: .common).autoconnect()
             updatePulseAnimation()
         }
@@ -115,6 +109,9 @@ struct UpdaterView: View {
         }
         .task {
             await loadVar()
+        }
+        .task {
+            await checkFishToken()
         }
         .onReceive(statusCheckTimer) { _ in
             guard isScreenVisible else { return }
@@ -427,33 +424,35 @@ struct UpdaterView: View {
         } label: {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 8) {
-                    Image(systemName: "exclamationmark.triangle.fill")
+                    Image(systemName: "questionmark.circle")
                         .font(.footnote.weight(.semibold))
+                        .foregroundStyle(.secondary)
 
                     Text(UpdaterCopy.linkOpenFailureTitle)
                         .font(.footnote.weight(.semibold))
+                        .foregroundStyle(.primary)
 
                     Spacer()
 
                     Image(systemName: "chevron.down")
                         .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
                         .rotationEffect(.degrees(isNoticeExpanded ? 180 : 0))
                 }
 
                 if isNoticeExpanded {
                     Text(UpdaterCopy.linkOpenFailureTip)
                         .font(.caption)
+                        .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
-                        .opacity(0.92)
                 }
             }
-            .foregroundStyle(UpdaterSemanticPalette.amberInk(for: colorScheme))
             .padding(.horizontal, 14)
             .padding(.vertical, 11)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(
                 RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill(UpdaterSemanticPalette.amberSoftBackground(for: colorScheme))
+                    .fill(Color(.secondarySystemGroupedBackground))
             )
             .contentShape(Rectangle())
         }
@@ -707,38 +706,44 @@ struct UpdaterView: View {
         }
     }
 
+    private func fishBindButton(subtitle: String, action: String) -> some View {
+        Button {
+            isShowingBind = true
+        } label: {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("上传到水鱼网")
+                        .font(.body)
+                        .foregroundStyle(.primary)
+                    Text(subtitle)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+
+                Spacer(minLength: 8)
+
+                HStack(spacing: 5) {
+                    Text(action)
+                        .font(.subheadline.weight(.semibold))
+                    Image(systemName: "chevron.right")
+                        .font(.caption.weight(.semibold))
+                }
+                .foregroundStyle(SongGameTheme.maimai.primaryColor(for: colorScheme))
+            }
+            .padding(.horizontal, 15)
+            .padding(.vertical, 11)
+            .frame(minHeight: 48)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
     @ViewBuilder
     private var fishSettingRow: some View {
         if user.remoteOptions.fishToken.isEmpty {
-            Button {
-                isShowingBind = true
-            } label: {
-                HStack(spacing: 12) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("上传到水鱼网")
-                            .font(.body)
-                            .foregroundStyle(.primary)
-                        Text("尚未绑定水鱼账号，无法同步数据")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-
-                    Spacer(minLength: 8)
-
-                    HStack(spacing: 5) {
-                        Text("去绑定")
-                            .font(.subheadline.weight(.semibold))
-                        Image(systemName: "chevron.right")
-                            .font(.caption.weight(.semibold))
-                    }
-                    .foregroundStyle(SongGameTheme.maimai.primaryColor(for: colorScheme))
-                }
-                .padding(.horizontal, 15)
-                .padding(.vertical, 11)
-                .frame(minHeight: 48)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
+            fishBindButton(subtitle: "尚未绑定水鱼账号", action: "去绑定")
+        } else if fishTokenStatus == .expired {
+            fishBindButton(subtitle: "水鱼 Token 已失效", action: "更新")
         } else {
             Toggle(isOn: forwardToFishBinding) {
                 HStack(spacing: 8) {
@@ -746,9 +751,26 @@ struct UpdaterView: View {
                         Text("上传到水鱼网")
                             .font(.body)
                             .foregroundStyle(.primary)
-                        Text(isLoadingForwardFish ? "正在同步设置…" : "传分时自动同步至 Diving-Fish")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                        if isLoadingForwardFish {
+                            Text("正在同步设置…")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        } else if let message = fishSyncMessage?.rowMessage {
+                            HStack(spacing: 6) {
+                                Text(message)
+                                    .font(.caption)
+                                    .foregroundStyle(UpdaterSemanticPalette.amberInk(for: colorScheme))
+                                if fishSyncMessage == .unconfirmed {
+                                    Button("重新同步") { resyncForwardFish() }
+                                        .font(.caption.weight(.semibold))
+                                        .buttonStyle(.borderless)
+                                }
+                            }
+                        } else {
+                            Text("传分时自动同步至 Diving-Fish")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
                     }
 
                     if isLoadingForwardFish {
@@ -792,7 +814,7 @@ struct UpdaterView: View {
     private func alertTitle(for kind: UpdaterAlertKind?) -> String {
         switch kind {
         case .uninstallProfile: return "警告"
-        case .shortcutGuide, .emptyFishBind, .expiredFishToken, .none: return "提示"
+        case .shortcutGuide, .none: return "提示"
         }
     }
 
@@ -802,10 +824,6 @@ struct UpdaterView: View {
             return "仅当代理出现问题时才需要重新安装描述文件"
         case .shortcutGuide:
             return "请前往QQ群文件下载\"oneclick.shortcut\"并导入到快捷指令中使用。"
-        case .emptyFishBind:
-            return "您当前暂未绑定水鱼账号，将无法同步数据到水鱼网。是否现在进行绑定？\n\n（稍后可以在设置 - 更新水鱼Token中绑定）"
-        case .expiredFishToken:
-            return "您的水鱼网Token已过期。是否现在更新Token？\n\n（稍后可以前往设置 - 更新水鱼Token手动更新）"
         }
     }
 
@@ -819,18 +837,6 @@ struct UpdaterView: View {
             }
         case .shortcutGuide:
             Button("好", role: .cancel) {}
-        case .emptyFishBind:
-            Button("不再提醒", role: .cancel) {
-                user.proxyShouldPromptLinking = false
-            }
-            Button("绑定") {
-                isShowingBind = true
-            }
-        case .expiredFishToken:
-            Button("忽略", role: .cancel) {}
-            Button("更新") {
-                isShowingBind = true
-            }
         }
     }
 
@@ -853,19 +859,40 @@ struct UpdaterView: View {
             get: { user.remoteOptions.forwardToFish },
             set: { newValue in
                 guard !isLoadingForwardFish else { return }
+                let previous = user.remoteOptions.forwardToFish
                 user.remoteOptions.forwardToFish = newValue
                 isLoadingForwardFish = true
+                fishSyncMessage = nil
                 Task {
-                    let applied = await uploadForwardFish(newValue: newValue)
+                    let outcome = await uploadForwardFish(newValue: newValue)
                     await MainActor.run {
-                        if !applied {
-                            user.remoteOptions.forwardToFish = !newValue
+                        if outcome == .writeFailed {
+                            user.remoteOptions.forwardToFish = previous
                         }
+                        fishSyncMessage = outcome == .confirmed ? nil : outcome
                         isLoadingForwardFish = false
                     }
                 }
             }
         )
+    }
+
+    /// Re-reads the server value after an unconfirmed write.
+    private func resyncForwardFish() {
+        guard !isLoadingForwardFish else { return }
+        isLoadingForwardFish = true
+        Task {
+            let value = await CFQUserServer.fetchUserOption(authToken: user.jwtToken, param: "forwarding_fish")
+            await MainActor.run {
+                if value == "true" || value == "false" {
+                    user.remoteOptions.forwardToFish = value == "true"
+                    fishSyncMessage = nil
+                } else {
+                    fishSyncMessage = .unconfirmed
+                }
+                isLoadingForwardFish = false
+            }
+        }
     }
 
     func loadVar() async {
@@ -884,20 +911,18 @@ struct UpdaterView: View {
             print(error)
         }
 
-        do {
-            try await updateCookieStatus()
-        } catch {
-            print(error)
-        }
+        await updateCookieStatus()
     }
 
-    func showAlerts() {
-        Task {
-            if user.proxyShouldPromptLinking && user.remoteOptions.fishToken.isEmpty {
-                showEmptyBindAlert()
-            } else if user.proxyShouldPromptExpiring {
-                showExpiredTokenAlert()
-            }
+    /// Background token check; never blocks the page and never shows an alert.
+    func checkFishToken() async {
+        guard user.proxyShouldPromptExpiring, !user.remoteOptions.fishToken.isEmpty else {
+            fishTokenStatus = .valid
+            return
+        }
+        let result = await user.testFishToken()
+        if !Task.isCancelled {
+            fishTokenStatus = result
         }
     }
 
@@ -909,36 +934,26 @@ struct UpdaterView: View {
         }
     }
 
-    // Return if successfully applied changes
-    func uploadForwardFish(newValue: Bool) async -> Bool {
+    func uploadForwardFish(newValue: Bool) async -> UpdaterFishSyncOutcome {
+        let writeResult: Result<Bool, Error>
         do {
-            let result = try await CFQUserServer.uploadUserOption(authToken: user.jwtToken, param: "forwarding_fish", value: newValue ? "true" : "false")
-            if result {
-                return await CFQUserServer.fetchUserOption(authToken: user.jwtToken, param: "forwarding_fish") == (newValue ? "true" : "false")
-            } else {
-                return false
-            }
+            writeResult = .success(try await CFQUserServer.uploadUserOption(authToken: user.jwtToken, param: "forwarding_fish", value: newValue ? "true" : "false"))
         } catch {
-            return false
+            writeResult = .failure(error)
         }
-    }
-
-    func showEmptyBindAlert() {
-        activeAlert = .emptyFishBind
-    }
-
-    func showExpiredTokenAlert() {
-        Task {
-            let result = await user.testFishToken()
-            if !result {
-                activeAlert = .expiredFishToken
-            }
+        guard case .success(true) = writeResult else {
+            return .writeFailed
         }
+        let confirmed = await CFQUserServer.fetchUserOption(authToken: user.jwtToken, param: "forwarding_fish")
+        return UpdaterFishSyncOutcome.resolve(requested: newValue, writeResult: writeResult, confirmedValue: confirmed)
     }
 
-    func updateCookieStatus() async throws {
-        maiCookieStatus = try await CFQUserServer.fetchCookieStatus(game: .Maimai, authToken: user.jwtToken) ? "好" : "无数据"
-        chuCookieStatus = try await CFQUserServer.fetchCookieStatus(game: .Chunithm, authToken: user.jwtToken) ? "好" : "无数据"
+    func updateCookieStatus() async {
+        let token = user.jwtToken
+        cookieStatuses = await UpdaterCookieStatuses.load(
+            mai: { try await CFQUserServer.fetchCookieStatus(game: .Maimai, authToken: token) },
+            chu: { try await CFQUserServer.fetchCookieStatus(game: .Chunithm, authToken: token) }
+        )
     }
 
     func triggerQuickUpload(destination: CFQServer.GameType, authToken: String, forwarding: Bool) async {
@@ -1193,20 +1208,38 @@ struct UpdaterView_Previews: PreviewProvider {
     }
 }
 
-extension String {
-    func makeQRCode(correctionLevel: String = "M") -> UIImage {
-        let context = CIContext()
-        let filter = CIFilter.qrCodeGenerator()
+enum QRCodeGenerator {
+    static let context = CIContext()
+    static let cache: NSCache<NSString, UIImage> = {
+        let cache = NSCache<NSString, UIImage>()
+        cache.countLimit = 16
+        return cache
+    }()
 
+    static func key(_ string: String, _ level: String) -> NSString { "\(level)|\(string)" as NSString }
+
+    static func cached(_ string: String, level: String) -> UIImage? {
+        cache.object(forKey: key(string, level))
+    }
+}
+
+extension String {
+    /// Returns a cached QR image, or nil for an empty string or when generation fails.
+    func makeQRCode(correctionLevel: String = "M") -> UIImage? {
+        guard !isEmpty else { return nil }
+        let key = QRCodeGenerator.key(self, correctionLevel)
+        if let hit = QRCodeGenerator.cache.object(forKey: key) { return hit }
+
+        let filter = CIFilter.qrCodeGenerator()
         filter.message = Data(self.utf8)
         filter.correctionLevel = correctionLevel
 
-        if let outputImage = filter.outputImage?.transformed(by: CGAffineTransform(scaleX: 6, y: 6)) {
-            if let cgimg = context.createCGImage(outputImage, from: outputImage.extent) {
-                return UIImage(cgImage: cgimg)
-            }
+        guard let outputImage = filter.outputImage?.transformed(by: CGAffineTransform(scaleX: 6, y: 6)),
+              let cgimg = QRCodeGenerator.context.createCGImage(outputImage, from: outputImage.extent) else {
+            return nil
         }
-
-        return UIImage(systemName: "xmark.circle") ?? UIImage()
+        let image = UIImage(cgImage: cgimg)
+        QRCodeGenerator.cache.setObject(image, forKey: key)
+        return image
     }
 }

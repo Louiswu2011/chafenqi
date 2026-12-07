@@ -15,6 +15,8 @@ struct UpdaterQRCodeView: View {
 
     @State private var selectedMode: Int
     @State private var activeImageSaver: ImageSaver?
+    @State private var isSaving = false
+    @State private var qrFailed = false
     @State private var showSaveToast = false
     @State private var saveToast = AlertToast(displayMode: .hud, type: .regular)
 
@@ -84,8 +86,8 @@ struct UpdaterQRCodeView: View {
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
-                        .disabled(currentString.isEmpty)
-                        .opacity(currentString.isEmpty ? 0.45 : 1)
+                        .disabled(currentString.isEmpty || qrFailed || isSaving)
+                        .opacity(currentString.isEmpty || qrFailed || isSaving ? 0.45 : 1)
 
                         Button {
                             if let url = URL(string: "weixin://scanqrcode") {
@@ -129,6 +131,9 @@ struct UpdaterQRCodeView: View {
                     .fontWeight(.semibold)
                 }
             }
+            .task(id: currentString) {
+                qrFailed = !currentString.isEmpty && currentString.makeQRCode(correctionLevel: "H") == nil
+            }
             .toast(isPresenting: $showSaveToast) {
                 saveToast
             }
@@ -137,9 +142,15 @@ struct UpdaterQRCodeView: View {
 
     @MainActor
     private func saveQRCodeWithRenderer() {
+        guard !isSaving else { return }
         guard !currentString.isEmpty else {
             saveToast = AlertToast(displayMode: .hud, type: .error(.red), title: "暂无可用传分链接")
             showSaveToast = true
+            return
+        }
+
+        guard currentString.makeQRCode(correctionLevel: "H") != nil else {
+            qrFailed = true
             return
         }
 
@@ -149,7 +160,9 @@ struct UpdaterQRCodeView: View {
         let renderer = ImageRenderer(content: exportView)
         renderer.scale = 3.0
 
+        isSaving = true
         guard let image = renderer.uiImage else {
+            isSaving = false
             saveToast = AlertToast(displayMode: .hud, type: .error(.red), title: "生成二维码图片失败")
             showSaveToast = true
             return
@@ -159,12 +172,14 @@ struct UpdaterQRCodeView: View {
         activeImageSaver = saver
         saver.successHandler = { [self] in
             activeImageSaver = nil
+            isSaving = false
             print("[Updater] Successfully saved QR code.")
             saveToast = AlertToast(displayMode: .hud, type: .complete(.green), title: "已保存至相册")
             showSaveToast = true
         }
         saver.errorHandler = { [self] error in
             activeImageSaver = nil
+            isSaving = false
             print("[Updater] Failed to save QR code. \(error.localizedDescription)")
             saveToast = AlertToast(displayMode: .hud, type: .error(.red), title: "保存失败", subTitle: "请检查相册权限或存储空间")
             showSaveToast = true
@@ -223,42 +238,67 @@ struct QRCode: View {
     var string: String
     var overlayImage: String
 
+    @State private var image: UIImage?
+    @State private var failed = false
+
+    init(string: String, overlayImage: String) {
+        self.string = string
+        self.overlayImage = overlayImage
+        _image = State(initialValue: QRCodeGenerator.cached(string, level: "H"))
+    }
+
     var body: some View {
         ZStack {
-            if !string.isEmpty {
-                Image(uiImage: string.makeQRCode(correctionLevel: "H"))
-                    .interpolation(.none)
-                    .resizable()
-                    .scaledToFit()
-                    .frame(width: 200, height: 200)
-
-                Image(overlayImage)
-                    .resizable()
-                    .scaledToFit()
-                    .frame(width: 40, height: 40)
-                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-                    .padding(3)
-                    .background(
-                        RoundedRectangle(cornerRadius: 11, style: .continuous)
-                            .fill(Color.white)
-                            .shadow(color: Color.black.opacity(0.14), radius: 4, y: 1)
-                    )
+            if string.isEmpty {
+                placeholder(icon: "qrcode", text: "请先登录后生成")
+            } else if failed {
+                placeholder(icon: "exclamationmark.triangle", text: "二维码生成失败")
             } else {
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .fill(Color(white: 0.96))
-                    .frame(width: 200, height: 200)
-                    .overlay {
-                        VStack(spacing: 8) {
-                            Image(systemName: "qrcode")
-                                .font(.largeTitle)
-                                .foregroundStyle(Color(white: 0.55))
-                            Text("请先登录后生成")
-                                .font(.caption)
-                                .foregroundStyle(Color(white: 0.45))
-                        }
-                    }
+                if let image {
+                    Image(uiImage: image)
+                        .interpolation(.none)
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: 200, height: 200)
+
+                    Image(overlayImage)
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: 40, height: 40)
+                        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        .padding(3)
+                        .background(
+                            RoundedRectangle(cornerRadius: 11, style: .continuous)
+                                .fill(Color.white)
+                                .shadow(color: Color.black.opacity(0.14), radius: 4, y: 1)
+                        )
+                } else {
+                    Color.clear.frame(width: 200, height: 200)
+                }
             }
         }
+        .task(id: string) {
+            guard !string.isEmpty else { image = nil; failed = false; return }
+            let result = string.makeQRCode(correctionLevel: "H")
+            image = result
+            failed = result == nil
+        }
+    }
+
+    private func placeholder(icon: String, text: String) -> some View {
+        RoundedRectangle(cornerRadius: 16, style: .continuous)
+            .fill(Color(white: 0.96))
+            .frame(width: 200, height: 200)
+            .overlay {
+                VStack(spacing: 8) {
+                    Image(systemName: icon)
+                        .font(.largeTitle)
+                        .foregroundStyle(Color(white: 0.55))
+                    Text(text)
+                        .font(.caption)
+                        .foregroundStyle(Color(white: 0.45))
+                }
+            }
     }
 }
 

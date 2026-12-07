@@ -405,6 +405,90 @@ struct UpdaterUploadProgressState: Equatable, Hashable, Sendable {
     }
 }
 
+// MARK: - Cookie Status (per game, independent)
+
+enum UpdaterCookieStatus: Equatable, Sendable {
+    case loading
+    case hasData
+    case noData
+    case failed
+
+    init(result: Result<Bool, Error>) {
+        switch result {
+        case .success(true): self = .hasData
+        case .success(false): self = .noData
+        case .failure: self = .failed
+        }
+    }
+}
+
+struct UpdaterCookieStatuses: Equatable, Sendable {
+    var mai: UpdaterCookieStatus
+    var chu: UpdaterCookieStatus
+
+    static let initial = UpdaterCookieStatuses(mai: .loading, chu: .loading)
+
+    /// Loads both games in parallel; a failure on one side never affects the other.
+    static func load(
+        mai: @escaping @Sendable () async throws -> Bool,
+        chu: @escaping @Sendable () async throws -> Bool
+    ) async -> UpdaterCookieStatuses {
+        async let maiResult = Self.capture(mai)
+        async let chuResult = Self.capture(chu)
+        let (m, c) = await (maiResult, chuResult)
+        return UpdaterCookieStatuses(mai: UpdaterCookieStatus(result: m), chu: UpdaterCookieStatus(result: c))
+    }
+
+    private static func capture(_ work: @Sendable () async throws -> Bool) async -> Result<Bool, Error> {
+        do { return .success(try await work()) } catch { return .failure(error) }
+    }
+}
+
+// MARK: - Fish Sync Outcome
+
+enum UpdaterFishSyncOutcome: Equatable, Sendable {
+    /// Written and read back with the requested value.
+    case confirmed
+    /// The write failed or the server reports the old value: roll back.
+    case writeFailed
+    /// Written, but the read-back failed or was unreadable: keep the local value.
+    case unconfirmed
+
+    static func resolve(requested: Bool, writeResult: Result<Bool, Error>, confirmedValue: String) -> UpdaterFishSyncOutcome {
+        guard case .success(true) = writeResult else { return .writeFailed }
+        let expected = requested ? "true" : "false"
+        let other = requested ? "false" : "true"
+        if confirmedValue == expected { return .confirmed }
+        if confirmedValue == other { return .writeFailed }
+        return .unconfirmed
+    }
+
+    var rowMessage: String? {
+        switch self {
+        case .confirmed: return nil
+        case .writeFailed: return "同步失败，请重试"
+        case .unconfirmed: return "设置已提交，暂未确认"
+        }
+    }
+}
+
+// MARK: - Fish Token Check
+
+enum FishTokenStatus: Equatable, Sendable {
+    case valid
+    case expired
+    /// Network error or non-auth failure: cannot tell.
+    case unknown
+
+    init(statusCode: Int?) {
+        switch statusCode {
+        case 200: self = .valid
+        case 401, 403: self = .expired
+        default: self = .unknown
+        }
+    }
+}
+
 // MARK: - Semantic Palette
 
 enum UpdaterSemanticPalette {
