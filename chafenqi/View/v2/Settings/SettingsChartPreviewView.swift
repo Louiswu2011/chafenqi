@@ -36,21 +36,14 @@ struct SettingsChartPreviewView: View {
         List {
             Section("默认播放偏好") {
                 Stepper(value: $speed, in: 1...10, step: 0.5) {
-                    HStack {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("默认流速")
-                            Text("新打开谱面时的初始下落速度")
-                                .font(.footnote)
-                                .foregroundStyle(.secondary)
-                        }
-                        Spacer(minLength: 8)
-                        Text(speed, format: .number.precision(.fractionLength(1)))
-                            .monospacedDigit()
-                            .foregroundStyle(.secondary)
-                    }
+                    SettingsRowLabel(
+                        title: "默认流速", subtitle: "新打开谱面时的初始下落速度",
+                        systemName: "gauge.with.dots.needle.67percent", color: SettingsBadgeColor.blue,
+                        trailing: speed.formatted(.number.precision(.fractionLength(1))))
                 }
                 VStack(alignment: .leading, spacing: 10) {
-                    Text("音频加载策略")
+                    SettingsRowLabel(
+                        title: "音频加载策略", systemName: "waveform", color: SettingsBadgeColor.orange)
                     Picker("音频加载策略", selection: $audioPolicy) {
                         ForEach(AudioPolicy.allCases) { policy in
                             Text(policy.title).tag(policy)
@@ -59,8 +52,12 @@ struct SettingsChartPreviewView: View {
                     .pickerStyle(.segmented)
                     .labelsHidden()
                 }
-                .padding(.vertical, 2)
-                Toggle("默认全屏打开", isOn: $opensFullscreen)
+                .padding(.vertical, 6)
+                Toggle(isOn: $opensFullscreen) {
+                    SettingsRowLabel(
+                        title: "默认全屏打开",
+                        systemName: "arrow.up.left.and.arrow.down.right", color: SettingsBadgeColor.indigo)
+                }
             }
 
             Section("资源与缓存管理") {
