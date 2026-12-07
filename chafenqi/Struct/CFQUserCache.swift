@@ -89,7 +89,10 @@ enum CFQUserCache {
                 type: type,
                 achievements: achievements,
                 newRecord: newRecord,
-                dxScore: dxScore,
+                dxScore: UserMaimaiRecentScoreEntry.resolvedDXScore(
+                    dxScore, achievements: achievements, type: type,
+                    noteTap: noteTap, noteHold: noteHold, noteSlide: noteSlide, noteTouch: noteTouch, noteBreak: noteBreak
+                ),
                 judgeStatus: judgeStatus,
                 syncStatus: syncStatus,
                 noteTap: noteTap,

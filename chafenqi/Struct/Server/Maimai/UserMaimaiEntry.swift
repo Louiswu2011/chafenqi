@@ -42,6 +42,68 @@ struct UserMaimaiRecentScoreEntry: Codable, Hashable, Equatable {
     var associatedSong: MaimaiSongData?
 }
 
+extension UserMaimaiRecentScoreEntry {
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        timestamp = try container.decode(Int.self, forKey: .timestamp)
+        musicId = try container.decode(Int.self, forKey: .musicId)
+        difficulty = try container.decode(String.self, forKey: .difficulty)
+        type = try container.decode(String.self, forKey: .type)
+        achievements = try container.decode(Double.self, forKey: .achievements)
+        newRecord = try container.decode(Bool.self, forKey: .newRecord)
+        judgeStatus = try container.decode(String.self, forKey: .judgeStatus)
+        syncStatus = try container.decode(String.self, forKey: .syncStatus)
+        noteTap = try container.decode([String].self, forKey: .noteTap)
+        noteHold = try container.decode([String].self, forKey: .noteHold)
+        noteSlide = try container.decode([String].self, forKey: .noteSlide)
+        noteTouch = try container.decode([String].self, forKey: .noteTouch)
+        noteBreak = try container.decode([String].self, forKey: .noteBreak)
+        maxCombo = try container.decode(String.self, forKey: .maxCombo)
+        maxSync = try container.decode(String.self, forKey: .maxSync)
+        players = try container.decode([String].self, forKey: .players)
+        associatedSong = try container.decodeIfPresent(MaimaiSongData.self, forKey: .associatedSong)
+        dxScore = Self.resolvedDXScore(
+            try container.decode(Int.self, forKey: .dxScore), achievements: achievements, type: type,
+            noteTap: noteTap, noteHold: noteHold, noteSlide: noteSlide, noteTouch: noteTouch, noteBreak: noteBreak
+        )
+    }
+
+    static func resolvedDXScore(
+        _ dxScore: Int, achievements: Double, type: String,
+        noteTap: [String], noteHold: [String], noteSlide: [String], noteTouch: [String], noteBreak: [String]
+    ) -> Int {
+        guard dxScore == 0, achievements > 0 else { return dxScore }
+
+        let rows = [("TAP", noteTap), ("HOLD", noteHold), ("SLIDE", noteSlide), ("TOUCH", noteTouch), ("BREAK", noteBreak)]
+        let weights = [3, 2, 1, 0, 0] // Critical Perfect, Perfect, Great, Good, Miss
+        let placeholders = ["", "-", "―", "—"]
+        var score = 0
+
+        for (label, row) in rows {
+            var judgments = row.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            if judgments.count == weights.count + 1, judgments.first == label {
+                judgments.removeFirst()
+            }
+
+            let isPlaceholder = judgments.allSatisfy { placeholders.contains($0) }
+            // Standard charts may have an empty TOUCH row or store it as a single blank cell.
+            if label == "TOUCH", type.uppercased() == "SD", judgments.count <= 1, isPlaceholder { continue }
+            guard judgments.count == weights.count else { return dxScore }
+            if isPlaceholder { continue }
+
+            for (judgment, weight) in zip(judgments, weights) {
+                guard let count = Int(judgment), count >= 0 else { return dxScore }
+                let (points, pointsOverflow) = count.multipliedReportingOverflow(by: weight)
+                let (total, totalOverflow) = score.addingReportingOverflow(points)
+                guard !pointsOverflow, !totalOverflow else { return dxScore }
+                score = total
+            }
+        }
+
+        return score
+    }
+}
+
 struct UserMaimaiPlayerInfoEntry: Codable {
     let timestamp: Int
     var nickname: String
