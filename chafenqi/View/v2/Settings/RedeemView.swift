@@ -8,85 +8,130 @@
 import SwiftUI
 import AlertToast
 
-let perks =
-"""
-通过兑换订阅服务，您可以获得以下功能：
-- 详细的用户数据面板
-- 出勤数据记录
-- Rating历史趋势
-- 单曲游玩记录及成绩趋势
-- 小组件布局自定义
-- 国服排行榜
-- 创建并管理团队
-
-您可以通过在爱发电赞助指定方案以获得订阅服务兑换码。
-"""
-
 struct RedeemView: View {
     @ObservedObject var user: CFQNUser
-    
-    @State var toastModel = AlertToastModel.shared
-    @State var code = ""
-    @State var isVerifying = false
-    @State var isShowingPreview = false
-    
-    let successToast = AlertToast(displayMode: .hud, type: .complete(.green), title: "兑换成功", subTitle: "刷新即可生效")
-    let failureToast = AlertToast(displayMode: .hud, type: .error(.red), title: "兑换码无效", subTitle: "请检查是否输入错误")
-    
+    @ObservedObject private var toastModel = AlertToastModel.shared
+
+    @State private var code = ""
+    @State private var isVerifying = false
+    @State private var errorMessage: String?
+    @FocusState private var codeFocused: Bool
+
+    private var theme: SongGameTheme { SongGameTheme(currentMode: user.currentMode) }
+    private static let afdianURL = URL(string: "https://afdian.com/a/chafenqi")
+
     var body: some View {
-        Form {
+        List {
             Section {
-                TextField("输入兑换码", text: $code)
-                    .autocapitalization(.none)
-                Button {
-                    toastModel.show = false
-                    isVerifying.toggle()
-                    Task {
-                        await verify()
-                    }
-                } label: {
-                    HStack {
-                        Text("兑换")
-                        if isVerifying {
-                            Spacer()
-                            ProgressView()
-                        }
-                    }
-                }
-                .disabled(isVerifying)
+                RedeemStatusCard(
+                    isPremium: user.isPremium, premiumUntil: user.premiumUntil)
             }
-            
+
             Section {
-                Link("获取兑换码...", destination: URL(string: "https://afdian.com/a/chafenqi")!)
+                RedeemCodeField(code: $code, focused: $codeFocused, errorMessage: errorMessage)
+                Button {
+                    Task { await verify() }
+                } label: {
+                    Text("兑换")
+                }
+                .buttonStyle(SettingsPrimaryButtonStyle(theme: theme, isLoading: isVerifying))
+                .disabled(isVerifying || code.isEmpty)
+                .listRowInsets(EdgeInsets())
+                .listRowBackground(Color.clear)
+            }
+
+            Section {
+                if let url = Self.afdianURL {
+                    SettingsExternalLinkRow(
+                        title: "前往爱发电获取兑换码", systemName: "heart.fill",
+                        color: SettingsBadgeColor.pink, destination: url)
+                }
                 NavigationLink {
                     NotPremiumView()
                 } label: {
-                    Text("了解详细功能")
+                    SettingsRowLabel(
+                        title: "了解 PRO 完整权益", systemName: "crown.fill", color: SettingsBadgeColor.amber)
                 }
-            } footer: {
-                Text(perks)
             }
         }
-        .navigationTitle(user.isPremium ? "续费会员" : "加入会员")
+        .listStyle(.insetGrouped)
+        .navigationTitle(user.isPremium ? "续费会员" : "兑换会员")
         .navigationBarTitleDisplayMode(.inline)
-        .sheet(isPresented: $isShowingPreview) {
-            PerkSheetView()
+        .toast(isPresenting: $toastModel.show, duration: 1, tapToDismiss: true) {
+            toastModel.toast
+        }
+        .onChange(of: code) { _, newValue in
+            let normalized = SettingsLogic.normalizeRedeemCode(newValue)
+            if normalized != newValue { code = normalized }
+            if errorMessage != nil { errorMessage = nil }
         }
     }
-    
-    // MARK: Verify Code
-    func verify() async {
+
+    private func verify() async {
+        codeFocused = false
+        isVerifying = true
+        defer { isVerifying = false }
         do {
             let result = try await CFQUserServer.redeem(authToken: user.jwtToken, code: code)
             if result.isEmpty {
-                toastModel.toast = successToast
+                errorMessage = nil
+                code = ""
+                toastModel.toast = AlertToast(
+                    displayMode: .hud, type: .complete(.green), title: "兑换成功", subTitle: "刷新即可生效")
             } else {
-                toastModel.toast = failureToast
+                errorMessage = "兑换码无效，请检查是否输入错误"
             }
         } catch {
-            toastModel.toast = failureToast
+            errorMessage = "兑换码无效，请检查是否输入错误"
         }
-        isVerifying = false
     }
 }
 
+private struct RedeemStatusCard: View {
+    let isPremium: Bool
+    let premiumUntil: TimeInterval
+
+    var body: some View {
+        let subtitle = SettingsLogic.membershipSubtitle(isPremium: isPremium, premiumUntil: premiumUntil)
+        HStack(spacing: 12) {
+            SettingsIconBadge(
+                systemName: "crown.fill",
+                color: isPremium ? SettingsBadgeColor.amber : SettingsBadgeColor.slate)
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 6) {
+                    Text("查分器 PRO").font(.headline)
+                    if isPremium { SettingsProCapsule() }
+                }
+                Text(subtitle.isEmpty ? "兑换后可解锁详细数据、出勤记录、排行榜等功能" : subtitle)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .padding(.vertical, 4)
+        .listRowBackground(
+            isPremium
+                ? SettingsBadgeColor.amber.opacity(0.14)
+                : Color(.secondarySystemGroupedBackground))
+    }
+}
+
+private struct RedeemCodeField: View {
+    @Binding var code: String
+    var focused: FocusState<Bool>.Binding
+    let errorMessage: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            TextField("输入兑换码", text: $code)
+                .font(.body.monospaced())
+                .textInputAutocapitalization(.characters)
+                .autocorrectionDisabled(true)
+                .focused(focused)
+            if let errorMessage {
+                Text(errorMessage)
+                    .font(.footnote)
+                    .foregroundStyle(.red)
+            }
+        }
+    }
+}

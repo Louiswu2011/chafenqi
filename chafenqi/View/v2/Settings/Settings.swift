@@ -9,266 +9,542 @@ import SwiftUI
 import AlertToast
 
 struct Settings: View {
-    @AppStorage("firstTimeLaunch") var firstTime = true
-    @AppStorage("shouldForceReload") var shouldForceReload = false
-    @AppStorage("proxyDidInstallProfile") var installed = false
-    
-    @ObservedObject var toastManager = AlertToastManager.shared
-    @ObservedObject var alertToast = AlertToastModel.shared
-    
+    @AppStorage("shouldForceReload") private var shouldForceReload = false
+
+    @ObservedObject private var alertToast = AlertToastModel.shared
     @ObservedObject var user: CFQNUser
-    
-    @State private var showingLoginView = false
-    @State private var showingBuildNumber = false
-    @State private var showingClearAlert = false
-    @State private var showingNewVersionAlert = false
-    @State private var showingJWT = false
-    @State private var loading = false
-    
-    @State private var versionData: Int?
-    
-    @State private var iOSVersion = Int(UIDevice.current.systemVersion.split(separator: ".")[0])!
-    
-    @State private var chunithmChartSourceOptions = [0: "sdvx.in", 1: "NLServer"]
-    @State private var modeOptions = [0: "中二节奏NEW", 1: "舞萌DX"]
-    @State private var bundleVersion = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as! String
-    private let bundleBuildNumber = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "—"
-    
-    @State private var shouldOpenMiniGame = false
-    
+
+    @State private var qqSummary = ""
+    @State private var songListSubtitle = ""
+    @State private var cacheSize = ""
+    @State private var logCount = 0
+    @State private var latestBuild: Int?
     @State private var widgetData = WidgetData.Customization()
-    
+
+    @State private var showingLogoutAlert = false
+    @State private var showingClearCacheAlert = false
+    @State private var showingReloadAlert = false
+    @State private var showingUpdateAlert = false
+    @State private var showingMiniGame = false
+
+    @FocusState private var focusedPriceField: PriceField?
+
+    private let bundleVersion = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "—"
+    private let bundleBuildNumber = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "—"
+
+    private var newBuild: Int? {
+        guard let latestBuild, let installed = CFQServer.Stats.installedIOSBuild, latestBuild > installed else { return nil }
+        return latestBuild
+    }
+
     var body: some View {
-        Form {
+        List {
+            SettingsAccountSection(
+                user: user,
+                username: user.username,
+                isPremium: user.isPremium,
+                premiumUntil: user.premiumUntil,
+                qqSummary: qqSummary)
+            SettingsHomeSection(
+                user: user,
+                widgetData: $widgetData,
+                isPremium: user.isPremium,
+                showDaysSinceLastPlayed: $user.showDaysSinceLastPlayed,
+                showRefreshButton: $user.shouldShowRefreshButton,
+                useVersionTheme: $user.homeUseCurrentVersionTheme,
+                hideTeamEntry: $user.hideTeamEntry)
+            SettingsUploadSection(
+                user: user,
+                hasFishToken: !user.remoteOptions.fishToken.isEmpty,
+                promptLinking: $user.proxyShouldPromptLinking,
+                promptExpiring: $user.proxyShouldPromptExpiring)
+            SettingsAttendanceSection(
+                maiPrice: $user.maiPricePerTrack,
+                chuPrice: $user.chuPricePerTrack,
+                focus: $focusedPriceField)
+            SettingsAboutSection(
+                versionText: "\(bundleVersion) Build \(bundleBuildNumber)",
+                newBuild: newBuild,
+                onSecretTap: { showingMiniGame = true },
+                onCheckVersion: { Task { await checkVersion() } })
+            SettingsAdvancedSection(
+                token: user.jwtToken,
+                autoUpdate: $user.shouldAutoUpdateSongList,
+                songListSubtitle: songListSubtitle,
+                logCount: logCount,
+                cacheSize: cacheSize,
+                onCopyToken: copyToken,
+                onClearCache: { showingClearCacheAlert = true },
+                onReloadSongs: { showingReloadAlert = true })
             Section {
-                UserInfoWithAvatarView(user: user)
-                NavigationLink {
-                    UserLinkOptionView(user: user)
+                Button(role: .destructive) {
+                    showingLogoutAlert = true
                 } label: {
-                    Text("帐号关联")
-                }
-                NavigationLink {
-                    RedeemView(user: user)
-                } label: {
-                    Text("兑换会员")
-                }
-                Button {
-                    let logoutAlert = Alert(title: Text("确定要登出吗？"), primaryButton: .cancel(Text("取消")), secondaryButton: .default(Text("登出"), action: {
-                        user.logout()
-                    }))
-                    alertToast.alert = logoutAlert
-                } label: {
-                    Text("登出")
+                    Text("退出登录")
+                        .frame(maxWidth: .infinity)
                 }
                 #if DEBUG
                 .accessibilityIdentifier("settings.logout")
                 #endif
-                .foregroundColor(.red)
             }
-            
-            Section {
-                Toggle("显示距上次出勤天数", isOn: $user.showDaysSinceLastPlayed)
-                Toggle("显示刷新按钮", isOn: $user.shouldShowRefreshButton)
-                Toggle("使用版本主题色", isOn: $user.homeUseCurrentVersionTheme)
-                Toggle("隐藏团队功能", isOn: $user.hideTeamEntry)
-                NavigationLink {
-                    SettingsHomeArrangement()
-                } label: {
-                    Text("排序")
-                }
-                NavigationLink {
-                    if user.isPremium {
-                        SettingsWidgetConfig(user: user, currentWidgetSettings: $widgetData)
-                    } else {
-                        NotPremiumView()
-                    }
-                } label: {
-                    Text("小组件")
-                }
-            } header: {
-                Text("主页")
-            }
-            
-            Section {
-                if (user.remoteOptions.forwardToFish) {
-                    SettingsInfoLabelView(title: "Token", message: user.remoteOptions.fishToken)
-                        .lineLimit(1)
-                }
-                NavigationLink {
-                    TokenUploderView(user: user)
-                } label: {
-                    Text("更新水鱼Token")
-                }
-                Toggle("提示未绑定水鱼账号", isOn: $user.proxyShouldPromptLinking)
-                Toggle("自动检查水鱼Token", isOn: $user.proxyShouldPromptExpiring)
-            } header: {
-                Text("传分")
-            }
-            
-            Section {
-                HStack {
-                    Text("舞萌DX单曲金额")
-                    Spacer()
-                    TextField("默认为1元一曲", text: $user.maiPricePerTrack)
-                        .keyboardType(.decimalPad)
-                        .multilineTextAlignment(.trailing)
-                }
-                
-                HStack {
-                    Text("中二节奏单曲金额")
-                    Spacer()
-                    TextField("默认为1元一曲", text: $user.chuPricePerTrack)
-                        .keyboardType(.decimalPad)
-                        .multilineTextAlignment(.trailing)
-                }
-            } header: {
-                Text("出勤记录")
-            }
-            
-            Section {
-                NavigationLink {
-                    SponsorView()
-                } label: {
-                    Text("鸣谢")
-                }
-                ZStack {
-                    SettingsInfoLabelView(title: "版本", message: "\(bundleVersion) Build \(bundleBuildNumber)")
-                        .onTapGesture(count: 5) {
-                            shouldOpenMiniGame.toggle()
-                        }
-                    NavigationLink(
-                        destination: ClickGameView(),
-                        isActive: $shouldOpenMiniGame) {
-                            EmptyView()
-                        }
-                        .hidden()
-                }
-                Button {
-                    Task { await checkVersion() }
-                } label: {
-                    Text("检查新版本")
-                }
-                Link("加入QQ讨论群", destination: URL(string: "mqqapi://card/show_pslcard?src_type=internal&version=1&uin=706609485&authSig=MyMU8skdQzrZ0b7ClNlpboBonHCMzO4H3qROrB274Sel+Y89lxrBKGUoja2y/Ri7&card_type=group&source=external&jump_from=webapi")!)
-            } header: {
-                Text("关于")
-            }
-            
-            Section {
-                HStack {
-                    Text("Token")
-                    Spacer()
-                    Text(showingJWT ? user.jwtToken : "点击显示")
-                        .foregroundColor(.gray)
-                        .onTapGesture {
-                            withAnimation {
-                                showingJWT.toggle()
-                            }
-                        }
-                }
-                Toggle("自动更新歌曲列表", isOn: $user.shouldAutoUpdateSongList)
-                NavigationLink {
-                    LogView()
-                } label: {
-                    Text("调试输出")
-                }
-                Button {
-                    let purgeCacheAlert = Alert(title: Text("确定要清空吗？"), message: Text("将清空所有图片缓存，该操作不可逆。"), primaryButton: .cancel(Text("取消")), secondaryButton: .destructive(Text("清空"), action: {
-                        Task {
-                            await CacheController.shared.clearCache()
-                        }
-                    }))
-                    alertToast.alert = purgeCacheAlert
-                } label: {
-                    Text("清空缓存")
-                }
-                #if DEBUG
-                .accessibilityIdentifier("settings.clearCache")
-                #endif
-                .foregroundColor(.red)
-                Button {
-                    let refreshAlert = Alert(title: Text("确定要刷新吗？"), message: Text("将登出帐号，重新登录即可刷新歌曲列表。该操作耗时较长，请耐心等候。"), primaryButton: .cancel(Text("取消")), secondaryButton: .destructive(Text("刷新"), action: {
-                        shouldForceReload = true
-                        user.logout()
-                    }))
-                    alertToast.alert = refreshAlert
-                } label: {
-                    Text("刷新歌曲列表")
-                }
-                #if DEBUG
-                .accessibilityIdentifier("settings.reloadSongs")
-                #endif
-                .foregroundColor(.red)
-            } header: {
-                Text("高级")
+        }
+        .listStyle(.insetGrouped)
+        .navigationTitle("设置")
+        .navigationBarTitleDisplayMode(.large)
+        .toolbar {
+            ToolbarItemGroup(placement: .keyboard) {
+                Spacer()
+                Button("完成") { focusedPriceField = nil }
             }
         }
         .toast(isPresenting: $alertToast.show, duration: 1, tapToDismiss: true) {
             alertToast.toast
         }
-        .alert(isPresented: $alertToast.alertShow) {
-            alertToast.alert
+        .alert("确定要退出登录吗？", isPresented: $showingLogoutAlert) {
+            Button("取消", role: .cancel) {}
+            Button("退出登录", role: .destructive) { user.logout() }
+        }
+        .alert("确定要清空吗？", isPresented: $showingClearCacheAlert) {
+            Button("取消", role: .cancel) {}
+            Button("清空", role: .destructive) {
+                Task {
+                    await CacheController.shared.clearCache()
+                    cacheSize = await CacheController.shared.getCacheSize()
+                }
+            }
+        } message: {
+            Text("将清空所有图片缓存，该操作不可逆。")
+        }
+        .alert("确定要刷新吗？", isPresented: $showingReloadAlert) {
+            Button("取消", role: .cancel) {}
+            Button("刷新", role: .destructive) {
+                shouldForceReload = true
+                user.logout()
+            }
+        } message: {
+            Text("将登出帐号，重新登录即可刷新歌曲列表。该操作耗时较长，请耐心等候。")
+        }
+        .alert("发现新版本", isPresented: $showingUpdateAlert) {
+            Button("取消", role: .cancel) {}
+            Button("前往Testflight") {
+                if let url = URL(string: "itms-beta://testflight.apple.com/join/OBC08JvQ") {
+                    UIApplication.shared.open(url)
+                }
+            }
+        } message: {
+            Text("当前版本为：Build \(bundleBuildNumber)\n最新版本为：Build \(latestBuild ?? 0)\n是否前往更新？")
+        }
+        .sheet(isPresented: $showingMiniGame) {
+            NavigationStack { ClickGameView() }
         }
         .onAppear {
-            if (user.remoteOptions.fishToken.isEmpty) {
+            if user.remoteOptions.fishToken.isEmpty {
                 user.remoteOptions.forwardToFish = false
             }
-            do {
-                widgetData = try JSONDecoder().decode(WidgetData.Customization.self, from: user.widgetCustom)
-            } catch {
-                
+            if let decoded = try? JSONDecoder().decode(WidgetData.Customization.self, from: user.widgetCustom) {
+                widgetData = decoded
             }
         }
+        .task { await loadSummaries() }
         .task {
-            let latestBuild = await CFQServer.Stats.latestIOSBuild()
-            if !Task.isCancelled { versionData = latestBuild }
+            let build = await CFQServer.Stats.latestIOSBuild()
+            if !Task.isCancelled { latestBuild = build }
         }
-        .navigationTitle("设置")
-        .navigationBarTitleDisplayMode(.inline)
         .analyticsScreen(name: "settings_screen")
     }
 
-    private func checkVersion() async {
-        if versionData == nil {
-            let latestBuild = await CFQServer.Stats.latestIOSBuild()
-            guard !Task.isCancelled else { return }
-            versionData = latestBuild
-        }
+    // MARK: Loading
 
-        guard let installedBuild = CFQServer.Stats.installedIOSBuild, let latestBuild = versionData else {
+    private func loadSummaries() async {
+        let token = user.jwtToken
+        let file = user.cacheDirectory.appendingPathComponent(CFQPersistentData.fileName)
+        let defaults = user.cacheDefaults
+
+        async let qq = CFQUserServer.getBindQQ(authToken: token)
+        async let logs = Task.detached { Logger.shared.getAllLogs().count }.value
+        async let size = CacheController.shared.getCacheSize()
+
+        let (qqValue, count, sizeValue) = await (qq, logs, size)
+        // One cheap stat call, so it stays on the main actor.
+        let date = CFQPersistentData.songListUpdatedAt(defaults: defaults, file: file)
+        guard !Task.isCancelled else { return }
+        qqSummary = qqValue.isEmpty ? "未绑定" : SettingsLogic.maskQQ(qqValue)
+        songListSubtitle = SettingsLogic.songListSubtitle(updatedAt: date)
+        logCount = count
+        cacheSize = sizeValue
+    }
+
+    private func checkVersion() async {
+        if latestBuild == nil {
+            let build = await CFQServer.Stats.latestIOSBuild()
+            guard !Task.isCancelled else { return }
+            latestBuild = build
+        }
+        guard let installed = CFQServer.Stats.installedIOSBuild, let latest = latestBuild else {
             alertToast.toast = AlertToast(displayMode: .hud, type: .error(.red), title: "检查版本失败")
             return
         }
-        if latestBuild > installedBuild {
-            let updateAlert = Alert(
-                title: Text("发现新版本"),
-                message: Text("当前版本为：Build \(bundleBuildNumber)\n最新版本为：Build \(latestBuild)\n是否前往更新？"),
-                primaryButton: .default(Text("前往Testflight")) {
-                    UIApplication.shared.open(URL(string: "itms-beta://testflight.apple.com/join/OBC08JvQ")!)
-                },
-                secondaryButton: .cancel(Text("取消")))
-            alertToast.alert = updateAlert
+        if latest > installed {
+            showingUpdateAlert = true
         } else {
             alertToast.toast = AlertToast(displayMode: .hud, type: .complete(.green), title: "已是最新版本")
         }
     }
-}
 
-struct SettingsInfoLabelView: View {
-    @State var title: String
-    @State var message: String
-    
-    let lineLimit: Int = 1
-    
-    var body: some View {
-        HStack {
-            Text(title)
-            Spacer()
-            Text(message)
-                .foregroundColor(.gray)
-        }
-        .lineLimit(lineLimit)
+    private func copyToken() {
+        UIPasteboard.general.string = user.jwtToken
+        alertToast.toast = AlertToast(displayMode: .hud, type: .complete(.green), title: "已复制")
     }
 }
+
+enum PriceField: Hashable {
+    case maimai
+    case chunithm
+}
+
+// MARK: - Account
+
+private struct SettingsAccountSection: View {
+    let user: CFQNUser
+    let username: String
+    let isPremium: Bool
+    let premiumUntil: TimeInterval
+    let qqSummary: String
+
+    var body: some View {
+        Section {
+            SettingsAccountHeader(username: username, isPremium: isPremium, premiumUntil: premiumUntil)
+            NavigationLink {
+                UserLinkOptionView(user: user)
+            } label: {
+                SettingsRowLabel(
+                    title: "账号关联", systemName: "link", color: SettingsBadgeColor.blue, trailing: qqSummary)
+            }
+            NavigationLink {
+                RedeemView(user: user)
+            } label: {
+                SettingsRowLabel(
+                    title: isPremium ? "续费会员" : "兑换会员", systemName: "crown.fill", color: SettingsBadgeColor.amber)
+            }
+        }
+    }
+}
+
+private struct SettingsAccountHeader: View {
+    let username: String
+    let isPremium: Bool
+    let premiumUntil: TimeInterval
+
+    var body: some View {
+        let subtitle = SettingsLogic.membershipSubtitle(isPremium: isPremium, premiumUntil: premiumUntil)
+        HStack(spacing: 14) {
+            Image("Icon")
+                .resizable()
+                .scaledToFill()
+                .frame(width: 56, height: 56)
+                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .strokeBorder(Color(.separator), lineWidth: 0.5))
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 6) {
+                    Text(username)
+                        .font(.title3.bold())
+                        .lineLimit(1)
+                    if isPremium { SettingsProCapsule() }
+                }
+                if !subtitle.isEmpty {
+                    Text(subtitle)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.vertical, 4)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+// MARK: - Home & appearance
+
+private struct SettingsHomeSection: View {
+    let user: CFQNUser
+    @Binding var widgetData: WidgetData.Customization
+    let isPremium: Bool
+    @Binding var showDaysSinceLastPlayed: Bool
+    @Binding var showRefreshButton: Bool
+    @Binding var useVersionTheme: Bool
+    @Binding var hideTeamEntry: Bool
+
+    var body: some View {
+        Section("主页与外观") {
+            Toggle(isOn: $showDaysSinceLastPlayed) {
+                SettingsRowLabel(
+                    title: "显示距上次出勤天数", systemName: "calendar", color: SettingsBadgeColor.green)
+            }
+            Toggle(isOn: $showRefreshButton) {
+                SettingsRowLabel(
+                    title: "显示顶栏刷新按钮", subtitle: "关闭后仍可在主页下拉刷新",
+                    systemName: "arrow.clockwise", color: SettingsBadgeColor.teal)
+            }
+            Toggle(isOn: $useVersionTheme) {
+                SettingsRowLabel(
+                    title: "使用版本主题色", systemName: "paintpalette.fill", color: SettingsBadgeColor.purple)
+            }
+            Toggle(isOn: $hideTeamEntry) {
+                SettingsRowLabel(
+                    title: "隐藏团队功能", systemName: "person.3.fill", color: SettingsBadgeColor.slate)
+            }
+            NavigationLink {
+                SettingsHomeArrangement()
+            } label: {
+                SettingsRowLabel(
+                    title: "主页模块排序", systemName: "line.3.horizontal", color: SettingsBadgeColor.indigo)
+            }
+            NavigationLink {
+                if isPremium {
+                    SettingsWidgetConfig(user: user, currentWidgetSettings: $widgetData)
+                } else {
+                    NotPremiumView(user: user)
+                }
+            } label: {
+                HStack {
+                    SettingsRowLabel(
+                        title: "自定义桌面小组件", systemName: "square.grid.2x2.fill", color: SettingsBadgeColor.blue)
+                    if !isPremium {
+                        Spacer(minLength: 8)
+                        SettingsProCapsule()
+                    }
+                }
+            }
+            NavigationLink {
+                SettingsChartPreviewView()
+            } label: {
+                SettingsRowLabel(
+                    title: "谱面预览", subtitle: "皮肤包、缓存与默认播放偏好",
+                    systemName: "play.rectangle.fill", color: SettingsBadgeColor.purple)
+            }
+        }
+    }
+}
+
+// MARK: - Upload
+
+private struct SettingsUploadSection: View {
+    let user: CFQNUser
+    let hasFishToken: Bool
+    @Binding var promptLinking: Bool
+    @Binding var promptExpiring: Bool
+
+    var body: some View {
+        Section("传分与同步") {
+            NavigationLink {
+                TokenUploderView(user: user)
+            } label: {
+                HStack {
+                    SettingsRowLabel(title: "水鱼网账号", systemName: "cloud.fill", color: SettingsBadgeColor.teal)
+                    Spacer(minLength: 8)
+                    SettingsStatusDot(
+                        text: hasFishToken ? "已绑定" : "未绑定",
+                        color: hasFishToken ? SettingsBadgeColor.green : Color(.systemGray3))
+                }
+            }
+            Toggle(isOn: $promptLinking) {
+                SettingsRowLabel(title: "提示未绑定水鱼账号", systemName: "bell.fill", color: SettingsBadgeColor.orange)
+            }
+            Toggle(isOn: $promptExpiring) {
+                SettingsRowLabel(
+                    title: "自动检查水鱼 Token", systemName: "checkmark.shield.fill", color: SettingsBadgeColor.green)
+            }
+        }
+    }
+}
+
+// MARK: - Attendance
+
+private struct SettingsAttendanceSection: View {
+    @Binding var maiPrice: String
+    @Binding var chuPrice: String
+    var focus: FocusState<PriceField?>.Binding
+
+    var body: some View {
+        Section {
+            SettingsPriceRow(
+                title: "舞萌DX 单曲金额", color: SettingsBadgeColor.maimai, price: $maiPrice,
+                focus: focus, field: .maimai)
+            SettingsPriceRow(
+                title: "中二节奏 单曲金额", color: SettingsBadgeColor.chunithm, price: $chuPrice,
+                focus: focus, field: .chunithm)
+        } header: {
+            Text("出勤记录")
+        } footer: {
+            Text("用于出勤记录估算单次及累计消费，留空默认按 ¥1.0 / 曲计算。")
+        }
+    }
+}
+
+private struct SettingsPriceRow: View {
+    let title: LocalizedStringKey
+    let color: Color
+    @Binding var price: String
+    var focus: FocusState<PriceField?>.Binding
+    let field: PriceField
+
+    var body: some View {
+        HStack {
+            SettingsRowLabel(title: title, systemName: "yensign.circle.fill", color: color)
+            Spacer(minLength: 8)
+            HStack(spacing: 2) {
+                Text("¥").foregroundStyle(.secondary)
+                TextField("1.0", text: $price)
+                    .keyboardType(.decimalPad)
+                    .multilineTextAlignment(.trailing)
+                    .monospacedDigit()
+                    .focused(focus, equals: field)
+                    .frame(width: 52)
+                Text("/曲").foregroundStyle(.secondary)
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .background(Color(.tertiarySystemFill), in: Capsule())
+        }
+    }
+}
+
+// MARK: - About
+
+private struct SettingsAboutSection: View {
+    let versionText: String
+    let newBuild: Int?
+    let onSecretTap: () -> Void
+    let onCheckVersion: () -> Void
+
+    private static let groupURL = URL(string: "mqqapi://card/show_pslcard?src_type=internal&version=1&uin=706609485&authSig=MyMU8skdQzrZ0b7ClNlpboBonHCMzO4H3qROrB274Sel+Y89lxrBKGUoja2y/Ri7&card_type=group&source=external&jump_from=webapi")
+
+    var body: some View {
+        Section("关于") {
+            NavigationLink {
+                SponsorView()
+            } label: {
+                SettingsRowLabel(title: "鸣谢", systemName: "heart.fill", color: SettingsBadgeColor.pink)
+            }
+            SettingsRowLabel(
+                title: "版本", systemName: "info.circle.fill", color: SettingsBadgeColor.slate, trailing: versionText)
+                .contentShape(Rectangle())
+                .onTapGesture(count: 5, perform: onSecretTap)
+            Button(action: onCheckVersion) {
+                HStack {
+                    SettingsRowLabel(title: "检查新版本", systemName: "sparkles", color: SettingsBadgeColor.blue)
+                    if let newBuild {
+                        Spacer(minLength: 8)
+                        SettingsTextCapsule(text: "Build \(newBuild) 可用")
+                    }
+                }
+                .contentShape(Rectangle())
+            }
+            .foregroundStyle(.primary)
+            if let url = Self.groupURL {
+                SettingsExternalLinkRow(
+                    title: "加入QQ讨论群", systemName: "bubble.left.and.bubble.right.fill",
+                    color: SettingsBadgeColor.indigo, destination: url)
+            }
+        }
+    }
+}
+
+// MARK: - Advanced
+
+private struct SettingsAdvancedSection: View {
+    let token: String
+    @Binding var autoUpdate: Bool
+    let songListSubtitle: String
+    let logCount: Int
+    let cacheSize: String
+    let onCopyToken: () -> Void
+    let onClearCache: () -> Void
+    let onReloadSongs: () -> Void
+
+    var body: some View {
+        Section("高级与数据") {
+            SettingsTokenRow(token: token, onCopy: onCopyToken)
+            Toggle(isOn: $autoUpdate) {
+                SettingsRowLabel(
+                    title: "自动更新歌曲列表", subtitle: songListSubtitle,
+                    systemName: "music.note", color: SettingsBadgeColor.purple)
+            }
+            NavigationLink {
+                LogView()
+            } label: {
+                SettingsRowLabel(
+                    title: "调试输出", systemName: "terminal.fill", color: SettingsBadgeColor.slate,
+                    trailing: logCount > 0 ? "\(logCount) 条" : nil)
+            }
+            Button(role: .destructive, action: onClearCache) {
+                HStack {
+                    SettingsRowLabel(title: "清空图片缓存", systemName: "trash.fill", color: SettingsBadgeColor.red)
+                    Spacer(minLength: 8)
+                    Text(cacheSize).foregroundStyle(.secondary)
+                }
+                .contentShape(Rectangle())
+            }
+            #if DEBUG
+            .accessibilityIdentifier("settings.clearCache")
+            #endif
+            Button(role: .destructive, action: onReloadSongs) {
+                SettingsRowLabel(
+                    title: "刷新歌曲列表", subtitle: "将重新拉取全量曲目数据",
+                    systemName: "arrow.clockwise", color: SettingsBadgeColor.red)
+                    .contentShape(Rectangle())
+            }
+            #if DEBUG
+            .accessibilityIdentifier("settings.reloadSongs")
+            #endif
+        }
+    }
+}
+
+private struct SettingsTokenRow: View {
+    let token: String
+    let onCopy: () -> Void
+    @State private var expanded = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Button {
+                withAnimation(.snappy) { expanded.toggle() }
+            } label: {
+                HStack {
+                    SettingsRowLabel(title: "查分器 Token", systemName: "key.fill", color: SettingsBadgeColor.slate)
+                    if !expanded {
+                        Spacer(minLength: 8)
+                        Text(SettingsLogic.maskToken(token))
+                            .font(.footnote.monospaced())
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                }
+                .contentShape(Rectangle())
+            }
+            .foregroundStyle(.primary)
+            if expanded {
+                Text(token)
+                    .font(.caption.monospaced())
+                    .textSelection(.enabled)
+                    .foregroundStyle(.secondary)
+                HStack(spacing: 12) {
+                    Button("复制 Token", action: onCopy)
+                    Button("隐藏") { withAnimation(.snappy) { expanded = false } }
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+            }
+        }
+    }
+}
+
+// MARK: - Shared with other pages
 
 struct SettingsInfoLabelButton: View {
     let title: String
@@ -299,62 +575,9 @@ struct SettingsInfoLabelButton: View {
     }
 }
 
-struct UserInfoWithAvatarView: View {
-    @ObservedObject var user: CFQNUser
-    
-    var body: some View {
-        HStack {
-            Image("Icon")
-                .resizable()
-                .aspectRatio(1, contentMode: .fit)
-                .frame(width: 55)
-                .mask(Circle())
-                .overlay(Circle().stroke(AngularGradient(gradient: Gradient(colors: [.red, .yellow, .green, .blue, .purple, .red]), center: .center), lineWidth: 2))
-                .padding(5)
-            VStack(alignment: .leading) {
-                Text(user.username)
-                    .bold()
-                    .scaledToFit()
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.1)
-                    .font(.system(size: 20))
-                if user.isPremium {
-                    Text("订阅有效至\(parsePremiumExpireDate())")
-                        .lineLimit(1)
-                        .scaledToFit()
-                        .minimumScaleFactor(0.1)
-                        .font(.system(size: 12))
-                }
-            }
-            Spacer()
-            if (user.isPremium) {
-                VStack {
-                    HStack {
-                        Image(systemName: "heart.fill")
-                            .resizable()
-                            .aspectRatio(1, contentMode: .fit)
-                            .foregroundColor(.red)
-                            .padding(.vertical, 1)
-                        Text("Sponsor")
-                            .font(.system(size: 14))
-                            .bold()
-                    }
-                    .frame(width: 100, height: 20)
-                }
-            }
-        }
-    }
-    
-    func parsePremiumExpireDate() -> String {
-        let date = Date(timeIntervalSince1970: user.premiumUntil)
-        let formatter = DateTool.shared.yyyymmddTransformer
-        return formatter.string(from: date)
-    }
-}
-
 struct Settings_Previews: PreviewProvider {
     static var previews: some View {
-        Settings(user: CFQNUser())
+        NavigationStack { Settings(user: CFQNUser()) }
     }
 }
 

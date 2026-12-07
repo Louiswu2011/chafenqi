@@ -156,6 +156,7 @@ class CFQPersistentData: ObservableObject {
     private static func persist(_ prepared: Prepared, file: URL, defaults: UserDefaults) throws {
         if let encoded = prepared.encoded {
             try CFQLocalJSON.write(encoded, to: file)
+            recordSongListUpdate(defaults: defaults)
         }
         Resource.allCases.forEach { defaults.removeObject(forKey: $0.rawValue) }
         defaults.removeObject(forKey: maimaiVersionKey)
