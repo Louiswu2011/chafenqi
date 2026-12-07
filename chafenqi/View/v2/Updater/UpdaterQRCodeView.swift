@@ -9,153 +9,270 @@ import SwiftUI
 import AlertToast
 
 struct UpdaterQRCodeView: View {
-    @State private var toastModel = AlertToastModel.shared
-    @State private var selectedMode = 1
-    
-    var nameplateChuniColorBottom = Color(red: 243, green: 200, blue: 48)
-    var nameplateMaiColorBottom = Color(red: 93, green: 166, blue: 247)
-    
-    var maiStr = ""
-    var chuStr = ""
-    
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.openURL) private var openURL
+
+    @State private var selectedMode: Int
+    @State private var activeImageSaver: ImageSaver?
+    @State private var showSaveToast = false
+    @State private var saveToast = AlertToast(displayMode: .hud, type: .regular)
+
+    var maiStr: String = ""
+    var chuStr: String = ""
+
+    init(maiStr: String = "", chuStr: String = "", initialMode: Int = 1) {
+        self.maiStr = maiStr
+        self.chuStr = chuStr
+        _selectedMode = State(initialValue: initialMode == 0 ? 0 : 1)
+    }
+
+    private var currentGame: UpdaterGameKind {
+        UpdaterGameKind(mode: selectedMode)
+    }
+
+    private var currentString: String {
+        currentGame == .maimai ? maiStr : chuStr
+    }
+
     var body: some View {
-        VStack {
-            TabView(selection: $selectedMode) {
-                VStack {
-                    QRCode(string: maiStr, overlayImage: "Icon")
-                        .padding(.bottom)
-                    Text("舞萌DX")
-                        .foregroundColor(nameplateMaiColorBottom)
-                        .bold()
+        NavigationStack {
+            ScrollView {
+                VStack(spacing: 18) {
+                    Picker("选择游戏", selection: $selectedMode) {
+                        Text("舞萌DX").tag(1)
+                        Text("中二节奏").tag(0)
+                    }
+                    .pickerStyle(.segmented)
+
+                    QRCodeStaticCard(
+                        qrString: currentString,
+                        game: currentGame
+                    )
+                    .padding(.top, 4)
+
+                    HStack(spacing: 6) {
+                        Image(systemName: "lock.shield")
+                            .font(.caption)
+                        Text("深色模式下仍保持白底静区，确保微信稳定识别")
+                            .font(.caption)
+                            .multilineTextAlignment(.center)
+                    }
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 8)
+
+                    VStack(spacing: 10) {
+                        Button {
+                            saveQRCodeWithRenderer()
+                        } label: {
+                            HStack(spacing: 7) {
+                                Image(systemName: "photo.on.rectangle.angled")
+                                Text("保存二维码至相册")
+                            }
+                            .font(.headline)
+                            .foregroundStyle(currentGame.theme.primaryButtonForegroundColor(for: colorScheme))
+                            .frame(maxWidth: .infinity)
+                            .frame(minHeight: 50)
+                            .background(
+                                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                    .fill(currentGame.theme.primaryColor(for: colorScheme))
+                            )
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(currentString.isEmpty)
+                        .opacity(currentString.isEmpty ? 0.45 : 1)
+
+                        Button {
+                            if let url = URL(string: "weixin://scanqrcode") {
+                                openURL(url)
+                            }
+                        } label: {
+                            Text("打开微信扫一扫")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(currentGame.theme.primaryColor(for: colorScheme))
+                                .frame(maxWidth: .infinity)
+                                .frame(minHeight: 46)
+                                .background(
+                                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                        .fill(Color(.tertiarySystemFill))
+                                )
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    .padding(.top, 2)
                 }
-                .tag(1)
-                
-                VStack {
-                    QRCode(string: chuStr, overlayImage: "Icon")
-                        .padding(.bottom)
-                    Text("中二节奏")
-                        .foregroundColor(nameplateChuniColorBottom)
-                        .bold()
-                }
-                .tag(0)
-            }
-            .tabViewStyle(.page(indexDisplayMode: .always))
-            Spacer()
-            Link("打开微信扫一扫", destination: URL(string: "weixin://scanqrcode")!)
-                .padding(.bottom, 10)
-            Button {
-                snapshotThenSave()
-            } label: {
-                HStack {
-                    Image(systemName: "photo.on.rectangle.angled")
-                        .foregroundColor(.white)
-                    Text("保存至相册")
-                        .bold()
-                        .foregroundColor(.white)
-                }
+                .padding(.horizontal, 16)
+                .padding(.top, 12)
+                .padding(.bottom, 24)
+                .frame(maxWidth: 680)
                 .frame(maxWidth: .infinity)
-                .padding()
             }
-            .background(Color.blue)
-            .mask(RoundedRectangle(cornerRadius: 10))
-            
-        }
-        .padding()
-        .toast(isPresenting: $toastModel.show) {
-            toastModel.toast
+            .background(Color(.systemGroupedBackground))
+            .navigationTitle("传分二维码")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("完成") {
+                        dismiss()
+                    }
+                    .fontWeight(.semibold)
+                }
+            }
+            .toast(isPresenting: $showSaveToast) {
+                saveToast
+            }
         }
     }
-    
-    func snapshotThenSave() {
-        let snapshotView = selectedMode == 0 ? QRCodeSnapshot(chuStr: chuStr) : QRCodeSnapshot(maiStr: maiStr)
-        let image = snapshotView.snapshotSelf()
-        
-        let imageSaver = ImageSaver()
-        imageSaver.successHandler = {
-            print("[Updater] Successfully saved snapshot.")
-            toastModel.toast = AlertToast(displayMode: .hud, type: .complete(.green), title: "保存成功")
+
+    @MainActor
+    private func saveQRCodeWithRenderer() {
+        guard !currentString.isEmpty else {
+            saveToast = AlertToast(displayMode: .hud, type: .error(.red), title: "暂无可用传分链接")
+            showSaveToast = true
+            return
         }
-        
-        imageSaver.errorHandler = { error in
-            print("[Updater] Failed to save snapshot. \(error.localizedDescription)")
-            toastModel.toast = AlertToast(displayMode: .hud, type: .error(.red), title: "保存失败", subTitle: "请检查存储空间或权限")
+
+        let exportView = QRCodeExportCanvas(qrString: currentString, game: currentGame)
+            .environment(\.colorScheme, .light)
+
+        let renderer = ImageRenderer(content: exportView)
+        renderer.scale = 3.0
+
+        guard let image = renderer.uiImage else {
+            saveToast = AlertToast(displayMode: .hud, type: .error(.red), title: "生成二维码图片失败")
+            showSaveToast = true
+            return
         }
-        
-        imageSaver.writeToPhotoAlbum(image: image)
+
+        let saver = ImageSaver()
+        activeImageSaver = saver
+        saver.successHandler = { [self] in
+            activeImageSaver = nil
+            print("[Updater] Successfully saved QR code.")
+            saveToast = AlertToast(displayMode: .hud, type: .complete(.green), title: "已保存至相册")
+            showSaveToast = true
+        }
+        saver.errorHandler = { [self] error in
+            activeImageSaver = nil
+            print("[Updater] Failed to save QR code. \(error.localizedDescription)")
+            saveToast = AlertToast(displayMode: .hud, type: .error(.red), title: "保存失败", subTitle: "请检查相册权限或存储空间")
+            showSaveToast = true
+        }
+        saver.writeToPhotoAlbum(image: image)
+    }
+}
+
+// MARK: - Forced-White Quiet Zone QR Card
+
+private struct QRCodeStaticCard: View {
+    let qrString: String
+    let game: UpdaterGameKind
+
+    var body: some View {
+        VStack(spacing: 14) {
+            QRCode(string: qrString, overlayImage: "Icon")
+
+            VStack(spacing: 3) {
+                Text(game.qrCardTitle)
+                    .font(.subheadline.weight(.bold))
+                    .foregroundStyle(game.theme.primaryColor(for: .light))
+
+                Text("包含账号凭证，请勿分享给他人")
+                    .font(.caption2)
+                    .foregroundStyle(Color(white: 0.45))
+            }
+        }
+        .padding(22)
+        .background(
+            RoundedRectangle(cornerRadius: 22, style: .continuous)
+                .fill(Color.white)
+                .shadow(color: Color.black.opacity(0.08), radius: 16, y: 6)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 22, style: .continuous)
+                .strokeBorder(Color.black.opacity(0.06), lineWidth: 0.5)
+        )
+    }
+}
+
+private struct QRCodeExportCanvas: View {
+    let qrString: String
+    let game: UpdaterGameKind
+
+    var body: some View {
+        QRCodeStaticCard(qrString: qrString, game: game)
+            .padding(20)
+            .background(Color.white)
     }
 }
 
 // MARK: Single QR Code
+
 struct QRCode: View {
     var string: String
     var overlayImage: String
-    
+
     var body: some View {
         ZStack {
             if !string.isEmpty {
-                Image(uiImage: string.makeQRCode())
+                Image(uiImage: string.makeQRCode(correctionLevel: "H"))
+                    .interpolation(.none)
                     .resizable()
                     .scaledToFit()
                     .frame(width: 200, height: 200)
+
                 Image(overlayImage)
                     .resizable()
                     .scaledToFit()
-                    .mask(RoundedRectangle(cornerRadius: 5))
-                    .frame(width: 50, height: 50)
+                    .frame(width: 40, height: 40)
+                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    .padding(3)
+                    .background(
+                        RoundedRectangle(cornerRadius: 11, style: .continuous)
+                            .fill(Color.white)
+                            .shadow(color: Color.black.opacity(0.14), radius: 4, y: 1)
+                    )
+            } else {
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .fill(Color(white: 0.96))
+                    .frame(width: 200, height: 200)
+                    .overlay {
+                        VStack(spacing: 8) {
+                            Image(systemName: "qrcode")
+                                .font(.largeTitle)
+                                .foregroundStyle(Color(white: 0.55))
+                            Text("请先登录后生成")
+                                .font(.caption)
+                                .foregroundStyle(Color(white: 0.45))
+                        }
+                    }
             }
         }
-    }
-}
-
-// MARK: Snapshot View
-struct QRCodeSnapshot: View {
-    var maiStr: String = ""
-    var chuStr: String = ""
-    
-    var nameplateChuniColorBottom = Color(red: 243, green: 200, blue: 48)
-    var nameplateMaiColorBottom = Color(red: 93, green: 166, blue: 247)
-    
-    var body: some View {
-        VStack {
-            if !maiStr.isEmpty {
-                VStack {
-                    QRCode(string: maiStr, overlayImage: "Icon")
-                    Text("舞萌DX")
-                        .foregroundColor(nameplateMaiColorBottom)
-                        .bold()
-                    
-                }
-            }
-            
-            if !chuStr.isEmpty {
-                VStack {
-                    QRCode(string: chuStr, overlayImage: "Icon")
-                    Text("中二节奏")
-                        .foregroundColor(nameplateChuniColorBottom)
-                        .bold()
-                }
-            }
-        }
-        .padding(20)
-        .edgesIgnoringSafeArea(.all)
     }
 }
 
 struct UpdaterQRCode_Previews: PreviewProvider {
     static var previews: some View {
-        UpdaterQRCodeView(maiStr: "testString1testString1testString1testString1testString1testString1", chuStr: "testString2testString2testString2testString2testString2testString2testString2")
+        UpdaterQRCodeView(
+            maiStr: "testString1testString1testString1testString1testString1testString1",
+            chuStr: "testString2testString2testString2testString2testString2testString2testString2",
+            initialMode: 1
+        )
     }
 }
 
 // MARK: ImageSaver
+
 class ImageSaver: NSObject {
     var successHandler: (() -> Void)?
     var errorHandler: ((Error) -> Void)?
-    
+
     func writeToPhotoAlbum(image: UIImage) {
         UIImageWriteToSavedPhotosAlbum(image, self, #selector(saveCompleted), nil)
     }
-    
+
     @objc func saveCompleted(_ image: UIImage, didFinishSavingWithError error: Error?, contextInfo: UnsafeRawPointer) {
         if let error = error {
             errorHandler?(error)

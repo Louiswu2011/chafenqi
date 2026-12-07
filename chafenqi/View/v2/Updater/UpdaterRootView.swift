@@ -10,25 +10,22 @@ import SwiftUI
 struct UpdaterRootView: View {
     @ObservedObject var user: CFQNUser
     @ObservedObject var service = TunnelManagerService.shared
-    
-    
+
     var body: some View {
-        VStack {
-            if (service.manager != nil) {
+        Group {
+            if service.manager != nil {
                 UpdaterView(user: user)
             } else {
-                UpdaterWelcomeView()
-                // UpdaterQRCodeView(maiStr: "afbfdahfdaytjhfdnvfsnuafbfdahfdaytjhfdnvfsnuafbfdahfdaytjhfdnvfsnu", chuStr: "afbfdahfdaytjhfdnvfsnutgrsatdvatersadafbfdahfdaytjhfdnvfsnuafbfdahfdaytjhfdnvfsnu")
+                UpdaterWelcomeView(user: user)
             }
         }
         .onAppear {
             loadProfileFromDevice()
         }
         .navigationTitle("传分")
-        .navigationBarTitleDisplayMode(.inline)
-        
+        .navigationBarTitleDisplayMode(.large)
     }
-    
+
     func loadProfileFromDevice() {
         service.loadProfile { result in
             switch result {
@@ -43,8 +40,8 @@ struct UpdaterRootView: View {
 
 struct UpdaterRootView_Previews: PreviewProvider {
     static var previews: some View {
-        UpdaterRootView(user: CFQNUser())
+        NavigationStack {
+            UpdaterRootView(user: CFQNUser())
+        }
     }
 }
-
-

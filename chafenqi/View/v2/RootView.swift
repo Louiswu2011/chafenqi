@@ -42,7 +42,7 @@ struct RootView: View {
                     .tag(RootTab.home)
                     .navigationViewStyle(.stack)
                     
-                    NavigationView {
+                    NavigationStack {
                         UpdaterRootView(user: user)
                     }
                     .tabItem {
@@ -50,7 +50,6 @@ struct RootView: View {
                         Text("传分")
                     }
                     .tag(RootTab.updater)
-                    .navigationViewStyle(.stack)
                     
                     NavigationView {
                         SongListView(user: user)
