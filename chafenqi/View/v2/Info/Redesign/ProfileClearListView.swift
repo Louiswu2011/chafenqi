@@ -127,15 +127,16 @@ struct ProfileClearListView: View {
         let groups = state.visibleGroups(gradeCounts: level.gradeCounts, unplayedCount: level.unplayedCount)
         return VStack(spacing: 0) {
             levelStrip
+                .fixedSize(horizontal: false, vertical: true)
             List {
                 Section {
                     summaryCard(level)
                 }
-                ForEach(groups, id: \.self) { group in
-                    groupSection(group, level: level)
-                }
-                if groups.isEmpty {
-                    Section {
+                Section {
+                    ForEach(groups, id: \.self) { group in
+                        groupRows(group, level: level)
+                    }
+                    if groups.isEmpty {
                         Text("该等级暂无谱面")
                             .font(.footnote)
                             .foregroundStyle(.secondary)
@@ -143,6 +144,8 @@ struct ProfileClearListView: View {
                 }
             }
             .settingsListStyle()
+            .listSectionSpacing(.compact)
+            .contentMargins(.top, 0, for: .scrollContent)
             .scrollContentBackground(.hidden)
         }
         .profileReadableWidth()
@@ -161,7 +164,7 @@ struct ProfileClearListView: View {
                     }
                 }
                 .padding(.horizontal, 16)
-                .padding(.vertical, 4)
+                .padding(.vertical, 6)
             }
             .onAppear {
                 proxy.scrollTo(state.levelIndex, anchor: .center)
@@ -190,13 +193,11 @@ struct ProfileClearListView: View {
                         : (isEmpty ? Color.secondary : Color.primary)
                 )
                 .padding(.horizontal, 11)
-                .padding(.vertical, 6)
-                .frame(minWidth: 44, minHeight: 36)
+                .frame(minWidth: 44, minHeight: 32)
                 .background(
                     selected ? theme.primaryColor(for: colorScheme) : Color(.secondarySystemGroupedBackground),
                     in: RoundedRectangle(cornerRadius: 11, style: .continuous)
                 )
-                .frame(minHeight: 44)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -208,8 +209,7 @@ struct ProfileClearListView: View {
 
     private func summaryCard(_ level: ProfileClearLevelData) -> some View {
         let segments = ProfileClearListLogic.segments(ratios: level.ratios, unplayedRatio: level.unplayedRatio)
-        let chips = ProfileClearListLogic.chips(gradeCounts: level.gradeCounts, unplayedCount: level.unplayedCount)
-        return VStack(alignment: .leading, spacing: 12) {
+        return VStack(alignment: .leading, spacing: 10) {
             Group {
                 if dynamicTypeSize.isAccessibilitySize {
                     VStack(alignment: .leading, spacing: 4) {
@@ -236,15 +236,8 @@ struct ProfileClearListView: View {
                 }
             }
             segmentedBar(segments)
-            if !chips.isEmpty {
-                RecentFlowLayout(spacing: 6, lineSpacing: 2) {
-                    ForEach(chips) { chip in
-                        filterChip(chip)
-                    }
-                }
-            }
         }
-        .padding(.vertical, 6)
+        .padding(.vertical, 4)
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: state.levelIndex)
     }
 
@@ -272,91 +265,56 @@ struct ProfileClearListView: View {
         .accessibilityHidden(true)
     }
 
-    private func filterChip(_ chip: ProfileClearChip) -> some View {
-        let active = state.rankFilter == chip.group
-        return Button {
-            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) {
-                state.toggleFilter(chip.group)
-            }
-        } label: {
-            HStack(spacing: 5) {
-                Circle()
-                    .fill(color(for: chip.colorKey))
-                    .frame(width: 8, height: 8)
-                Text(chip.name)
-                Text("\(chip.count)")
-                    .monospacedDigit()
-                    .foregroundStyle(.secondary)
-            }
-            .font(.caption.weight(.semibold))
-            .foregroundStyle(active ? theme.accessibleTextColor(for: colorScheme) : Color.primary)
-            .padding(.horizontal, 10)
-            .padding(.vertical, 6)
-            .background(
-                active ? theme.softTintColor(for: colorScheme) : Color(.tertiarySystemFill),
-                in: Capsule()
-            )
-            .overlay {
-                if active {
-                    Capsule().strokeBorder(theme.primaryColor(for: colorScheme), lineWidth: 0.75)
-                }
-            }
-            .frame(minWidth: 44, minHeight: 44)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("\(chip.name) \(chip.count)")
-        .accessibilityAddTraits(active ? .isSelected : [])
-    }
-
     // MARK: Groups
 
+    /// One header row per grade followed by its song rows, all inside a single List section.
     @ViewBuilder
-    private func groupSection(_ group: ProfileClearListState.Group, level: ProfileClearLevelData) -> some View {
+    private func groupRows(_ group: ProfileClearListState.Group, level: ProfileClearLevelData) -> some View {
         let collapsed = state.isCollapsed(group)
         let chip = ProfileClearListLogic.chips(gradeCounts: level.gradeCounts, unplayedCount: level.unplayedCount)
             .first { $0.group == group }
-        Section {
-            if !collapsed {
-                ForEach(rowCache.rows(levelIndex: state.levelIndex, group: group) {
-                    level.rowsForGroup(group)
-                }) { row in
-                    NavigationLink {
-                        SongDetailView(user: user, maiSong: row.maiSong, chuSong: row.chuSong, initialLevelIndex: row.levelIndex)
-                    } label: {
-                        songRow(row)
-                    }
-                }
+        let tint = color(for: chip?.colorKey ?? "")
+        Button {
+            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) {
+                state.toggleCollapse(group)
             }
-        } header: {
-            Button {
-                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) {
-                    state.toggleCollapse(group)
-                }
-            } label: {
-                HStack(spacing: 8) {
-                    Text(chip?.name ?? "")
-                        .font(.caption.weight(.bold))
-                        .foregroundStyle(.primary)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 2)
-                        .background(color(for: chip?.colorKey ?? "").opacity(0.22), in: Capsule())
-                    Text(ProfileClearListLogic.gradeCountText(count: chip?.count ?? 0, total: level.total))
-                        .font(.footnote.monospacedDigit())
-                        .foregroundStyle(.secondary)
-                    Spacer()
-                    Image(systemName: "chevron.down")
-                        .font(.footnote.weight(.semibold))
-                        .foregroundStyle(.tertiary)
-                        .rotationEffect(.degrees(collapsed ? -90 : 0))
-                }
-                .frame(minHeight: 44)
-                .contentShape(Rectangle())
+        } label: {
+            HStack(spacing: 8) {
+                Text(chip?.name ?? "")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.primary)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 2)
+                    .background(tint.opacity(0.22), in: Capsule())
+                Text(ProfileClearListLogic.gradeCountText(count: chip?.count ?? 0, total: level.total))
+                    .font(.footnote.monospacedDigit())
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Image(systemName: "chevron.down")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.tertiary)
+                    .rotationEffect(.degrees(collapsed ? -90 : 0))
             }
-            .buttonStyle(.plain)
-            .textCase(nil)
-            .accessibilityLabel("\(chip?.name ?? "") \(chip?.count ?? 0) 谱")
-            .accessibilityValue(collapsed ? "已折叠" : "已展开")
+            .frame(maxWidth: .infinity, minHeight: 32)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
+        .listRowBackground(Color(.secondarySystemGroupedBackground).overlay(tint.opacity(0.07)))
+        .accessibilityLabel("\(chip?.name ?? "") \(chip?.count ?? 0) 谱")
+        .accessibilityValue(collapsed ? "已折叠" : "已展开")
+
+        if !collapsed {
+            ForEach(rowCache.rows(levelIndex: state.levelIndex, group: group) {
+                level.rowsForGroup(group)
+            }) { row in
+                NavigationLink {
+                    SongDetailView(user: user, maiSong: row.maiSong, chuSong: row.chuSong, initialLevelIndex: row.levelIndex)
+                } label: {
+                    songRow(row)
+                }
+                .listRowInsets(EdgeInsets(top: 8, leading: 28, bottom: 8, trailing: 16))
+            }
         }
     }
 
