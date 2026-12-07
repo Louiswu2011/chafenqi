@@ -32,7 +32,7 @@ struct RootView: View {
                 }
             } else if (user.didLogin) {
                 TabView(selection: $currentTab) {
-                    NavigationView {
+                    NavigationStack {
                         HomeView(user: user, refreshToken: refreshToken)
                     }
                     .tabItem {
@@ -40,7 +40,6 @@ struct RootView: View {
                         Text("主页")
                     }
                     .tag(RootTab.home)
-                    .navigationViewStyle(.stack)
                     
                     NavigationStack {
                         UpdaterRootView(user: user)

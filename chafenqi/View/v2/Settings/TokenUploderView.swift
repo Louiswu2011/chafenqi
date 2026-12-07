@@ -43,24 +43,20 @@ struct TokenUploderView: View {
                 Text("登录水鱼网")
             }
             
-            Section {
-                Button {
-                    guard !username.isEmpty && !password.isEmpty else {
-                        let emptyToast = AlertToast(displayMode: .hud, type: .error(.red), title: "用户名或密码不能为空")
-                        alertToast.toast = emptyToast
-                        return
-                    }
-                    Task {
-                        await fetchToken()
-                    }
-                } label: {
-                    Text("获取 Token")
+            SettingsPrimaryButtonSection(theme: theme, isLoading: fetching, action: {
+                guard !username.isEmpty && !password.isEmpty else {
+                    let emptyToast = AlertToast(displayMode: .hud, type: .error(.red), title: "用户名或密码不能为空")
+                    alertToast.toast = emptyToast
+                    return
                 }
-                .buttonStyle(SettingsPrimaryButtonStyle(theme: theme, isLoading: fetching))
-                .disabled(fetching)
-                .listRowInsets(EdgeInsets())
-                .listRowBackground(Color.clear)
-                
+                Task {
+                    await fetchToken()
+                }
+            }) {
+                Text("获取 Token")
+            }
+
+            Section {
                 Button {
                     testing = true
                     Task {
@@ -93,6 +89,7 @@ struct TokenUploderView: View {
             }
         }
         .listStyle(.insetGrouped)
+        .environment(\.defaultMinListRowHeight, 48)
         .navigationTitle("水鱼网账号")
         .navigationBarTitleDisplayMode(.inline)
         .toast(isPresenting: $alertToast.show, duration: 1, tapToDismiss: true) {

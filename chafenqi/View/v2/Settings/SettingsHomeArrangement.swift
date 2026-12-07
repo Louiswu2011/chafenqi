@@ -28,6 +28,7 @@ struct SettingsHomeArrangement: View {
             }
         }
         .environment(\.editMode, .constant(.active))
+        .environment(\.defaultMinListRowHeight, 48)
         .navigationTitle("主页排序")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {

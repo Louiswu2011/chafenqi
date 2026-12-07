@@ -89,6 +89,7 @@ struct Settings: View {
             }
         }
         .listStyle(.insetGrouped)
+        .environment(\.defaultMinListRowHeight, 48)
         .navigationTitle("设置")
         .navigationBarTitleDisplayMode(.large)
         .toolbar {
@@ -134,8 +135,8 @@ struct Settings: View {
         } message: {
             Text("当前版本为：Build \(bundleBuildNumber)\n最新版本为：Build \(latestBuild ?? 0)\n是否前往更新？")
         }
-        .sheet(isPresented: $showingMiniGame) {
-            NavigationStack { ClickGameView() }
+        .navigationDestination(isPresented: $showingMiniGame) {
+            ClickGameView()
         }
         .onAppear {
             if user.remoteOptions.fishToken.isEmpty {
@@ -379,8 +380,6 @@ private struct SettingsAttendanceSection: View {
                 focus: focus, field: .chunithm)
         } header: {
             Text("出勤记录")
-        } footer: {
-            Text("用于出勤记录估算单次及累计消费，留空默认按 ¥1.0 / 曲计算。")
         }
     }
 }
@@ -494,7 +493,7 @@ private struct SettingsAdvancedSection: View {
             #endif
             Button(role: .destructive, action: onReloadSongs) {
                 SettingsRowLabel(
-                    title: "刷新歌曲列表", subtitle: "将重新拉取全量曲目数据",
+                    title: "刷新歌曲列表",
                     systemName: "arrow.clockwise", color: SettingsBadgeColor.red)
                     .contentShape(Rectangle())
             }
@@ -505,42 +504,46 @@ private struct SettingsAdvancedSection: View {
     }
 }
 
+/// Two sibling `List` rows: the title row never moves, the full token row is inserted/removed by the list.
 private struct SettingsTokenRow: View {
     let token: String
     let onCopy: () -> Void
     @State private var expanded = false
+    @State private var copyCount = 0
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Button {
-                withAnimation(.snappy) { expanded.toggle() }
-            } label: {
-                HStack {
-                    SettingsRowLabel(title: "查分器 Token", systemName: "key.fill", color: SettingsBadgeColor.slate)
-                    if !expanded {
-                        Spacer(minLength: 8)
-                        Text(SettingsLogic.maskToken(token))
-                            .font(.footnote.monospaced())
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                    }
-                }
-                .contentShape(Rectangle())
-            }
-            .foregroundStyle(.primary)
-            if expanded {
-                Text(token)
-                    .font(.caption.monospaced())
-                    .textSelection(.enabled)
+        HStack {
+            SettingsRowLabel(title: "查分器 Token", systemName: "key.fill", color: SettingsBadgeColor.slate)
+            if !expanded {
+                Spacer(minLength: 8)
+                Text(SettingsLogic.maskToken(token))
+                    .font(.footnote.monospaced())
                     .foregroundStyle(.secondary)
-                HStack(spacing: 12) {
-                    Button("复制 Token", action: onCopy)
-                    Button("隐藏") { withAnimation(.snappy) { expanded = false } }
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
+                    .lineLimit(1)
             }
         }
+        .contentShape(Rectangle())
+        .onTapGesture { withAnimation(.snappy) { expanded.toggle() } }
+        .onLongPressGesture(minimumDuration: 0.5) { copy() }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction(named: "复制 Token") { copy() }
+        .sensoryFeedback(.success, trigger: copyCount)
+
+        if expanded {
+            Text(token)
+                .font(.caption.monospaced())
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+                .onLongPressGesture(minimumDuration: 0.5) { copy() }
+                .accessibilityAction(named: "复制 Token") { copy() }
+        }
+    }
+
+    private func copy() {
+        onCopy()
+        copyCount += 1
     }
 }
 

@@ -67,6 +67,7 @@ struct SettingsRowLabel: View {
                     .lineLimit(1)
             }
         }
+        .padding(.vertical, 2)
     }
 }
 
@@ -96,13 +97,23 @@ struct SettingsExternalLinkRow: View {
 // MARK: - Capsules
 
 struct SettingsProCapsule: View {
+    private static let foreground = Color(UIColor { trait in
+        trait.userInterfaceStyle == .dark
+            ? UIColor(red: 1.0, green: 0.82, blue: 0.40, alpha: 1)       // #FFD166
+            : UIColor(red: 0.549, green: 0.361, blue: 0.0, alpha: 1)     // #8C5C00
+    })
+    private static let background = Color(UIColor { trait in
+        let gold = UIColor(red: 0.96, green: 0.77, blue: 0.30, alpha: 1)
+        return gold.withAlphaComponent(trait.userInterfaceStyle == .dark ? 0.28 : 0.22)
+    })
+
     var body: some View {
         Text("PRO")
             .font(.caption2.weight(.bold))
-            .foregroundStyle(Color(red: 0.55, green: 0.36, blue: 0.0))
+            .foregroundStyle(Self.foreground)
             .padding(.horizontal, 7)
             .padding(.vertical, 2)
-            .background(Color(red: 0.96, green: 0.77, blue: 0.30).opacity(0.35), in: Capsule())
+            .background(Self.background, in: Capsule())
             .accessibilityLabel("PRO 会员")
     }
 }
@@ -166,6 +177,27 @@ struct SettingsPrimaryButtonStyle: ButtonStyle {
                 in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             .opacity(isEnabled ? (configuration.isPressed ? 0.85 : 1) : 0.45)
         }
+    }
+}
+
+/// A full-width primary button in its own `List` section, so it keeps a gap from the input card above
+/// and lines up with the card edges.
+struct SettingsPrimaryButtonSection<Label: View>: View {
+    let theme: SongGameTheme
+    var isLoading = false
+    var isDisabled = false
+    let action: () -> Void
+    @ViewBuilder let label: Label
+
+    var body: some View {
+        Section {
+            Button(action: action) { label }
+                .buttonStyle(SettingsPrimaryButtonStyle(theme: theme, isLoading: isLoading))
+                .disabled(isDisabled || isLoading)
+                .listRowInsets(EdgeInsets())
+                .listRowBackground(Color.clear)
+        }
+        .listSectionSpacing(12)
     }
 }
 

@@ -34,15 +34,14 @@ struct UserLinkOptionView: View {
 
             Section {
                 QQInputRow(text: $bind, focused: $inputFocused, errorMessage: validationMessage)
-                Button(action: uploadOptions) {
-                    Text(currentQQ.isEmpty ? "绑定 QQ 号" : "更新绑定 QQ 号")
-                }
-                .buttonStyle(SettingsPrimaryButtonStyle(theme: theme, isLoading: isUploading))
-                .disabled(isUploading)
-                .listRowInsets(EdgeInsets())
-                .listRowBackground(Color.clear)
             } header: {
                 Text(currentQQ.isEmpty ? "绑定 QQ 号" : "更换 QQ 号")
+            }
+
+            SettingsPrimaryButtonSection(
+                theme: theme, isLoading: isUploading, action: uploadOptions
+            ) {
+                Text(currentQQ.isEmpty ? "绑定 QQ 号" : "更新绑定 QQ 号")
             }
 
             Section {
@@ -59,6 +58,7 @@ struct UserLinkOptionView: View {
             }
         }
         .listStyle(.insetGrouped)
+        .environment(\.defaultMinListRowHeight, 48)
         .navigationTitle("账号关联")
         .navigationBarTitleDisplayMode(.inline)
         .toast(isPresenting: $alertToast.show) {

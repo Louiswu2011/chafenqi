@@ -98,6 +98,7 @@ struct SettingsChartPreviewView: View {
                 Text("已缓存的谱面与音频将被删除，之后打开预览时会重新下载。")
             }
         }
+        .environment(\.defaultMinListRowHeight, 48)
         .navigationTitle("谱面预览")
         .navigationBarTitleDisplayMode(.inline)
         .alert("删除皮肤包？", isPresented: $confirmDeleteSkin) {

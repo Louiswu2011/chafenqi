@@ -29,15 +29,13 @@ struct RedeemView: View {
 
             Section {
                 RedeemCodeField(code: $code, focused: $codeFocused, errorMessage: errorMessage)
-                Button {
-                    Task { await verify() }
-                } label: {
-                    Text("兑换")
-                }
-                .buttonStyle(SettingsPrimaryButtonStyle(theme: theme, isLoading: isVerifying))
-                .disabled(isVerifying || code.isEmpty)
-                .listRowInsets(EdgeInsets())
-                .listRowBackground(Color.clear)
+            }
+
+            SettingsPrimaryButtonSection(
+                theme: theme, isLoading: isVerifying, isDisabled: code.isEmpty,
+                action: { Task { await verify() } }
+            ) {
+                Text("兑换")
             }
 
             Section {
@@ -55,6 +53,7 @@ struct RedeemView: View {
             }
         }
         .listStyle(.insetGrouped)
+        .environment(\.defaultMinListRowHeight, 48)
         .navigationTitle(user.isPremium ? "续费会员" : "兑换会员")
         .navigationBarTitleDisplayMode(.inline)
         .toast(isPresenting: $toastModel.show, duration: 1, tapToDismiss: true) {
