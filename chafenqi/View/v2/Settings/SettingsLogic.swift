@@ -93,4 +93,17 @@ enum SettingsLogic {
             format: "上次更新：%04d-%02d-%02d %02d:%02d",
             c.year ?? 0, c.month ?? 0, c.day ?? 0, c.hour ?? 0, c.minute ?? 0)
     }
+
+    // MARK: Logs
+
+    /// `yyyy-MM-dd HH:mm:ss`，用日历分量拼接，不创建 DateFormatter。
+    static func logTimestamp(_ timestamp: TimeInterval, timeZone: TimeZone = .current) -> String {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        let c = calendar.dateComponents(
+            [.year, .month, .day, .hour, .minute, .second], from: Date(timeIntervalSince1970: timestamp))
+        return String(
+            format: "%04d-%02d-%02d %02d:%02d:%02d",
+            c.year ?? 0, c.month ?? 0, c.day ?? 0, c.hour ?? 0, c.minute ?? 0, c.second ?? 0)
+    }
 }

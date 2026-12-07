@@ -8,57 +8,108 @@
 import SwiftUI
 
 struct SponsorView: View {
-    @State var sponsorList: [String] = []
-    
+    private enum Phase {
+        case loading, loaded, failed
+    }
+
+    @State private var sponsors: [String] = []
+    @State private var phase = Phase.loading
+    @State private var expanded = false
+    @State private var reloadToken = 0
+
     var body: some View {
-        VStack {
-            Form {
-                Section {
-                    TextInfoView(text: "SoreHait", info: "代码级指导")
-                    TextInfoView(text: "bakapiano", info: "国服代理传分方案")
-                    TextInfoView(text: "Diving-Fish", info: "数据支持")
-                    TextInfoView(text: "sdvx.in", info: "中二侧谱面数据")
-                } header: {
-                    Text("技术支持")
-                }
-                
-                Section {
-                    TextInfoView(text: "0Shu", info: "App图标设计")
-                    TextInfoView(text: "C.C.Duck", info: "配色方案")
-                } header: {
-                    Text("美术支持")
-                }
-                
-                Section {
-                    ForEach(sponsorList.unique, id: \.self) { sponsor in
-                        Text(sponsor)
-                    }
-                } header: {
-                    Text("爱发电赞助人员")
-                } footer: {
-                    Text("排名不分先后，默认显示爱发电昵称")
-                }
+        List {
+            Section("技术支持") {
+                LabeledContent("SoreHait", value: "代码级指导")
+                LabeledContent("bakapiano", value: "国服代理传分方案")
+                LabeledContent("Diving-Fish", value: "数据支持")
+                LabeledContent("sdvx.in", value: "中二侧谱面数据")
             }
+            .fontWeight(.semibold)
+
+            Section("美术支持") {
+                LabeledContent("0Shu", value: "App 图标设计")
+                LabeledContent("C.C.Duck", value: "配色方案")
+            }
+            .fontWeight(.semibold)
+
+            sponsorSection
         }
         .navigationTitle("鸣谢")
         .navigationBarTitleDisplayMode(.inline)
-        .task {
-            do {
-                let request = URLRequest(url: URL(string: "\(CFQServer.serverAddress)api/stat/sponsor")!)
-                let (data, _) = try await URLSession.shared.data(for: request)
-                sponsorList = try JSONDecoder().decode(Array<String>.self, from: data)
-                sponsorList.reverse()
-            } catch {
-                guard !Task.isCancelled else { return }
-                print(error)
-                sponsorList.append("加载出错")
+        .task(id: reloadToken) { await load() }
+    }
+
+    @ViewBuilder
+    private var sponsorSection: some View {
+        Section {
+            switch phase {
+            case .loading:
+                ProgressView()
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 8)
+            case .failed:
+                HStack {
+                    Label("名单加载失败", systemImage: "exclamationmark.triangle")
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Button("重试") {
+                        phase = .loading
+                        reloadToken += 1
+                    }
+                    .buttonStyle(.borderless)
+                }
+            case .loaded:
+                SponsorFlowLayout(spacing: 8) {
+                    ForEach(SponsorLogic.visible(sponsors, expanded: expanded), id: \.self) { name in
+                        Text(name)
+                            .font(.subheadline)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 6)
+                            .background(.fill.tertiary, in: Capsule())
+                    }
+                }
+                .padding(.vertical, 4)
+                if SponsorLogic.canCollapse(sponsors) {
+                    Button {
+                        withAnimation(.snappy) { expanded.toggle() }
+                    } label: {
+                        Text(expanded ? "收起部分名单" : "展开全部 \(sponsors.count) 位赞助者")
+                            .frame(maxWidth: .infinity)
+                    }
+                }
             }
+        } header: {
+            HStack {
+                Text("爱发电赞助人员")
+                Spacer()
+                if phase == .loaded {
+                    Text("共 \(sponsors.count) 位").monospacedDigit()
+                }
+            }
+        } footer: {
+            Text("排名不分先后，默认显示爱发电昵称。")
+        }
+    }
+
+    private func load() async {
+        guard let url = URL(string: "\(CFQServer.serverAddress)api/stat/sponsor") else {
+            phase = .failed
+            return
+        }
+        do {
+            let (data, _) = try await URLSession.shared.data(from: url)
+            let raw = try JSONDecoder().decode([String].self, from: data)
+            guard !Task.isCancelled else { return }
+            sponsors = SponsorLogic.prepare(raw)
+            phase = .loaded
+        } catch {
+            guard !Task.isCancelled else { return }
+            phase = .failed
         }
     }
 }
 
-struct SponsorView_Previews: PreviewProvider {
-    static var previews: some View {
-        SponsorView()
-    }
+#Preview {
+    NavigationStack { SponsorView() }
 }

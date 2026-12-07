@@ -22,6 +22,7 @@
 		CF0A00012D00000100AAAA08 /* ChartPlayer in Resources */ = {isa = PBXBuildFile; fileRef = CF0A00012D00000100AAAA07 /* ChartPlayer */; };
 		CF0A00012D00000100AAAA02 /* MaimaiChartPreviewTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF0A00012D00000100AAAA01 /* MaimaiChartPreviewTests.swift */; };
 		CF0A00012D00000100AAAA12 /* MaimaiPreviewResourceStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF0A00012D00000100AAAA11 /* MaimaiPreviewResourceStore.swift */; };
+		CF0B030000000000000000A2 /* MaimaiPreviewResourceStore+Storage.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF0B030000000000000000A1 /* MaimaiPreviewResourceStore+Storage.swift */; };
 		CF0A00012D00000100AAAA14 /* MaimaiPreviewResourceStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF0A00012D00000100AAAA13 /* MaimaiPreviewResourceStoreTests.swift */; };
 		CF7BF8BD273CA68DEE879F27 /* DaysSinceLastPlayedTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF7AF8BD273CA68DEE879F27 /* DaysSinceLastPlayedTests.swift */; };
 		CF7B1F7A8CD12A0377536011 /* GameDataFetchTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF7A1F7A8CD12A0377536011 /* GameDataFetchTests.swift */; };
@@ -177,6 +178,7 @@
 		BF9E52132A77E336008D7C01 /* WidgetOptionPickers.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF9E52122A77E336008D7C01 /* WidgetOptionPickers.swift */; };
 		BFA006CB2C1D97AD00BC4BC2 /* SongStatsDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BFA006CA2C1D97AD00BC4BC2 /* SongStatsDetailView.swift */; };
 		BFA133262A7556ED00593C7B /* ClickGameView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BFA133252A7556ED00593C7B /* ClickGameView.swift */; };
+		CF0B050000000000000000A2 /* ClickGameLogic.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF0B050000000000000000A1 /* ClickGameLogic.swift */; };
 		BFA3190C2A02ED140042B5FB /* CFQData.swift in Sources */ = {isa = PBXBuildFile; fileRef = BFA3190B2A02ED140042B5FB /* CFQData.swift */; };
 		BFAF5E8E296F25F100A0B771 /* CachedAsyncImage in Frameworks */ = {isa = PBXBuildFile; productRef = BFAF5E8D296F25F100A0B771 /* CachedAsyncImage */; };
 		BFB2C2292D281A35003D84EA /* TeamLeaderboardPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = BFB2C2282D281A35003D84EA /* TeamLeaderboardPage.swift */; };
@@ -303,9 +305,17 @@
 		AA0000000000000000000B02 /* ProxyToggleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000F02 /* ProxyToggleTests.swift */; };
 		CF0200000000000000000003 /* SettingsComponents.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF0200000000000000000002 /* SettingsComponents.swift */; };
 		CF0200000000000000000005 /* SettingsLogic.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF0200000000000000000004 /* SettingsLogic.swift */; };
+		CF0B100000000000000000A2 /* SettingsChartPreviewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF0B100000000000000000A1 /* SettingsChartPreviewModel.swift */; };
+		CF0B090000000000000000A2 /* SponsorFlowLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF0B090000000000000000A1 /* SponsorFlowLayout.swift */; };
+		CF0B080000000000000000A2 /* SponsorLogic.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF0B080000000000000000A1 /* SponsorLogic.swift */; };
+		CF0B070000000000000000A2 /* LogRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF0B070000000000000000A1 /* LogRow.swift */; };
+		CF0B060000000000000000A2 /* LogFilter.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF0B060000000000000000A1 /* LogFilter.swift */; };
+		CF0B040000000000000000A2 /* HomeArrangementLogic.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF0B040000000000000000A1 /* HomeArrangementLogic.swift */; };
 		CF0200000000000000000007 /* SettingsChartPreviewView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF0200000000000000000006 /* SettingsChartPreviewView.swift */; };
 		CF0200000000000000000009 /* CFQPersistentData+UpdateTime.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF0200000000000000000008 /* CFQPersistentData+UpdateTime.swift */; };
 		CF020000000000000000000B /* SettingsRedesignTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF020000000000000000000A /* SettingsRedesignTests.swift */; };
+		CF0B020000000000000000A2 /* MaimaiPreviewStorageTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF0B020000000000000000A1 /* MaimaiPreviewStorageTests.swift */; };
+		CF0B010000000000000000A2 /* SettingsBatchBTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF0B010000000000000000A1 /* SettingsBatchBTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -385,6 +395,7 @@
 		CF0A00012D00000100AAAA05 /* MaimaiChartPreviewView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MaimaiChartPreviewView.swift; sourceTree = "<group>"; };
 		CF0A00012D00000100AAAA07 /* ChartPlayer */ = {isa = PBXFileReference; lastKnownFileType = folder; path = Resources/ChartPlayer; sourceTree = "<group>"; };
 		CF0A00012D00000100AAAA11 /* MaimaiPreviewResourceStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MaimaiPreviewResourceStore.swift; sourceTree = "<group>"; };
+		CF0B030000000000000000A1 /* MaimaiPreviewResourceStore+Storage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MaimaiPreviewResourceStore+Storage.swift"; sourceTree = "<group>"; };
 		CF0A00012D00000100AAAA13 /* MaimaiPreviewResourceStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MaimaiPreviewResourceStoreTests.swift; sourceTree = "<group>"; };
 		CF0A00012D00000100AAAA01 /* MaimaiChartPreviewTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MaimaiChartPreviewTests.swift; sourceTree = "<group>"; };
 		CF7AF8BD273CA68DEE879F27 /* DaysSinceLastPlayedTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DaysSinceLastPlayedTests.swift; sourceTree = "<group>"; };
@@ -515,6 +526,7 @@
 		BF9E52122A77E336008D7C01 /* WidgetOptionPickers.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetOptionPickers.swift; sourceTree = "<group>"; };
 		BFA006CA2C1D97AD00BC4BC2 /* SongStatsDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SongStatsDetailView.swift; sourceTree = "<group>"; };
 		BFA133252A7556ED00593C7B /* ClickGameView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClickGameView.swift; sourceTree = "<group>"; };
+		CF0B050000000000000000A1 /* ClickGameLogic.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClickGameLogic.swift; sourceTree = "<group>"; };
 		BFA3190B2A02ED140042B5FB /* CFQData.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CFQData.swift; sourceTree = "<group>"; };
 		BFB2C2282D281A35003D84EA /* TeamLeaderboardPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TeamLeaderboardPage.swift; sourceTree = "<group>"; };
 		BFB3846F2A7BBB38005109EB /* ScreenshotMaker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenshotMaker.swift; sourceTree = "<group>"; };
@@ -627,9 +639,17 @@
 		AA0000000000000000000F02 /* ProxyToggleTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProxyToggleTests.swift; sourceTree = "<group>"; };
 		CF0200000000000000000002 /* SettingsComponents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsComponents.swift; sourceTree = "<group>"; };
 		CF0200000000000000000004 /* SettingsLogic.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsLogic.swift; sourceTree = "<group>"; };
+		CF0B100000000000000000A1 /* SettingsChartPreviewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsChartPreviewModel.swift; sourceTree = "<group>"; };
+		CF0B090000000000000000A1 /* SponsorFlowLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SponsorFlowLayout.swift; sourceTree = "<group>"; };
+		CF0B080000000000000000A1 /* SponsorLogic.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SponsorLogic.swift; sourceTree = "<group>"; };
+		CF0B070000000000000000A1 /* LogRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LogRow.swift; sourceTree = "<group>"; };
+		CF0B060000000000000000A1 /* LogFilter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LogFilter.swift; sourceTree = "<group>"; };
+		CF0B040000000000000000A1 /* HomeArrangementLogic.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeArrangementLogic.swift; sourceTree = "<group>"; };
 		CF0200000000000000000006 /* SettingsChartPreviewView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsChartPreviewView.swift; sourceTree = "<group>"; };
 		CF0200000000000000000008 /* CFQPersistentData+UpdateTime.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CFQPersistentData+UpdateTime.swift"; sourceTree = "<group>"; };
 		CF020000000000000000000A /* SettingsRedesignTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsRedesignTests.swift; sourceTree = "<group>"; };
+		CF0B020000000000000000A1 /* MaimaiPreviewStorageTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MaimaiPreviewStorageTests.swift; sourceTree = "<group>"; };
+		CF0B010000000000000000A1 /* SettingsBatchBTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsBatchBTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -1012,6 +1032,7 @@
 			isa = PBXGroup;
 			children = (
 				BFA133252A7556ED00593C7B /* ClickGameView.swift */,
+				CF0B050000000000000000A1 /* ClickGameLogic.swift */,
 			);
 			path = Easter;
 			sourceTree = "<group>";
@@ -1163,6 +1184,7 @@
 				CF0A00012D00000100AAAA03 /* MaimaiChartPreviewModel.swift */,
 				CF0A00012D00000100AAAA05 /* MaimaiChartPreviewView.swift */,
 				CF0A00012D00000100AAAA11 /* MaimaiPreviewResourceStore.swift */,
+				CF0B030000000000000000A1 /* MaimaiPreviewResourceStore+Storage.swift */,
 				CF0A0001E0512AA85C15403D /* MaimaiSkinZip.swift */,
 				BF57F3772A3EB0CB00E9BE6A /* SongEntryListView.swift */,
 			);
@@ -1199,6 +1221,12 @@
 			children = (
 				CF0200000000000000000006 /* SettingsChartPreviewView.swift */,
 				CF0200000000000000000004 /* SettingsLogic.swift */,
+				CF0B100000000000000000A1 /* SettingsChartPreviewModel.swift */,
+				CF0B090000000000000000A1 /* SponsorFlowLayout.swift */,
+				CF0B080000000000000000A1 /* SponsorLogic.swift */,
+				CF0B070000000000000000A1 /* LogRow.swift */,
+				CF0B060000000000000000A1 /* LogFilter.swift */,
+				CF0B040000000000000000A1 /* HomeArrangementLogic.swift */,
 				CF0200000000000000F00001 /* Components */,
 				BF9E520D2A77E255008D7C01 /* Widget */,
 				BFB57B752A62F742007DA4BC /* User */,
@@ -1310,6 +1338,8 @@
 			isa = PBXGroup;
 			children = (
 				CF020000000000000000000A /* SettingsRedesignTests.swift */,
+				CF0B020000000000000000A1 /* MaimaiPreviewStorageTests.swift */,
+				CF0B010000000000000000A1 /* SettingsBatchBTests.swift */,
 				BFF353D129681F8E001392E5 /* chafenqiTests.swift */,
 				CF0A00012D00000100AAAA01 /* MaimaiChartPreviewTests.swift */,
 				CF0A00012D00000100AAAA13 /* MaimaiPreviewResourceStoreTests.swift */,
@@ -1834,6 +1864,12 @@
 				CF0200000000000000000009 /* CFQPersistentData+UpdateTime.swift in Sources */,
 				CF0200000000000000000007 /* SettingsChartPreviewView.swift in Sources */,
 				CF0200000000000000000005 /* SettingsLogic.swift in Sources */,
+				CF0B100000000000000000A2 /* SettingsChartPreviewModel.swift in Sources */,
+				CF0B090000000000000000A2 /* SponsorFlowLayout.swift in Sources */,
+				CF0B080000000000000000A2 /* SponsorLogic.swift in Sources */,
+				CF0B070000000000000000A2 /* LogRow.swift in Sources */,
+				CF0B060000000000000000A2 /* LogFilter.swift in Sources */,
+				CF0B040000000000000000A2 /* HomeArrangementLogic.swift in Sources */,
 				CF0200000000000000000003 /* SettingsComponents.swift in Sources */,
 				671F3B0D2A413E7B002D6C8F /* UpdaterQRCodeView.swift in Sources */,
 				BFE0759D2A0781E9005248A6 /* HomeView.swift in Sources */,
@@ -1849,6 +1885,7 @@
 				CF0A00012D00000100AAAA04 /* MaimaiChartPreviewModel.swift in Sources */,
 				CF0A00012D00000100AAAA06 /* MaimaiChartPreviewView.swift in Sources */,
 				CF0A00012D00000100AAAA12 /* MaimaiPreviewResourceStore.swift in Sources */,
+				CF0B030000000000000000A2 /* MaimaiPreviewResourceStore+Storage.swift in Sources */,
 				CF0A00015FF8EF9CE0F94207 /* MaimaiSkinZip.swift in Sources */,
 				BFCA383229770851008E30F1 /* CFQError.swift in Sources */,
 				BFEF66EB2D22CF2A00E6D263 /* TeamSettingsPage.swift in Sources */,
@@ -2003,6 +2040,7 @@
 				BFF58B172D1BCF2A00AD1BE1 /* TeamMemberView.swift in Sources */,
 				6786F0B32A3C631300CE90C2 /* TextInfoView.swift in Sources */,
 				BFA133262A7556ED00593C7B /* ClickGameView.swift in Sources */,
+				CF0B050000000000000000A2 /* ClickGameLogic.swift in Sources */,
 				BF533C9829BF093C003409AB /* Comment.swift in Sources */,
 				677004212A20B9E6005BB69A /* RedeemView.swift in Sources */,
 				BFFB52772C2FEE63006FBA68 /* LeaderboardView.swift in Sources */,
@@ -2019,6 +2057,8 @@
 			buildActionMask = 2147483647;
 			files = (
 				CF020000000000000000000B /* SettingsRedesignTests.swift in Sources */,
+				CF0B020000000000000000A2 /* MaimaiPreviewStorageTests.swift in Sources */,
+				CF0B010000000000000000A2 /* SettingsBatchBTests.swift in Sources */,
 				BFF353D229681F8E001392E5 /* chafenqiTests.swift in Sources */,
 				CF0A00012D00000100AAAA02 /* MaimaiChartPreviewTests.swift in Sources */,
 				CF0A00012D00000100AAAA14 /* MaimaiPreviewResourceStoreTests.swift in Sources */,

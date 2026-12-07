@@ -6,118 +6,95 @@
 //
 
 import SwiftUI
+import QuartzCore
 
 struct ClickGameView: View {
-    @GestureState private var isTouching = false
-    
-    @State private var clickCount = 0
-    @State private var size: CGFloat = 40
-    
-    @State private var durations: [TimeInterval] = []
-    @State private var duration: TimeInterval = .infinity
-    @State private var minimumDuration: TimeInterval = .infinity
-    @State private var maximumSpeed: TimeInterval = 0
-    @State private var avgDuration: TimeInterval = .infinity
-    @State private var previousInstant: TimeInterval = 0
-    
-    var minimumClickToActivate = 16
-    
+    @Environment(\.dismiss) private var dismiss
+    @State private var tracker = ClickTapTracker()
+
     var body: some View {
-        ZStack {
-            Color.orange
-            
-            VStack {
-                HStack(alignment: .lastTextBaseline) {
-                    Text("打了")
-                    Text("\(clickCount)")
-                        .bold()
-                        .font(.system(size: size))
-                        .padding(.bottom, 30)
-                    Text("次交")
+        ScrollView {
+            VStack(spacing: 24) {
+                Text("隐藏彩蛋 · 连续点击下方圆形按钮，测试 16 分交互手速")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+
+                tapPad
+
+                HStack(spacing: 12) {
+                    BPMCard(value: tracker.currentBPM, title: "当前 BPM", tint: .primary)
+                    BPMCard(value: tracker.maxBPM, title: "本次最高 BPM", tint: .orange)
                 }
-                HStack(spacing: 80) {
-                    VStack(spacing: 10) {
-                        Text("当前")
-                        Text("\(getCurrentSpeed(), specifier: "%.0f")")
-                            .bold()
-                        Text("BPM下的16分交")
-                            .font(.system(size: 12))
-                    }
-                    VStack(spacing: 10) {
-                        Text("最高")
-                        Text("\(maximumSpeed, specifier: "%.0f")")
-                            .bold()
-                        Text("BPM下的16分交")
-                            .font(.system(size: 12))
-                    }
-                }
-                .padding(.horizontal, 30)
-                Button {
-                    fatalError("Crashed by design.")
-                } label: {
-                    Text("别按我")
-                }
-                .padding(.top)
+
+                Text("连续点击满 \(ClickGameLogic.window + 1) 次开始估算 BPM，停顿超过 \(Int(ClickTapTracker.resetGap)) 秒自动重置")
+                    .font(.caption)
+                    .foregroundStyle(.tertiary)
+                    .multilineTextAlignment(.center)
+            }
+            .padding(16)
+        }
+        .background(Color(.systemGroupedBackground))
+        .navigationTitle("16 分交互测速")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarLeading) {
+                Button("完成") { dismiss() }
+            }
+            ToolbarItem(placement: .topBarTrailing) {
+                Button("归零") { tracker.reset() }
             }
         }
-        .simultaneousGesture(
-            LongPressGesture(minimumDuration: .leastNonzeroMagnitude)
-            .updating($isTouching) { current, state, transaction in
-                onTouchDown()
-            }
-        )
-        .edgesIgnoringSafeArea(.all)
-        .navigationTitle("现在开始打交")
-        .navigationBarTitleDisplayMode(.inline)
         .analyticsScreen(name: "easter_egg_screen")
     }
-    
-    func onTouchDown() {
-        DispatchQueue.main.async {
-            clickCount += 1
-            withAnimation(.interactiveSpring()) {
-                size = min(120, size * 1.01)
-            }
-            
-            let currentInstant = Date().timeIntervalSince1970
-            duration = clickCount <= 1 ? .infinity : currentInstant - previousInstant
-            previousInstant = currentInstant
-            
-            if clickCount > 1 && duration > 5 {
-                resetStats()
-            } else {
-                minimumDuration = min(duration, minimumDuration)
-                
-                if clickCount >= minimumClickToActivate {
-                    maximumSpeed = max(getCurrentSpeed(), maximumSpeed)
-                }
-                if clickCount > 1 {
-                    durations.append(duration)
-                    avgDuration = durations.reduce(0) { $0 + $1 } / Double(durations.count)
-                }
-            }
+
+    private var tapPad: some View {
+        VStack(spacing: 4) {
+            Text("\(tracker.count)")
+                .font(.system(size: 64, weight: .bold, design: .rounded))
+                .monospacedDigit()
+                .contentTransition(.numericText())
+            Text("连续敲击")
+                .font(.subheadline)
         }
-    }
-    
-    func getCurrentSpeed() -> Double {
-        let slice = durations.suffix(minimumClickToActivate)
-        return slice.count < minimumClickToActivate ? 0 : 15 / (slice.reduce(0) { $0 + $1 } / Double(slice.count))
-    }
-    
-    func resetStats() {
-        size = 40
-        durations = []
-        clickCount = 0
-        duration = .infinity
-        minimumDuration = .infinity
-        maximumSpeed = 0
-        avgDuration = .infinity
-        previousInstant = 0
+        .foregroundStyle(.white)
+        .frame(width: 220, height: 220)
+        .background(Color.orange.gradient, in: Circle())
+        .contentShape(Circle())
+        // minimumDuration 0 makes `onPressingChanged(true)` fire on touch down, not on release.
+        .onLongPressGesture(minimumDuration: 0, maximumDistance: 100, perform: {}, onPressingChanged: { pressing in
+            if pressing { tracker.registerTap(at: CACurrentMediaTime()) }
+        })
+        .sensoryFeedback(.impact(weight: .light), trigger: tracker.count)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("敲击区域，已敲击 \(tracker.count) 次")
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction { tracker.registerTap(at: CACurrentMediaTime()) }
     }
 }
 
-struct ClickGameView_Previews: PreviewProvider {
-    static var previews: some View {
-        ClickGameView()
+private struct BPMCard: View {
+    let value: Double
+    let title: LocalizedStringKey
+    let tint: Color
+
+    var body: some View {
+        VStack(spacing: 4) {
+            Text(value, format: .number.precision(.fractionLength(0)))
+                .font(.system(size: 34, weight: .bold, design: .rounded))
+                .monospacedDigit()
+                .foregroundStyle(tint)
+                .contentTransition(.numericText())
+            Text(title)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 16)
+        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
+}
+
+#Preview {
+    NavigationStack { ClickGameView() }
 }
