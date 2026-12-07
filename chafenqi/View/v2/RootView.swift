@@ -59,6 +59,7 @@ struct RootView: View {
                     }
                     .tag(RootTab.songs)
                 }
+                .environment(\.switchRootTab, { tab in currentTab = tab })
                 .toast(isPresenting: $alertToast.show, duration: 5, tapToDismiss: true) {
                     alertToast.toast
                 }

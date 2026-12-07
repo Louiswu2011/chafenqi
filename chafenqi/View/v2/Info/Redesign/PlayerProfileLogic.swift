@@ -166,6 +166,32 @@ enum ProfileDistribution {
         }
     }
 
+    /// Maps the cumulative value reported by `chartAngleSelection` to the slice under it.
+    /// Empty slices are skipped; the very end of the ring belongs to the last non-empty slice.
+    static func slice(atAngleValue value: Double, in slices: [ProfileDistributionSlice]) -> ProfileDistributionSlice? {
+        guard value >= 0 else { return nil }
+        let visible = slices.filter { $0.count > 0 }
+        let total = Double(visible.reduce(0) { $0 + $1.count })
+        guard let last = visible.last, value <= total else { return nil }
+        var end = 0.0
+        for slice in visible {
+            end += Double(slice.count)
+            if value < end { return slice }
+        }
+        return last
+    }
+
+    /// Tapping the selected slice again clears the selection.
+    static func toggledSelection(current: String?, tapped: String) -> String? {
+        current == tapped ? nil : tapped
+    }
+
+    /// A selection only stays valid while a slice of that name still exists (dimension or scope changed).
+    static func validSelection(_ name: String?, in slices: [ProfileDistributionSlice]) -> String? {
+        guard let name, slices.contains(where: { $0.name == name }) else { return nil }
+        return name
+    }
+
     /// Every chart of every song (levels that are empty strings do not exist).
     static func maimaiTotalCharts(songs: [MaimaiSongData]) -> Int {
         songs.reduce(0) { $0 + $1.level.filter { !$0.isEmpty }.count }
@@ -387,6 +413,100 @@ enum ProfileLookup {
 
     static func captain(characters: [UserMaimaiCharacterEntry], captainURL: String) -> UserMaimaiCharacterEntry? {
         party(characters: characters, captainURL: captainURL).first
+    }
+}
+
+// MARK: - Batch B: profile home helpers
+
+enum ProfileHomeLogic {
+    static let chunithmDefaultAvatarURL = "https://chunithm.wahlap.com/mobile/img/71e1e250b22e2f4f.png"
+
+    static func isMaimaiExtraEmpty(_ extra: UserMaimaiExtra) -> Bool {
+        extra.avatars.isEmpty && extra.characters.isEmpty && extra.frames.isEmpty
+            && extra.nameplates.isEmpty && extra.partners.isEmpty && extra.trophies.isEmpty
+    }
+
+    static func isChunithmExtraEmpty(_ extra: UserChunithmExtra) -> Bool {
+        extra.characters.isEmpty && extra.mapIcons.isEmpty && extra.nameplates.isEmpty
+            && extra.skills.isEmpty && extra.tickets.isEmpty && extra.trophies.isEmpty
+    }
+
+    /// `当前：xxx`; nil (no row subtitle) when nothing is equipped.
+    static func currentSubtitle(_ name: String?) -> String? {
+        guard let trimmed = name?.trimmingCharacters(in: .whitespacesAndNewlines), !trimmed.isEmpty else { return nil }
+        return "当前：\(trimmed)"
+    }
+
+    static func captainSubtitle(name: String?, level: String?) -> String? {
+        guard let name = name?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty else { return nil }
+        let levelText = levelText(level ?? "")
+        return levelText.isEmpty ? "队长：\(name)" : "队长：\(name) · \(levelText)"
+    }
+
+    /// `312` / `Lv.312` / `lv 312` -> `Lv.312`; blank stays blank.
+    static func levelText(_ raw: String) -> String {
+        var text = raw.trimmingCharacters(in: .whitespaces)
+        if text.lowercased().hasPrefix("lv") {
+            text = String(text.dropFirst(2)).trimmingCharacters(in: CharacterSet(charactersIn: ". ").union(.whitespaces))
+        }
+        return text.isEmpty ? "" : "Lv.\(text)"
+    }
+
+    static func chunithmAvatarURL(_ raw: String) -> String {
+        raw.isEmpty ? chunithmDefaultAvatarURL : raw
+    }
+
+    static func chunithmRatingText(_ rating: Double) -> String {
+        String(format: "%.2f", rating)
+    }
+
+    static func maimaiMaxRatingSubtitle(_ maxRating: Int) -> String? {
+        maxRating > 0 ? "最高 \(ProfileFormat.grouped(maxRating))" : nil
+    }
+
+    static func chunithmMaxRatingSubtitle(_ maxRating: Double) -> String? {
+        maxRating > 0 ? "最高 \(chunithmRatingText(maxRating))" : nil
+    }
+
+    static func overpowerText(raw: Double, percent: Double) -> (value: String, percent: String) {
+        (String(format: "%.2f", raw), String(format: "%.2f%%", percent))
+    }
+
+    static func expProgressText(_ fraction: Double) -> String {
+        "升级进度 \(Int((fraction * 100).rounded()))%"
+    }
+
+    static func catalogSubtitle(total: Int) -> String? {
+        total > 0 ? "全曲库 \(ProfileFormat.grouped(total)) 谱" : nil
+    }
+
+    static func ticketRowTexts(_ tickets: [UserChunithmTicketEntry]) -> (subtitle: String?, trailing: String) {
+        let summary = ProfileCollectionLogic.ticketSummary(tickets)
+        return (summary.kinds > 0 ? "\(summary.kinds) 种" : nil, "\(summary.total) 张")
+    }
+
+    struct CurrentTrophy: Equatable {
+        let name: String
+        let rarity: ProfileTrophyRarity
+    }
+
+    /// The name on the player card wins; the rarity comes from the matching trophy entry (normal when unknown).
+    static func maimaiCurrentTrophy(infoName: String, trophies: [UserMaimaiTrophyEntry]) -> CurrentTrophy? {
+        let name = infoName.trimmingCharacters(in: .whitespaces)
+        if !name.isEmpty {
+            let rarity = trophies.first { $0.name == name }.map { ProfileTrophyRarity(rawType: $0.type) } ?? .normal
+            return CurrentTrophy(name: name, rarity: rarity)
+        }
+        return ProfileLookup.currentTrophy(trophies).map {
+            CurrentTrophy(name: $0.name, rarity: ProfileTrophyRarity(rawType: $0.type))
+        }
+    }
+
+    static func chunithmCurrentTrophy(name: String, trophies: [UserChunithmTrophyEntry]) -> CurrentTrophy? {
+        let trimmed = name.trimmingCharacters(in: .whitespaces)
+        guard !trimmed.isEmpty else { return nil }
+        let rarity = trophies.first { $0.name == trimmed }.map { ProfileTrophyRarity(rawType: $0.type) } ?? .normal
+        return CurrentTrophy(name: trimmed, rarity: rarity)
     }
 }
 
