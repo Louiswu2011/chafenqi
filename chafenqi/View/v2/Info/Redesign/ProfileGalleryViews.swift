@@ -1,0 +1,257 @@
+//
+//  ProfileGalleryViews.swift
+//  chafenqi
+//
+//  Template C wide gallery (I4 / I5 / I10) and template D square grid (I13).
+//
+
+import SwiftUI
+
+// MARK: - Template C
+
+struct ProfileGalleryEntry: Identifiable {
+    let id: String
+    let name: String
+    let url: String
+    var description = ""
+    var area = ""
+    let current: Bool
+
+    static func make(name: String, url: String, description: String = "", area: String = "", current: Bool, index: Int) -> ProfileGalleryEntry {
+        ProfileGalleryEntry(
+            id: ProfileCollectionLogic.stableID(name: name, url: url, index: index),
+            name: name, url: url, description: description, area: area, current: current
+        )
+    }
+}
+
+struct ProfileGalleryView: View {
+    let game: ProfileGame
+    let category: String
+    /// Width / height of the artwork (nameplate 3.85, background 2.35).
+    let aspectRatio: CGFloat
+    let entries: [ProfileGalleryEntry]
+
+    @State private var filter = ProfileListFilter()
+    @StateObject private var saver = ProfileImageSaver()
+
+    private var theme: SongGameTheme { game == .maimai ? .maimai : .chunithm }
+
+    private var areas: [String] {
+        ProfileCollectionLogic.areas(entries) { $0.area }.filter { !$0.isEmpty }
+    }
+
+    init(maimaiNameplates list: [UserMaimaiNameplateEntry]) {
+        game = .maimai
+        category = "姓名框"
+        aspectRatio = 3.85
+        entries = list.enumerated().map {
+            .make(name: $1.name, url: $1.url, description: $1.description, area: $1.area, current: $1.current, index: $0)
+        }
+    }
+
+    init(maimaiFrames list: [UserMaimaiFrameEntry]) {
+        game = .maimai
+        category = "背景板"
+        aspectRatio = 2.35
+        entries = list.enumerated().map {
+            .make(name: $1.name, url: $1.url, description: $1.description, area: $1.area, current: $1.current, index: $0)
+        }
+    }
+
+    init(chunithmNameplates list: [UserChunithmNameplateEntry]) {
+        game = .chunithm
+        category = "名牌版"
+        aspectRatio = 3.85
+        entries = list.enumerated().map {
+            .make(name: $1.name, url: $1.url, current: $1.current, index: $0)
+        }
+    }
+
+    var body: some View {
+        let hasDescription = entries.contains { !$0.description.isEmpty }
+        let visible = ProfileGalleryLogic.filtered(entries, filter: filter, area: { $0.area }, fields: { [$0.name, $0.description] })
+        let showsChips = ProfileGalleryLogic.showsAreaChips(areas: areas)
+
+        List {
+            if showsChips {
+                Section {
+                    ProfileChipRow(
+                        options: [ProfileChipOption<String>(title: "全部", count: entries.count, value: nil)]
+                            + areas.map { ProfileChipOption(title: $0, count: nil, value: $0) },
+                        selection: $filter.area,
+                        theme: theme
+                    )
+                }
+                .profileChipRowStyle()
+            } else if !visible.isEmpty {
+                Section {} header: {
+                    Text(ProfileGalleryLogic.header(category: category, count: visible.count))
+                }
+            }
+
+            ForEach(visible) { entry in
+                Section {
+                    ProfileGalleryCard(entry: entry, aspectRatio: aspectRatio, theme: theme, saver: saver)
+                        .listRowInsets(EdgeInsets())
+                }
+            }
+        }
+        .settingsListStyle()
+        .listSectionSpacing(12)
+        .overlay {
+            if visible.isEmpty {
+                ProfileFilterEmptyView(filter: $filter, theme: theme, emptyTitle: "暂无\(category)")
+            }
+        }
+        .searchable(text: $filter.query, prompt: ProfileGalleryLogic.searchPrompt(category: category, hasDescription: hasDescription))
+        .navigationTitle(category)
+        .navigationBarTitleDisplayMode(.inline)
+        .profileToast()
+    }
+}
+
+private struct ProfileGalleryCard: View {
+    let entry: ProfileGalleryEntry
+    let aspectRatio: CGFloat
+    let theme: SongGameTheme
+    @ObservedObject var saver: ProfileImageSaver
+
+    @State private var image: UIImage?
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ProfileRemoteImage(url: URL(string: entry.url), contentMode: .fill, loadedImage: $image)
+                .aspectRatio(aspectRatio, contentMode: .fit)
+                .overlay(alignment: .topTrailing) {
+                    if entry.current {
+                        Text(ProfileGalleryLogic.currentBadge)
+                            .font(.caption.weight(.semibold))
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 4)
+                            .background(.regularMaterial, in: Capsule())
+                            .padding(10)
+                    }
+                }
+                .clipped()
+                .contextMenu {
+                    Button {
+                        saver.save(image)
+                    } label: {
+                        Label("保存到相册", systemImage: "square.and.arrow.down")
+                    }
+                    .disabled(image == nil)
+                }
+
+            HStack(alignment: .center, spacing: 8) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(entry.name)
+                        .font(.subheadline.weight(.semibold))
+                    if let caption = ProfileGalleryLogic.caption(description: entry.description, area: entry.area) {
+                        Text(caption)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+                Button {
+                    saver.save(image)
+                } label: {
+                    Image(systemName: "square.and.arrow.down")
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.borderless)
+                .disabled(image == nil)
+                .accessibilityLabel("保存\(entry.name)到相册")
+            }
+            .padding(.leading, 14)
+            .padding(.trailing, 4)
+            .padding(.vertical, 4)
+        }
+    }
+}
+
+// MARK: - Template D
+
+struct ProfileMapIconGridView: View {
+    let mapIcons: [UserChunithmMapIconEntry]
+
+    @State private var query = ""
+    @State private var preview: ProfilePreviewItem?
+    @Environment(\.colorScheme) private var colorScheme
+
+    private let theme = SongGameTheme.chunithm
+    private let columns = Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .top), count: 3)
+
+    var body: some View {
+        let visible = ProfileCollectionLogic.search(mapIcons, query: query) { [$0.name] }
+
+        ScrollView {
+            if visible.isEmpty {
+                ProfileQueryEmptyView(query: query, emptyTitle: "暂无地图头像")
+                    .padding(.top, 60)
+            } else {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text(ProfileChunithmListLogic.mapIconHeader(count: visible.count))
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 4)
+                    LazyVGrid(columns: columns, spacing: 16) {
+                        ForEach(Array(visible.enumerated()), id: \.offset) { _, icon in
+                            tile(icon)
+                        }
+                    }
+                }
+                .padding(16)
+            }
+        }
+        .background(Color(.systemGroupedBackground))
+        .searchable(text: $query, prompt: "搜索地图头像名称")
+        .navigationTitle("地图头像")
+        .navigationBarTitleDisplayMode(.inline)
+        .sheet(item: $preview) { item in
+            ProfileImagePreviewSheet(item: item, theme: theme)
+        }
+    }
+
+    private func tile(_ icon: UserChunithmMapIconEntry) -> some View {
+        let primary = theme.primaryColor(for: colorScheme)
+        return Button {
+            preview = ProfilePreviewItem(
+                title: icon.name,
+                subtitle: icon.current ? "当前头像" : nil,
+                url: URL(string: icon.url)
+            )
+        } label: {
+            VStack(spacing: 6) {
+                ProfileRemoteImage(url: URL(string: icon.url), contentMode: .fill)
+                    .aspectRatio(1, contentMode: .fit)
+                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .overlay {
+                        if icon.current {
+                            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                .strokeBorder(primary, lineWidth: 2)
+                        }
+                    }
+                    .overlay(alignment: .topTrailing) {
+                        if icon.current {
+                            Image(systemName: "checkmark.circle.fill")
+                                .font(.title3)
+                                .foregroundStyle(theme.primaryButtonForegroundColor(for: colorScheme), primary)
+                                .padding(4)
+                        }
+                    }
+                Text(icon.name)
+                    .font(.caption)
+                    .foregroundStyle(.primary)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.center)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(icon.current ? "\(icon.name)，当前头像" : icon.name)
+    }
+}

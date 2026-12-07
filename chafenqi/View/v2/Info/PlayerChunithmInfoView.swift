@@ -92,13 +92,13 @@ struct PlayerChunithmInfoView: View {
 
             Section {
                 NavigationLink {
-                    InfoCharacterList(characters: extra.characters)
+                    ProfileChunithmCharacterListView(characters: extra.characters)
                 } label: {
                     characterRow(name: info?.charName ?? "", level: charLevel, avatarString: avatarString)
                 }
                 if let currentSkill {
                     NavigationLink {
-                        InfoSkillList(skills: extra.skills)
+                        ProfileChunithmSkillListView(skills: extra.skills)
                     } label: {
                         skillRow(currentSkill)
                     }
@@ -183,7 +183,7 @@ struct PlayerChunithmInfoView: View {
                     color: SettingsBadgeColor.red,
                     trailing: "\(extra.characters.count)"
                 ) {
-                    InfoCharacterList(characters: extra.characters)
+                    ProfileChunithmCharacterListView(characters: extra.characters)
                 }
                 ProfileEntryLink(
                     title: "技能",
@@ -192,7 +192,7 @@ struct PlayerChunithmInfoView: View {
                     color: SettingsBadgeColor.purple,
                     trailing: "\(extra.skills.count)"
                 ) {
-                    InfoSkillList(skills: extra.skills)
+                    ProfileChunithmSkillListView(skills: extra.skills)
                 }
                 ProfileEntryLink(
                     title: "名牌版",
@@ -201,7 +201,7 @@ struct PlayerChunithmInfoView: View {
                     color: SettingsBadgeColor.orange,
                     trailing: "\(extra.nameplates.count)"
                 ) {
-                    InfoChunithmNameplateList(list: extra.nameplates)
+                    ProfileGalleryView(chunithmNameplates: extra.nameplates)
                 }
                 ProfileEntryLink(
                     title: "称号",
@@ -210,7 +210,7 @@ struct PlayerChunithmInfoView: View {
                     color: SettingsBadgeColor.amber,
                     trailing: "\(extra.trophies.count)"
                 ) {
-                    InfoChunithmTrophyList(list: extra.trophies)
+                    ProfileTrophyListView(chunithm: extra.trophies, currentName: trophyName)
                 }
                 ProfileEntryLink(
                     title: "功能票",
@@ -219,7 +219,7 @@ struct PlayerChunithmInfoView: View {
                     color: SettingsBadgeColor.green,
                     trailing: tickets.trailing
                 ) {
-                    InfoChunithmTicketList(tickets: extra.tickets)
+                    ProfileChunithmTicketListView(tickets: extra.tickets)
                 }
                 ProfileEntryLink(
                     title: "地图头像",
@@ -228,7 +228,7 @@ struct PlayerChunithmInfoView: View {
                     color: SettingsBadgeColor.teal,
                     trailing: "\(extra.mapIcons.count)"
                 ) {
-                    InfoChunithmMapIconList(mapIcons: extra.mapIcons)
+                    ProfileMapIconGridView(mapIcons: extra.mapIcons)
                 }
             } header: {
                 Text("收藏品与统计")

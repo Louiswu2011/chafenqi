@@ -123,7 +123,7 @@ struct PlayerMaimaiInfoView: View {
                     color: SettingsBadgeColor.amber,
                     trailing: "\(extra.trophies.count)"
                 ) {
-                    InfoMaimaiTrophyList(list: extra.trophies)
+                    ProfileTrophyListView(maimai: extra.trophies)
                 }
                 ProfileEntryLink(
                     title: "旅行伙伴",
@@ -132,7 +132,7 @@ struct PlayerMaimaiInfoView: View {
                     color: SettingsBadgeColor.red,
                     trailing: "\(extra.characters.count)"
                 ) {
-                    InfoMaimaiCharacterList(list: extra.characters)
+                    ProfileMaimaiPartnerListView(characters: extra.characters)
                 }
                 ProfileEntryLink(
                     title: "姓名框",
@@ -141,7 +141,7 @@ struct PlayerMaimaiInfoView: View {
                     color: SettingsBadgeColor.orange,
                     trailing: "\(extra.nameplates.count)"
                 ) {
-                    InfoMaimaiNameplateList(list: extra.nameplates)
+                    ProfileGalleryView(maimaiNameplates: extra.nameplates)
                 }
                 ProfileEntryLink(
                     title: "背景板",
@@ -150,7 +150,7 @@ struct PlayerMaimaiInfoView: View {
                     color: SettingsBadgeColor.maimai,
                     trailing: "\(extra.frames.count)"
                 ) {
-                    InfoMaimaiFrameList(list: extra.frames)
+                    ProfileGalleryView(maimaiFrames: extra.frames)
                 }
             } header: {
                 Text("收藏品与统计")
@@ -199,7 +199,7 @@ struct PlayerMaimaiInfoView: View {
                 Text("当前旅行伙伴")
                 Spacer()
                 NavigationLink {
-                    InfoMaimaiCharacterList(list: extra.characters)
+                    ProfileMaimaiPartnerListView(characters: extra.characters)
                 } label: {
                     HStack(spacing: 2) {
                         Text("查看全部")
