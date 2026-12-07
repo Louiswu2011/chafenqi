@@ -54,11 +54,6 @@ struct ProfileTrophyListView: View {
         )
 
         List {
-            Section {
-                ProfileChipRow(options: chipOptions, selection: $filter.rarity, theme: theme)
-            }
-            .profileChipRowStyle()
-
             ForEach(sections, id: \.rarity) { section in
                 Section {
                     ForEach(section.items) { item in
@@ -70,7 +65,7 @@ struct ProfileTrophyListView: View {
             }
         }
         .settingsListStyle()
-        .profileChipFirstListSpacing()
+        .profileChipBar { ProfileChipRow(options: chipOptions, selection: $filter.rarity, theme: theme) }
         .scrollContentBackground(.hidden)
         .profileReadableWidth()
         .background(Color(.systemGroupedBackground))

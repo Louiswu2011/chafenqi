@@ -75,26 +75,15 @@ struct ProfileGalleryView: View {
         let showsChips = ProfileGalleryLogic.showsAreaChips(areas: areas)
 
         List {
-            if showsChips {
-                Section {
-                    ProfileChipRow(
-                        options: [ProfileChipOption<String>(title: "全部", count: entries.count, value: nil)]
-                            + areas.map { ProfileChipOption(title: $0, count: nil, value: $0) },
-                        selection: $filter.area,
-                        theme: theme
-                    )
-                }
-                .profileChipRowStyle()
-            } else if !visible.isEmpty {
-                Section {} header: {
-                    Text(ProfileGalleryLogic.header(category: category, count: visible.count))
-                }
-            }
-
-            ForEach(visible) { entry in
+            ForEach(Array(visible.enumerated()), id: \.element.id) { index, entry in
                 Section {
                     ProfileGalleryCard(entry: entry, aspectRatio: aspectRatio, theme: theme, saver: saver)
                         .listRowInsets(EdgeInsets())
+                } header: {
+                    // The count header sits on the first card's section, right under the chip bar / search field.
+                    if index == 0 {
+                        Text(ProfileGalleryLogic.header(category: category, count: visible.count))
+                    }
                 }
             }
         }
@@ -102,7 +91,14 @@ struct ProfileGalleryView: View {
         .scrollContentBackground(.hidden)
         .profileReadableWidth()
         .background(Color(.systemGroupedBackground))
-        .profileChipFirstListSpacing()
+        .profileChipBar(isVisible: showsChips) {
+            ProfileChipRow(
+                options: [ProfileChipOption<String>(title: "全部", count: entries.count, value: nil)]
+                    + areas.map { ProfileChipOption(title: $0, count: nil, value: $0) },
+                selection: $filter.area,
+                theme: theme
+            )
+        }
         .overlay {
             if visible.isEmpty {
                 ProfileFilterEmptyView(filter: $filter, theme: theme, emptyTitle: "暂无\(category)")

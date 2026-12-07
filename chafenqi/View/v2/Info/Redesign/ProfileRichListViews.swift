@@ -98,11 +98,6 @@ struct ProfileMaimaiPartnerListView: View {
         let visible = ProfileMaimaiPartnerLogic.filtered(items, filter: filter)
 
         List {
-            Section {
-                ProfileChipRow(options: chipOptions, selection: $filter.area, theme: theme)
-            }
-            .profileChipRowStyle()
-
             switch sort {
             case .area:
                 ForEach(ProfileMaimaiPartnerLogic.areaSections(visible), id: \.area) { group in
@@ -127,7 +122,7 @@ struct ProfileMaimaiPartnerListView: View {
             }
         }
         .settingsListStyle()
-        .profileChipFirstListSpacing()
+        .profileChipBar { ProfileChipRow(options: chipOptions, selection: $filter.area, theme: theme) }
         .scrollContentBackground(.hidden)
         .profileReadableWidth()
         .background(Color(.systemGroupedBackground))

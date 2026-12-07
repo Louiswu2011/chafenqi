@@ -67,21 +67,29 @@ struct ProfileChipRow<Value: Hashable>: View {
 }
 
 extension View {
-    /// Chip bar as the first, background-less row of a grouped list.
-    func profileChipRowStyle() -> some View {
-        self
-            .listRowInsets(EdgeInsets())
-            .listRowBackground(Color.clear)
+    /// Pins the chip bar under the search field, outside the list. A chip row inside the `List` (first row, zero insets,
+    /// horizontal ScrollView) disappears on pull-down and may not come back, so it is hosted as a top safe-area inset.
+    @ViewBuilder
+    func profileChipBar<Bar: View>(isVisible: Bool = true, @ViewBuilder _ bar: () -> Bar) -> some View {
+        if isVisible {
+            safeAreaInset(edge: .top, spacing: 0) {
+                bar()
+                    .padding(.top, ProfileChipBarMetrics.topAdjust)
+                    .padding(.bottom, ProfileChipBarMetrics.bottomAdjust)
+                    .frame(maxWidth: .infinity)
+                    .background(Color(.systemGroupedBackground))
+            }
+        } else {
+            self
+        }
     }
+}
 
-    /// For lists whose first section is the chip bar: pulls the bar close under the search field
-    /// and keeps a normal gap to the next section.
-    func profileChipFirstListSpacing() -> some View {
-        self
-            // The drawer search field leaves ~28pt above the list; -16 brings the chip bar to ~8pt below it.
-            .contentMargins(.top, -16, for: .scrollContent)
-            .listSectionSpacing(12)
-    }
+enum ProfileChipBarMetrics {
+    /// The 44pt hit area leaves ~7pt around the 30pt capsules; these trim the gaps so the space between
+    /// search field and capsules equals the space between capsules and the first content (~12pt).
+    static let topAdjust: CGFloat = -10
+    static let bottomAdjust: CGFloat = -8
 }
 
 // MARK: - Empty result
