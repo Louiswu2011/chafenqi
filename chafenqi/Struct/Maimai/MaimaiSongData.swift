@@ -21,12 +21,12 @@ struct MaimaiSongData: Codable, Hashable, Comparable {
         hasher.combine(musicId)
     }
     
-    struct MaimaiSongChartData: Codable {
+    struct MaimaiSongChartData: Codable, Equatable {
         var notes: Array<Int>
         var charter: String
     }
 
-    struct MaimaiSongBasicInfo: Codable {
+    struct MaimaiSongBasicInfo: Codable, Equatable {
         var title: String
         var artist: String
         var genre: String

@@ -8,24 +8,19 @@
 
 import SwiftUI
 
-@MainActor
-private struct SongListSourceSignature: Equatable {
-    let mode: Int
-    let chuMusicCount: Int
-    let chuBestCount: Int
-    let chuFavList: String
-    let maiSongCount: Int
-    let maiBestCount: Int
-    let maiFavList: String
-
+extension SongListSourceSnapshot {
+    @MainActor
     init(user: CFQNUser) {
-        self.mode = user.currentMode
-        self.chuMusicCount = user.data.chunithm.musics.count
-        self.chuBestCount = user.chunithm.best.count
-        self.chuFavList = user.remoteOptions.chunithmFavList
-        self.maiSongCount = user.data.maimai.songlist.count
-        self.maiBestCount = user.maimai.best.count
-        self.maiFavList = user.remoteOptions.maimaiFavList
+        self.init(
+            chuMusics: user.data.chunithm.musics,
+            chuBest: user.chunithm.best,
+            maiSongs: user.data.maimai.songlist,
+            maiBest: user.maimai.best,
+            versionList: user.data.maimai.versionList,
+            genreList: user.data.maimai.genreList,
+            chuFavList: user.remoteOptions.chunithmFavList,
+            maiFavList: user.remoteOptions.maimaiFavList
+        )
     }
 }
 
@@ -49,7 +44,7 @@ struct SongListView: View {
 
     @State private var chuOption: SongListFilterOptions = SongListFilterOptions()
     @State private var maiOption: SongListFilterOptions = SongListFilterOptions()
-    @State private var lastSourceSignature: SongListSourceSignature? = nil
+    @State private var lastSource: SongListSourceSnapshot? = nil
 
     private var isMaimai: Bool {
         user.currentMode == 1
@@ -87,8 +82,8 @@ struct SongListView: View {
         isMaimai ? maiSongList.count : chuSongList.count
     }
 
-    private var currentSourceSignature: SongListSourceSignature {
-        SongListSourceSignature(user: user)
+    private var currentSource: SongListSourceSnapshot {
+        SongListSourceSnapshot(user: user)
     }
 
     var body: some View {
@@ -171,7 +166,7 @@ struct SongListView: View {
         .onAppear {
             syncWithSourceIfNeeded()
         }
-        .onChange(of: currentSourceSignature) { _, _ in
+        .onChange(of: currentSource) { _, _ in
             syncWithSourceIfNeeded()
         }
         .onChange(of: user.currentMode) { _, _ in
@@ -421,36 +416,27 @@ struct SongListView: View {
     }
 
     private func syncWithSourceIfNeeded() {
-        let current = currentSourceSignature
-        guard let previous = lastSourceSignature else {
-            loadVar()
-            lastSourceSignature = current
-            return
+        let current = currentSource
+        let kinds = SongListSourceChange.diff(old: lastSource, new: current)
+        guard !kinds.isEmpty else { return }
+        lastSource = current
+
+        if kinds.contains(.library) {
+            maiDuplicateTitles = SongListFilter.duplicateTitles(in: current.maiSongs)
         }
-
-        guard current != previous else { return }
-
-        let onlyFavChanged =
-            current.mode == previous.mode &&
-            current.chuMusicCount == previous.chuMusicCount &&
-            current.chuBestCount == previous.chuBestCount &&
-            current.maiSongCount == previous.maiSongCount &&
-            current.maiBestCount == previous.maiBestCount
-
-        if onlyFavChanged {
-            chuFavIds = SongListLogic.buildFavSet(favList: user.remoteOptions.chunithmFavList)
-            maiFavIds = SongListLogic.buildFavSet(favList: user.remoteOptions.maimaiFavList)
-            lastSourceSignature = current
-            if currentOption.onlyShowLoved {
-                refresh()
-            }
-        } else {
-            loadVar()
-            lastSourceSignature = current
+        if kinds.contains(.scores) {
+            rebuildScoreIndexes()
+        }
+        if kinds.contains(.favorites) {
+            chuFavIds = SongListLogic.buildFavSet(favList: current.chuFavList)
+            maiFavIds = SongListLogic.buildFavSet(favList: current.maiFavList)
+        }
+        if SongListSourceChange.needsListRebuild(kinds, onlyShowLoved: currentOption.onlyShowLoved) {
+            refresh()
         }
     }
 
-    func loadVar() {
+    private func rebuildScoreIndexes() {
         chuPlayedId = user.chunithm.best.compactMap { entry in
             let id = entry.associatedSong?.musicID ?? entry.musicId
             return id > 0 ? id : nil
@@ -461,10 +447,6 @@ struct SongListView: View {
         }
         chuBestMap = SongListLogic.buildChunithmBestMap(best: user.chunithm.best)
         maiBestMap = SongListLogic.buildMaimaiBestMap(best: user.maimai.best)
-        chuFavIds = SongListLogic.buildFavSet(favList: user.remoteOptions.chunithmFavList)
-        maiFavIds = SongListLogic.buildFavSet(favList: user.remoteOptions.maimaiFavList)
-        maiDuplicateTitles = SongListFilter.duplicateTitles(in: user.data.maimai.songlist)
-        refresh()
     }
 
     func refresh() {

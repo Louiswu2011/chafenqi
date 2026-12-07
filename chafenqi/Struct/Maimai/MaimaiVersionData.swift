@@ -7,7 +7,7 @@
 
 import Foundation
 
-struct MaimaiVersionData: Codable {
+struct MaimaiVersionData: Codable, Equatable {
     var id: Int = 0
     var title: String = ""
     var version: Int = 0

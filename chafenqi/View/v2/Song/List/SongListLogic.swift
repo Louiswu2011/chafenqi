@@ -327,3 +327,89 @@ enum SongListLogic {
         return musics.map(\.from).filter { !$0.isEmpty }.unique
     }
 }
+
+// MARK: - Source Change Detection
+
+/// Array comparison with an O(1) fast path when both arrays share the same buffer
+/// (the common case: nothing was replaced), falling back to element-wise comparison.
+func sourceArraysEqual<T>(_ lhs: [T], _ rhs: [T], by isEqual: (T, T) -> Bool) -> Bool {
+    guard lhs.count == rhs.count else { return false }
+    if lhs.isEmpty { return true }
+    let sameBuffer = lhs.withUnsafeBufferPointer { l in
+        rhs.withUnsafeBufferPointer { r in l.baseAddress == r.baseAddress }
+    }
+    if sameBuffer { return true }
+    for index in lhs.indices where !isEqual(lhs[index], rhs[index]) {
+        return false
+    }
+    return true
+}
+
+extension MaimaiSongData {
+    /// Full content comparison. `==` only compares `musicId`, so it cannot detect edits.
+    func contentEquals(_ other: MaimaiSongData) -> Bool {
+        musicId == other.musicId && title == other.title && type == other.type
+            && constants == other.constants && level == other.level && charts == other.charts
+            && coverId == other.coverId && basicInfo == other.basicInfo
+    }
+}
+
+extension ChunithmMusicData {
+    /// Full content comparison. `==` only compares `musicID`, so it cannot detect edits.
+    func contentEquals(_ other: ChunithmMusicData) -> Bool {
+        musicID == other.musicID && title == other.title && artist == other.artist
+            && genre == other.genre && bpm == other.bpm && from == other.from && charts == other.charts
+    }
+}
+
+/// Everything the song list derives its state from. Stores the source arrays themselves so that
+/// same-count edits are detected without relying on element counts.
+struct SongListSourceSnapshot: Equatable {
+    var chuMusics: [ChunithmMusicData]
+    var chuBest: [UserChunithmBestScoreEntry]
+    var maiSongs: [MaimaiSongData]
+    var maiBest: [UserMaimaiBestScoreEntry]
+    var versionList: [MaimaiVersionData]
+    var genreList: [MaimaiGenreData]
+    var chuFavList: String
+    var maiFavList: String
+
+    func libraryEquals(_ other: SongListSourceSnapshot) -> Bool {
+        sourceArraysEqual(chuMusics, other.chuMusics) { $0.contentEquals($1) }
+            && sourceArraysEqual(maiSongs, other.maiSongs) { $0.contentEquals($1) }
+            && sourceArraysEqual(versionList, other.versionList, by: ==)
+            && sourceArraysEqual(genreList, other.genreList, by: ==)
+    }
+
+    static func == (lhs: SongListSourceSnapshot, rhs: SongListSourceSnapshot) -> Bool {
+        SongListSourceChange.diff(old: lhs, new: rhs).isEmpty
+    }
+}
+
+enum SongListSourceChange {
+    enum Kind: Hashable, Sendable {
+        case library
+        case scores
+        case favorites
+    }
+
+    static func diff(old: SongListSourceSnapshot?, new: SongListSourceSnapshot) -> Set<Kind> {
+        guard let old else { return [.library, .scores, .favorites] }
+        var kinds = Set<Kind>()
+        if !old.libraryEquals(new) { kinds.insert(.library) }
+        if !sourceArraysEqual(old.chuBest, new.chuBest, by: ==)
+            || !sourceArraysEqual(old.maiBest, new.maiBest, by: ==) {
+            kinds.insert(.scores)
+        }
+        if old.chuFavList != new.chuFavList || old.maiFavList != new.maiFavList {
+            kinds.insert(.favorites)
+        }
+        return kinds
+    }
+
+    /// Library and score changes always change the visible list; favorites only matter while
+    /// the "loved only" filter is on.
+    static func needsListRebuild(_ kinds: Set<Kind>, onlyShowLoved: Bool) -> Bool {
+        kinds.contains(.library) || kinds.contains(.scores) || (kinds.contains(.favorites) && onlyShowLoved)
+    }
+}

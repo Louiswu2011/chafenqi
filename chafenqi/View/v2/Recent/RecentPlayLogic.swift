@@ -111,7 +111,7 @@ struct RecentSessionSection<Entry>: Identifiable {
     let id: Date
     let title: String
     let totalCountInDay: Int
-    let items: [RecentListRowItem<Entry>]
+    var items: [RecentListRowItem<Entry>]
 
     var headerText: String {
         "\(title) · \(totalCountInDay) 曲"
@@ -656,6 +656,175 @@ enum RecentPlayLogic {
 
     // MARK: - Section Clustering & Pagination
 
+    /// Filters once and caches per-day counts. Rows are produced separately (and incrementally)
+    /// with `appendRows`, so paging never rescans or rebuilds earlier rows.
+    static func makeIndex<Entry>(
+        entries: [Entry],
+        matches: (Entry) -> Bool,
+        timestampOf: (Entry) -> Int,
+        rowKeyOf: (Entry) -> RecentRowKey,
+        calendar: Calendar
+    ) -> RecentFilteredIndex<Entry> {
+        // Occurrence numbers count from the oldest end, so prepending newer records never
+        // changes the identity of rows that are already on screen.
+        var occurrences = [Int](repeating: 0, count: entries.count)
+        var seenKeys: [RecentRowKey: Int] = [:]
+        seenKeys.reserveCapacity(entries.count)
+        for index in entries.indices.reversed() {
+            let key = rowKeyOf(entries[index])
+            let next = seenKeys[key, default: 0]
+            occurrences[index] = next
+            seenKeys[key] = next + 1
+        }
+
+        var elements: [RecentFilteredIndex<Entry>.Element] = []
+        elements.reserveCapacity(entries.count)
+        var dayCounts: [Date: Int] = [:]
+        for (index, entry) in entries.enumerated() {
+            guard matches(entry) else { continue }
+            let ts = timestampOf(entry)
+            let dayStart = calendar.startOfDay(for: Date(timeIntervalSince1970: TimeInterval(ts)))
+            dayCounts[dayStart, default: 0] += 1
+            elements.append(.init(
+                entry: entry,
+                sourceIndex: index,
+                dayStart: dayStart,
+                key: rowKeyOf(entry),
+                occurrence: occurrences[index]
+            ))
+        }
+        return RecentFilteredIndex(elements: elements, dayCounts: dayCounts)
+    }
+
+    static func maimaiIndex(
+        entries: [UserMaimaiRecentScoreEntry],
+        filter: RecentPlayFilter,
+        calendar: Calendar = .current
+    ) -> RecentFilteredIndex<UserMaimaiRecentScoreEntry> {
+        makeIndex(
+            entries: entries,
+            matches: { filter.matches(maimai: $0) },
+            timestampOf: { $0.timestamp },
+            rowKeyOf: { RecentRowKey(timestamp: $0.timestamp, musicId: $0.musicId, levelIndex: $0.levelIndex) },
+            calendar: calendar
+        )
+    }
+
+    static func chunithmIndex(
+        entries: [UserChunithmRecentScoreEntry],
+        filter: RecentPlayFilter,
+        calendar: Calendar = .current
+    ) -> RecentFilteredIndex<UserChunithmRecentScoreEntry> {
+        makeIndex(
+            entries: entries,
+            matches: { filter.matches(chunithm: $0) },
+            timestampOf: { $0.timestamp },
+            rowKeyOf: { RecentRowKey(timestamp: $0.timestamp, musicId: $0.musicId, levelIndex: $0.levelIndex) },
+            calendar: calendar
+        )
+    }
+
+    /// Builds rows only for `range` of the filtered index and appends them to `sections`.
+    /// Rows of a day that is already the last section are appended to that section.
+    static func appendRows<Entry, Row>(
+        to sections: inout [RecentSessionSection<Row>],
+        index: RecentFilteredIndex<Entry>,
+        range: Range<Int>,
+        now: Date = Date(),
+        calendar: Calendar = .current,
+        makeItem: (RecentFilteredIndex<Entry>.Element) -> RecentListRowItem<Row>
+    ) {
+        let lower = max(0, range.lowerBound)
+        let upper = min(index.elements.count, range.upperBound)
+        guard lower < upper else { return }
+
+        for element in index.elements[lower..<upper] {
+            let item = makeItem(element)
+            if let last = sections.last, last.id == element.dayStart {
+                sections[sections.count - 1].items.append(item)
+            } else {
+                sections.append(RecentSessionSection(
+                    id: element.dayStart,
+                    title: sessionDayTitle(for: element.dayStart, now: now, calendar: calendar),
+                    totalCountInDay: index.dayCounts[element.dayStart] ?? 1,
+                    items: [item]
+                ))
+            }
+        }
+    }
+
+    static func rowID(for element: RecentRowKey, occurrence: Int) -> String {
+        "\(element.timestamp)-\(element.musicId)-\(element.levelIndex)#\(occurrence)"
+    }
+
+    static func maimaiRow<Row>(
+        element: RecentFilteredIndex<UserMaimaiRecentScoreEntry>.Element,
+        duplicateTitles: Set<String>,
+        calendar: Calendar = .current,
+        wrap: (UserMaimaiRecentScoreEntry) -> Row
+    ) -> RecentListRowItem<Row> {
+        let entry = element.entry
+        let option = maimaiDifficultyOption(for: entry)
+        let title = entry.associatedSong?.title ?? ""
+        let artist = entry.associatedSong?.basicInfo.artist ?? ""
+        let coverID = entry.associatedSong?.coverId ?? 0
+        let isDupDX = entry.type.trimmingCharacters(in: .whitespacesAndNewlines).uppercased() == "DX"
+            && !title.isEmpty
+            && duplicateTitles.contains(title)
+        let judgeText = SongDetailLogic.maimaiJudgeBadgeText(from: entry.judgeStatus)
+        let syncText = SongDetailLogic.maimaiSyncBadgeText(from: entry.syncStatus)
+
+        return RecentListRowItem(
+            id: rowID(for: element.key, occurrence: element.occurrence),
+            entry: wrap(entry),
+            title: title.isEmpty ? "曲目 #\(entry.musicId)" : title,
+            artist: artist,
+            coverURL: MaimaiDataGrabber.getSongCoverUrl(coverId: coverID),
+            levelIndex: entry.levelIndex,
+            difficultyBadgeText: compactDifficultyText(for: option),
+            showDuplicateDXBadge: isDupDX,
+            timeText: timeOnlyText(from: entry.timestamp, calendar: calendar),
+            scoreText: SongDetailLogic.formatMaimaiScore(entry.achievements),
+            isNewRecord: entry.newRecord,
+            gradeText: entry.rateString.displayRate,
+            statusBadgeText: judgeText ?? syncText,
+            statusBadgeStyle: judgeText != nil ? .judge : .sync
+        )
+    }
+
+    static func chunithmRow<Row>(
+        element: RecentFilteredIndex<UserChunithmRecentScoreEntry>.Element,
+        calendar: Calendar = .current,
+        wrap: (UserChunithmRecentScoreEntry) -> Row
+    ) -> RecentListRowItem<Row> {
+        let entry = element.entry
+        let option = chunithmDifficultyOption(for: entry)
+        let title = entry.associatedSong?.title ?? ""
+        let artist = entry.associatedSong?.artist ?? ""
+        let musicID = entry.associatedSong?.musicID ?? entry.musicId
+        let judgeText = SongDetailLogic.chunithmJudgeBadgeText(from: entry.judgeStatus, compact: true)
+        let chainText = SongDetailLogic.chunithmChainBadgeText(from: entry.chainStatus, compact: true)
+
+        return RecentListRowItem(
+            id: rowID(for: element.key, occurrence: element.occurrence),
+            entry: wrap(entry),
+            title: title.isEmpty ? "曲目 #\(entry.musicId)" : title,
+            artist: artist,
+            coverURL: ChunithmDataGrabber.getSongCoverUrl(musicId: String(musicID)),
+            levelIndex: entry.levelIndex,
+            difficultyBadgeText: compactDifficultyText(for: option),
+            showDuplicateDXBadge: false,
+            timeText: timeOnlyText(from: entry.timestamp, calendar: calendar),
+            scoreText: SongDetailLogic.formatChunithmScore(entry.score),
+            isNewRecord: entry.newRecord,
+            gradeText: entry.grade.displayRate,
+            statusBadgeText: judgeText ?? chainText,
+            statusBadgeStyle: judgeText != nil ? .judge : .sync
+        )
+    }
+
+    // MARK: One-shot builders (kept for callers that want everything for a given limit)
+
     static func buildSections(
         entries: [UserMaimaiRecentScoreEntry],
         songList: [MaimaiSongData],
@@ -683,42 +852,13 @@ enum RecentPlayLogic {
         now: Date = Date(),
         calendar: Calendar = .current
     ) -> (sections: [RecentSessionSection<UserMaimaiRecentScoreEntry>], totalFilteredCount: Int, hasMore: Bool) {
-        buildGroupedSections(
-            entries: entries,
-            matchesFilter: { filter.matches(maimai: $0) },
-            timestampOf: { $0.timestamp },
-            makeItem: { entry, sourceIndex in
-                let option = maimaiDifficultyOption(for: entry)
-                let title = entry.associatedSong?.title ?? ""
-                let artist = entry.associatedSong?.basicInfo.artist ?? ""
-                let coverID = entry.associatedSong?.coverId ?? 0
-                let isDupDX = entry.type.trimmingCharacters(in: .whitespacesAndNewlines).uppercased() == "DX"
-                    && !title.isEmpty
-                    && duplicateTitles.contains(title)
-                let judgeText = SongDetailLogic.maimaiJudgeBadgeText(from: entry.judgeStatus)
-                let syncText = SongDetailLogic.maimaiSyncBadgeText(from: entry.syncStatus)
-
-                return RecentListRowItem(
-                    id: "\(entry.timestamp)-\(entry.musicId)-\(entry.levelIndex)-\(sourceIndex)",
-                    entry: entry,
-                    title: title.isEmpty ? "曲目 #\(entry.musicId)" : title,
-                    artist: artist,
-                    coverURL: MaimaiDataGrabber.getSongCoverUrl(coverId: coverID),
-                    levelIndex: entry.levelIndex,
-                    difficultyBadgeText: compactDifficultyText(for: option),
-                    showDuplicateDXBadge: isDupDX,
-                    timeText: timeOnlyText(from: entry.timestamp, calendar: calendar),
-                    scoreText: SongDetailLogic.formatMaimaiScore(entry.achievements),
-                    isNewRecord: entry.newRecord,
-                    gradeText: entry.rateString.displayRate,
-                    statusBadgeText: judgeText ?? syncText,
-                    statusBadgeStyle: judgeText != nil ? .judge : .sync
-                )
-            },
-            visibleLimit: visibleLimit,
-            now: now,
-            calendar: calendar
-        )
+        let index = maimaiIndex(entries: entries, filter: filter, calendar: calendar)
+        var sections: [RecentSessionSection<UserMaimaiRecentScoreEntry>] = []
+        let limit = max(0, visibleLimit)
+        appendRows(to: &sections, index: index, range: 0..<limit, now: now, calendar: calendar) {
+            maimaiRow(element: $0, duplicateTitles: duplicateTitles, calendar: calendar) { $0 }
+        }
+        return (sections, index.totalFilteredCount, limit < index.totalFilteredCount)
     }
 
     static func buildSections(
@@ -728,88 +868,145 @@ enum RecentPlayLogic {
         now: Date = Date(),
         calendar: Calendar = .current
     ) -> (sections: [RecentSessionSection<UserChunithmRecentScoreEntry>], totalFilteredCount: Int, hasMore: Bool) {
-        buildGroupedSections(
-            entries: entries,
-            matchesFilter: { filter.matches(chunithm: $0) },
-            timestampOf: { $0.timestamp },
-            makeItem: { entry, sourceIndex in
-                let option = chunithmDifficultyOption(for: entry)
-                let title = entry.associatedSong?.title ?? ""
-                let artist = entry.associatedSong?.artist ?? ""
-                let musicID = entry.associatedSong?.musicID ?? entry.musicId
-                let judgeText = SongDetailLogic.chunithmJudgeBadgeText(from: entry.judgeStatus, compact: true)
-                let chainText = SongDetailLogic.chunithmChainBadgeText(from: entry.chainStatus, compact: true)
+        let index = chunithmIndex(entries: entries, filter: filter, calendar: calendar)
+        var sections: [RecentSessionSection<UserChunithmRecentScoreEntry>] = []
+        let limit = max(0, visibleLimit)
+        appendRows(to: &sections, index: index, range: 0..<limit, now: now, calendar: calendar) {
+            chunithmRow(element: $0, calendar: calendar) { $0 }
+        }
+        return (sections, index.totalFilteredCount, limit < index.totalFilteredCount)
+    }
+}
 
-                return RecentListRowItem(
-                    id: "\(entry.timestamp)-\(entry.musicId)-\(entry.levelIndex)-\(sourceIndex)",
-                    entry: entry,
-                    title: title.isEmpty ? "曲目 #\(entry.musicId)" : title,
-                    artist: artist,
-                    coverURL: ChunithmDataGrabber.getSongCoverUrl(musicId: String(musicID)),
-                    levelIndex: entry.levelIndex,
-                    difficultyBadgeText: compactDifficultyText(for: option),
-                    showDuplicateDXBadge: false,
-                    timeText: timeOnlyText(from: entry.timestamp, calendar: calendar),
-                    scoreText: SongDetailLogic.formatChunithmScore(entry.score),
-                    isNewRecord: entry.newRecord,
-                    gradeText: entry.grade.displayRate,
-                    statusBadgeText: judgeText ?? chainText,
-                    statusBadgeStyle: judgeText != nil ? .judge : .sync
-                )
-            },
-            visibleLimit: visibleLimit,
-            now: now,
-            calendar: calendar
-        )
+// MARK: - Index & Row Identity Types
+
+struct RecentRowKey: Hashable, Sendable {
+    let timestamp: Int
+    let musicId: Int
+    let levelIndex: Int
+}
+
+struct RecentFilteredIndex<Entry> {
+    struct Element {
+        let entry: Entry
+        let sourceIndex: Int
+        let dayStart: Date
+        let key: RecentRowKey
+        let occurrence: Int
     }
 
-    private static func buildGroupedSections<Entry>(
-        entries: [Entry],
-        matchesFilter: (Entry) -> Bool,
-        timestampOf: (Entry) -> Int,
-        makeItem: (Entry, Int) -> RecentListRowItem<Entry>,
-        visibleLimit: Int,
-        now: Date,
-        calendar: Calendar
-    ) -> (sections: [RecentSessionSection<Entry>], totalFilteredCount: Int, hasMore: Bool) {
-        var filtered: [(sourceIndex: Int, entry: Entry, dayStart: Date)] = []
-        filtered.reserveCapacity(entries.count)
-        var dayCounts: [Date: Int] = [:]
+    let elements: [Element]
+    let dayCounts: [Date: Int]
 
-        for (index, entry) in entries.enumerated() {
-            guard matchesFilter(entry) else { continue }
-            let ts = timestampOf(entry)
-            let dayStart = calendar.startOfDay(for: Date(timeIntervalSince1970: TimeInterval(ts)))
-            dayCounts[dayStart, default: 0] += 1
-            filtered.append((index, entry, dayStart))
+    var totalFilteredCount: Int { elements.count }
+}
+
+// MARK: - Source Change Detection
+
+/// Source arrays the recent list derives from, stored as-is so same-count edits
+/// (replaced or corrected records, edited song data) are detected.
+struct RecentSourceSnapshot: Equatable {
+    var maiRecent: [UserMaimaiRecentScoreEntry]
+    var chuRecent: [UserChunithmRecentScoreEntry]
+    var maiSongs: [MaimaiSongData]
+
+    static func == (lhs: RecentSourceSnapshot, rhs: RecentSourceSnapshot) -> Bool {
+        RecentSourceChange.diff(old: lhs, new: rhs).isEmpty
+    }
+}
+
+enum RecentSourceChange {
+    enum Kind: Hashable, Sendable {
+        case records
+        case library
+    }
+
+    static func diff(old: RecentSourceSnapshot?, new: RecentSourceSnapshot) -> Set<Kind> {
+        guard let old else { return [.records, .library] }
+        var kinds = Set<Kind>()
+        if !sourceArraysEqual(old.maiRecent, new.maiRecent, by: ==)
+            || !sourceArraysEqual(old.chuRecent, new.chuRecent, by: ==) {
+            kinds.insert(.records)
         }
-
-        let totalFilteredCount = filtered.count
-        let clampedLimit = max(0, visibleLimit)
-        let visibleSlice = filtered.prefix(clampedLimit)
-        let hasMore = visibleSlice.count < totalFilteredCount
-
-        var orderedDayKeys: [Date] = []
-        var groupedItems: [Date: [RecentListRowItem<Entry>]] = [:]
-
-        for element in visibleSlice {
-            if groupedItems[element.dayStart] == nil {
-                orderedDayKeys.append(element.dayStart)
-                groupedItems[element.dayStart] = []
-            }
-            groupedItems[element.dayStart]?.append(makeItem(element.entry, element.sourceIndex))
+        if !sourceArraysEqual(old.maiSongs, new.maiSongs, by: { $0.contentEquals($1) }) {
+            kinds.insert(.library)
         }
+        return kinds
+    }
+}
 
-        let sections = orderedDayKeys.map { dayStart in
-            let items = groupedItems[dayStart] ?? []
-            return RecentSessionSection(
-                id: dayStart,
-                title: sessionDayTitle(for: dayStart, now: now, calendar: calendar),
-                totalCountInDay: dayCounts[dayStart] ?? items.count,
-                items: items
-            )
+// MARK: - Detail Model
+
+/// Everything `RecentDetail` shows, computed once when the detail appears (not in `init`).
+struct RecentDetailModel {
+    var resolvedMaiSong: MaimaiSongData?
+    var resolvedChuSong: ChunithmMusicData?
+    var coverURL: URL?
+    var songTaskIdentity: String = "none"
+    var title: String = ""
+    var artist: String = ""
+    var difficultyOption: SongDifficultyOption?
+    var chartTypeTag: (text: String, isDX: Bool)?
+    var playTimeText: String = ""
+    var scoreText: String = ""
+    var isNewRecord: Bool = false
+    var gradeText: String = ""
+    var judgeBadgeText: String?
+    var syncBadgeText: String?
+    var clearBadgeText: String?
+    var maimaiJudgeSummary: MaimaiRecentJudgeSummary?
+    var maimaiSyncSummary: MaimaiSyncCompanionSummary?
+    var chunithmJudgeSummary: ChunithmRecentJudgeSummary?
+
+    static let empty = RecentDetailModel()
+
+    static func make(maiEntry entry: UserMaimaiRecentScoreEntry, songList: [MaimaiSongData]) -> RecentDetailModel {
+        let song = RecentPlayLogic.resolveAssociatedMaimaiSong(for: entry, in: songList)
+        var enriched = entry
+        if enriched.associatedSong == nil {
+            enriched.associatedSong = song
         }
+        var model = RecentDetailModel()
+        model.resolvedMaiSong = song
+        model.coverURL = song.map { MaimaiDataGrabber.getSongCoverUrl(coverId: $0.coverId) }
+        model.songTaskIdentity = song.map { "mai-\($0.musicId)-\($0.type)" } ?? "none"
+        model.title = song?.title ?? "曲目 #\(entry.musicId)"
+        model.artist = song?.basicInfo.artist ?? ""
+        model.difficultyOption = RecentPlayLogic.maimaiDifficultyOption(for: enriched)
+        model.chartTypeTag = RecentPlayLogic.maimaiChartTypeTag(for: entry.type)
+        model.playTimeText = SongDetailLogic.relativeTimeText(from: entry.timestamp)
+        model.scoreText = SongDetailLogic.formatMaimaiScore(entry.achievements)
+        model.isNewRecord = entry.newRecord
+        model.gradeText = entry.rateString.displayRate
+        model.judgeBadgeText = SongDetailLogic.maimaiJudgeBadgeText(from: entry.judgeStatus)
+        model.syncBadgeText = SongDetailLogic.maimaiSyncBadgeText(from: entry.syncStatus)
+        model.maimaiJudgeSummary = MaimaiRecentJudgeSummary(entry: entry, chart: song?.charts[orNil: entry.levelIndex])
+        model.maimaiSyncSummary = MaimaiSyncCompanionSummary(entry: entry)
+        return model
+    }
 
-        return (sections, totalFilteredCount, hasMore)
+    static func make(chuEntry entry: UserChunithmRecentScoreEntry, musics: [ChunithmMusicData]) -> RecentDetailModel {
+        let song = RecentPlayLogic.resolveAssociatedChunithmSong(for: entry, in: musics)
+        var enriched = entry
+        if enriched.associatedSong == nil {
+            enriched.associatedSong = song
+        }
+        let musicID = song?.musicID ?? entry.musicId
+        var model = RecentDetailModel()
+        model.resolvedChuSong = song
+        model.coverURL = musicID > 0 ? ChunithmDataGrabber.getSongCoverUrl(musicId: String(musicID)) : nil
+        model.songTaskIdentity = song.map { "chu-\($0.musicID)" } ?? "none"
+        model.title = song?.title ?? "曲目 #\(entry.musicId)"
+        model.artist = song?.artist ?? ""
+        model.difficultyOption = RecentPlayLogic.chunithmDifficultyOption(for: enriched)
+        model.playTimeText = SongDetailLogic.relativeTimeText(from: entry.timestamp)
+        model.scoreText = SongDetailLogic.formatChunithmScore(entry.score)
+        model.isNewRecord = entry.newRecord
+        model.gradeText = entry.grade.displayRate
+        model.judgeBadgeText = SongDetailLogic.chunithmJudgeBadgeText(from: entry.judgeStatus)
+        model.syncBadgeText = SongDetailLogic.chunithmChainBadgeText(from: entry.chainStatus)
+        model.clearBadgeText = SongDetailLogic.chunithmClearBadgeText(from: entry.clearStatus)
+        model.chunithmJudgeSummary = ChunithmRecentJudgeSummary(entry: entry)
+        return model
     }
 }

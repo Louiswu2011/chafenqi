@@ -353,4 +353,88 @@ final class SongListRedesignTests: XCTestCase {
         XCTAssertEqual(SongListLogic.chunithmGenreOptions(preferred: [], musics: musics), ["G1", "G2"])
         XCTAssertEqual(SongListLogic.chunithmVersionOptions(preferred: [], musics: musics), ["V1", "V2"])
     }
+
+    // MARK: - Batch 3: source change detection
+
+    private func maiBest(_ achievements: Double, musicId: Int = 200, level: Int = 3) -> UserMaimaiBestScoreEntry {
+        UserMaimaiBestScoreEntry(
+            musicId: musicId, levelIndex: level, type: "DX", achievements: achievements,
+            dxScore: 2000, judgeStatus: "", syncStatus: "", lastModified: 1, associatedSong: nil
+        )
+    }
+
+    private func snapshot(
+        maiSongs: [MaimaiSongData] = [],
+        maiBest: [UserMaimaiBestScoreEntry] = [],
+        chuMusics: [ChunithmMusicData] = [],
+        maiFav: String = "",
+        chuFav: String = ""
+    ) -> SongListSourceSnapshot {
+        SongListSourceSnapshot(
+            chuMusics: chuMusics, chuBest: [],
+            maiSongs: maiSongs, maiBest: maiBest,
+            versionList: [], genreList: [],
+            chuFavList: chuFav, maiFavList: maiFav
+        )
+    }
+
+    func testSourceChangeDiffDetectsSameCountMutations() {
+        let songs = [makeMaiSong(musicId: 1, title: "A"), makeMaiSong(musicId: 2, title: "B")]
+        let chus = [makeChuSong(musicId: 10, title: "C")]
+        let best = [maiBest(99.0), maiBest(98.0, level: 2)]
+        let old = snapshot(maiSongs: songs, maiBest: best, chuMusics: chus)
+
+        // identical content, distinct buffers
+        XCTAssertTrue(SongListSourceChange.diff(
+            old: old, new: snapshot(maiSongs: songs.map { $0 }, maiBest: best.map { $0 }, chuMusics: chus.map { $0 })
+        ).isEmpty)
+
+        // same count, one score changed
+        var newBest = best
+        newBest[1] = maiBest(100.2, level: 2)
+        XCTAssertEqual(
+            SongListSourceChange.diff(old: old, new: snapshot(maiSongs: songs, maiBest: newBest, chuMusics: chus)),
+            [.scores]
+        )
+
+        // same count, title changed
+        var renamed = songs
+        renamed[0] = makeMaiSong(musicId: 1, title: "A2")
+        XCTAssertEqual(
+            SongListSourceChange.diff(old: old, new: snapshot(maiSongs: renamed, maiBest: best, chuMusics: chus)),
+            [.library]
+        )
+
+        // same count, constants changed
+        var recon = songs
+        recon[1] = makeMaiSong(musicId: 2, title: "B", constants: [4.0, 7.5, 11.8, 13.9, 14.5])
+        XCTAssertEqual(
+            SongListSourceChange.diff(old: old, new: snapshot(maiSongs: recon, maiBest: best, chuMusics: chus)),
+            [.library]
+        )
+
+        // chunithm library: same count, constant changed
+        let chusChanged = [makeChuSong(musicId: 10, title: "C", constants: [3.0, 7.7, 11.2, 13.8, 14.8])]
+        XCTAssertEqual(
+            SongListSourceChange.diff(old: old, new: snapshot(maiSongs: songs, maiBest: best, chuMusics: chusChanged)),
+            [.library]
+        )
+
+        // favorites only
+        XCTAssertEqual(
+            SongListSourceChange.diff(old: old, new: snapshot(maiSongs: songs, maiBest: best, chuMusics: chus, maiFav: "1,2")),
+            [.favorites]
+        )
+
+        // first time: everything
+        XCTAssertEqual(SongListSourceChange.diff(old: nil, new: old), [.library, .scores, .favorites])
+    }
+
+    func testSourceChangeRebuildDecision() {
+        XCTAssertFalse(SongListSourceChange.needsListRebuild([], onlyShowLoved: true))
+        XCTAssertTrue(SongListSourceChange.needsListRebuild([.library], onlyShowLoved: false))
+        XCTAssertTrue(SongListSourceChange.needsListRebuild([.scores], onlyShowLoved: false))
+        XCTAssertFalse(SongListSourceChange.needsListRebuild([.favorites], onlyShowLoved: false))
+        XCTAssertTrue(SongListSourceChange.needsListRebuild([.favorites], onlyShowLoved: true))
+    }
 }
