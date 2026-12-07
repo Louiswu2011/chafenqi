@@ -433,3 +433,221 @@ struct ProfileImageBatch2Tests {
         #expect(feedbacks[2].isSuccess == false)
     }
 }
+
+@Suite("Profile home performance and URL-based image saving (PP24 & PP26)")
+struct ProfileHomePerformanceTests {
+    private actor AsyncImageGate {
+        private var continuation: CheckedContinuation<Void, Never>?
+        private var waiter: CheckedContinuation<Void, Never>?
+
+        func wait() async {
+            await withCheckedContinuation { cont in
+                continuation = cont
+                waiter?.resume()
+                waiter = nil
+            }
+        }
+
+        func waitUntilEntered() async {
+            if continuation != nil { return }
+            await withCheckedContinuation { waiter = $0 }
+        }
+
+        func release() {
+            continuation?.resume()
+            continuation = nil
+        }
+    }
+
+    private static func sampleImage(width: Int = 8, height: Int = 8) -> UIImage {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        return UIGraphicsImageRenderer(size: CGSize(width: width, height: height), format: format).image { context in
+            UIColor.systemTeal.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+        }
+    }
+
+    private static func pngData(width: Int, height: Int) -> Data {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        return UIGraphicsImageRenderer(size: CGSize(width: width, height: height), format: format).pngData { context in
+            UIColor.systemIndigo.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+        }
+    }
+
+    @Test func catalogCountCacheSkipsCatalogScanWhenCustomCountIsReady() {
+        var cache = ProfileCatalogCountCache()
+        var scanCount = 0
+
+        let total = cache.resolveIfNeeded(customCount: 4_820, songListCount: 1_500) {
+            scanCount += 1
+            return 999
+        }
+        #expect(total == 4_820)
+        #expect(scanCount == 0)
+        #expect(cache.value == nil)
+        #expect(ProfileCatalogCountCache.resolve(customCount: 4_820, cachedFallback: 123) == 4_820)
+    }
+
+    @Test func catalogCountCacheSkipsEmptyCatalogAndCachesOneTimeFallback() {
+        var cache = ProfileCatalogCountCache()
+        var scanCount = 0
+
+        let empty = cache.resolveIfNeeded(customCount: 0, songListCount: 0) {
+            scanCount += 1
+            return 10
+        }
+        #expect(empty == 0)
+        #expect(scanCount == 0)
+
+        // Even when fallback computes 0 (e.g. utage-only catalog), repeated evaluations must not re-scan.
+        let firstZero = cache.resolveIfNeeded(customCount: 0, songListCount: 5) {
+            scanCount += 1
+            return 0
+        }
+        let secondZero = cache.resolveIfNeeded(customCount: 0, songListCount: 5) {
+            scanCount += 1
+            return 0
+        }
+        #expect(firstZero == 0)
+        #expect(secondZero == 0)
+        #expect(scanCount == 1)
+
+        // When catalog size changes, recomputes once and caches the new total.
+        let updated = cache.resolveIfNeeded(customCount: 0, songListCount: 12) {
+            scanCount += 1
+            return 42
+        }
+        #expect(updated == 42)
+        #expect(scanCount == 2)
+        #expect(ProfileCatalogCountCache.resolve(customCount: 0, cachedFallback: cache.value) == 42)
+
+        // Once customCount arrives, clears fallback cache and stops scanning.
+        let fromCustom = cache.resolveIfNeeded(customCount: 48, songListCount: 12) {
+            scanCount += 1
+            return 99
+        }
+        #expect(fromCustom == 48)
+        #expect(scanCount == 2)
+        #expect(cache.value == nil)
+    }
+
+    @Test @MainActor func previewPresenterUpdatesOnlySelectedItem() throws {
+        let presenter = ProfilePreviewPresenter()
+        #expect(presenter.item == nil)
+        let url = try #require(URL(string: "https://example.com/plate.png"))
+        let item = ProfilePreviewItem(title: "Plate", subtitle: "Area", url: url)
+        presenter.show(item)
+        #expect(presenter.item?.id == item.id)
+        presenter.item = nil
+        #expect(presenter.item == nil)
+    }
+
+    @Test @MainActor func imageSaverByURLHandlesNilLoadFailureSingleFlightAndSuccess() async throws {
+        let gate = AsyncImageGate()
+        var loadedURLs: [URL] = []
+        var writeCount = 0
+        var capturedCompletions: [(Error?) -> Void] = []
+        var feedbacks: [ProfileToastEvent] = []
+        var shouldReturnNil = false
+
+        let saver = ProfileImageSaver(
+            writeImage: { _, completion in
+                writeCount += 1
+                capturedCompletions.append(completion)
+            },
+            loadImage: { url in
+                loadedURLs.append(url)
+                await gate.wait()
+                return shouldReturnNil ? nil : Self.sampleImage()
+            },
+            onFeedback: { event in
+                feedbacks.append(event)
+            }
+        )
+
+        // Empty URL fails immediately without starting a flight.
+        saver.save(url: nil)
+        #expect(saver.isSaving == false)
+        #expect(loadedURLs.isEmpty)
+        #expect(writeCount == 0)
+        #expect(feedbacks.count == 1)
+        #expect(feedbacks[0].isSuccess == false)
+
+        // Start URL load -> enters isSaving immediately; re-entrant taps are ignored.
+        let urlA = try #require(URL(string: "https://example.com/a.png"))
+        let urlB = try #require(URL(string: "https://example.com/b.png"))
+        saver.save(url: urlA)
+        #expect(saver.isSaving)
+        await gate.waitUntilEntered()
+        #expect(loadedURLs == [urlA])
+
+        saver.save(url: urlB)
+        saver.save(url: nil)
+        saver.save(Self.sampleImage())
+        #expect(loadedURLs == [urlA])
+        #expect(feedbacks.count == 1)
+
+        // Complete download and write -> succeeds and releases single-flight lock.
+        await gate.release()
+        for _ in 0..<200 where capturedCompletions.isEmpty {
+            try await Task.sleep(nanoseconds: 5_000_000)
+        }
+        try #require(capturedCompletions.count == 1)
+        #expect(writeCount == 1)
+        #expect(saver.isSaving)
+
+        capturedCompletions[0](nil)
+        #expect(saver.isSaving == false)
+        #expect(feedbacks.count == 2)
+        #expect(feedbacks[1].isSuccess)
+        #expect(feedbacks[1].title == "已保存")
+
+        // Download failure resets isSaving and emits failure feedback without writing.
+        shouldReturnNil = true
+        saver.save(url: urlB)
+        #expect(saver.isSaving)
+        await gate.waitUntilEntered()
+        await gate.release()
+        for _ in 0..<200 where saver.isSaving {
+            try await Task.sleep(nanoseconds: 5_000_000)
+        }
+        #expect(writeCount == 1)
+        #expect(feedbacks.count == 3)
+        #expect(feedbacks[2].isSuccess == false)
+    }
+
+    @Test @MainActor func imageSaverByURLFetchesOriginalFromCoverImageStoreAfterThumbnail() async throws {
+        let fixture = try ImageCacheFixture()
+        let cache = BinaryImageCache(directory: fixture.cacheDirectory)
+        let originalPNG = Self.pngData(width: 400, height: 200)
+        let store = CoverImageStore(cache: cache) { _ in originalPNG }
+        let url = try #require(URL(string: "https://example.com/gallery/banner.png"))
+
+        // Populate downsampled thumbnail first (720/160 path); disk keeps original.
+        let thumb = try #require(await store.thumbnail(for: url, maxPixelSize: 160))
+        #expect(max(thumb.size.width * thumb.scale, thumb.size.height * thumb.scale) <= 160)
+
+        var savedImage: UIImage?
+        var feedbacks: [ProfileToastEvent] = []
+        let saver = ProfileImageSaver(
+            writeImage: { image, completion in
+                savedImage = image
+                completion(nil)
+            },
+            onFeedback: { feedbacks.append($0) }
+        )
+
+        saver.save(url: url, store: store)
+        for _ in 0..<200 where saver.isSaving {
+            try await Task.sleep(nanoseconds: 5_000_000)
+        }
+
+        let written = try #require(savedImage)
+        #expect(written.size.width * written.scale == 400)
+        #expect(written.size.height * written.scale == 200)
+        #expect(feedbacks.last?.isSuccess == true)
+    }
+}

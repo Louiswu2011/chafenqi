@@ -239,3 +239,64 @@ struct ProfileClearListRowTests {
         #expect(rows.map(\.title) == ["Chu 2", "Chu 1"])
     }
 }
+
+@Suite("Clear list row cache (PP25)")
+struct ProfileClearRowCacheTests {
+    @Test func cacheHitsReuseRowsAndIsolateGroupsAndLevels() {
+        let cache = ProfileClearRowCache()
+        let song1 = ProfileFixtures.maiSong(1, levels: ["13", "13+"])
+        let song2 = ProfileFixtures.maiSong(2, levels: ["13", "13+"])
+        var buildCalls: [String] = []
+
+        let rowsA = cache.rows(levelIndex: 10, group: .grade(0)) {
+            buildCalls.append("10-g0")
+            return ProfileClearListLogic.maimaiRows(entries: [
+                ProfileFixtures.maiBest(song1, levelIndex: 0, achievements: 100.7),
+            ])
+        }
+        #expect(rowsA.map(\.title) == ["Song 1"])
+        #expect(buildCalls == ["10-g0"])
+        #expect(cache.count == 1)
+
+        // Repeated access (e.g. toggling another group's fold or filter) reuses cached rows.
+        let rowsARepeat = cache.rows(levelIndex: 10, group: .grade(0)) {
+            buildCalls.append("10-g0-again")
+            return []
+        }
+        #expect(rowsARepeat.map(\.title) == ["Song 1"])
+        #expect(buildCalls == ["10-g0"])
+
+        // Different group on same level builds independently without invalidating grade(0).
+        let rowsUnplayed = cache.rows(levelIndex: 10, group: .unplayed) {
+            buildCalls.append("10-unplayed")
+            return ProfileClearListLogic.maimaiRows(charts: [
+                CFQMaimaiChartRef(song: song2, levelIndex: 0),
+            ])
+        }
+        #expect(rowsUnplayed.map(\.title) == ["Song 2"])
+        #expect(buildCalls == ["10-g0", "10-unplayed"])
+        #expect(cache.count == 2)
+        #expect(cache.cachedRows(levelIndex: 10, group: .grade(0))?.map(\.title) == ["Song 1"])
+
+        // Different level builds independently and preserves level 10 entries.
+        let rowsLevel11 = cache.rows(levelIndex: 11, group: .grade(0)) {
+            buildCalls.append("11-g0")
+            return ProfileClearListLogic.maimaiRows(entries: [
+                ProfileFixtures.maiBest(song2, levelIndex: 1, achievements: 100.8),
+            ])
+        }
+        #expect(rowsLevel11.map(\.title) == ["Song 2"])
+        #expect(buildCalls == ["10-g0", "10-unplayed", "11-g0"])
+        #expect(cache.cachedRows(levelIndex: 10, group: .grade(0))?.map(\.title) == ["Song 1"])
+
+        // Clearing cache forces rebuild on next access.
+        cache.removeAll()
+        #expect(cache.count == 0)
+        #expect(cache.cachedRows(levelIndex: 10, group: .grade(0)) == nil)
+        _ = cache.rows(levelIndex: 10, group: .grade(0)) {
+            buildCalls.append("10-g0-rebuilt")
+            return []
+        }
+        #expect(buildCalls == ["10-g0", "10-unplayed", "11-g0", "10-g0-rebuilt"])
+    }
+}

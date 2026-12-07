@@ -306,3 +306,37 @@ enum ProfileClearListLogic {
             .map(\.element)
     }
 }
+
+/// Lazily caches mapped and sorted completion rows per `(levelIndex, group)` so toggling one fold or filter never recomputes others.
+final class ProfileClearRowCache {
+    struct Key: Hashable {
+        let levelIndex: Int
+        let group: ProfileClearListState.Group
+    }
+
+    private var storage: [Key: [ProfileClearRow]] = [:]
+
+    var count: Int { storage.count }
+
+    func cachedRows(levelIndex: Int, group: ProfileClearListState.Group) -> [ProfileClearRow]? {
+        storage[Key(levelIndex: levelIndex, group: group)]
+    }
+
+    func rows(
+        levelIndex: Int,
+        group: ProfileClearListState.Group,
+        build: () -> [ProfileClearRow]
+    ) -> [ProfileClearRow] {
+        let key = Key(levelIndex: levelIndex, group: group)
+        if let cached = storage[key] {
+            return cached
+        }
+        let built = build()
+        storage[key] = built
+        return built
+    }
+
+    func removeAll() {
+        storage.removeAll()
+    }
+}

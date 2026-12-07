@@ -66,7 +66,9 @@ struct ProfileClearListView: View {
     let user: CFQNUser
 
     private let levels: [ProfileClearLevelData]
+    private let dataSignature: String
     @State private var state: ProfileClearListState
+    @State private var rowCache = ProfileClearRowCache()
 
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -78,13 +80,20 @@ struct ProfileClearListView: View {
         self.game = game
         self.user = user
         let levels: [ProfileClearLevelData]
+        let signaturePrefix: String
         switch game {
         case .maimai:
             levels = user.maimai.custom.levelRecords.levels.map(ProfileClearLevelData.maimai)
+            signaturePrefix = "\(user.maimai.best.count)-\(user.maimai.custom.rawRating)-\(user.maimai.custom.catalogChartCount)"
         case .chunithm:
             levels = user.chunithm.custom.levelRecords.levels.map(ProfileClearLevelData.chunithm)
+            signaturePrefix = "\(user.chunithm.best.count)-\(user.chunithm.custom.b30)-\(user.chunithm.custom.n20)-\(user.chunithm.custom.catalogChartCount)"
         }
         self.levels = levels
+        let levelSummary = levels
+            .map { "\($0.total):\($0.gradeCounts.map(String.init).joined(separator: "/"))" }
+            .joined(separator: ",")
+        self.dataSignature = "\(signaturePrefix)|\(levelSummary)"
         let defaultIndex = ProfileClearListState.defaultLevelIndex(
             playedCounts: levels.map(\.playedCount),
             totalCounts: levels.map(\.total)
@@ -107,6 +116,9 @@ struct ProfileClearListView: View {
         .navigationTitle("歌曲完成度")
         .navigationBarTitleDisplayMode(.inline)
         .background(Color(.systemGroupedBackground))
+        .onChange(of: dataSignature) { _, _ in
+            rowCache.removeAll()
+        }
     }
 
     // MARK: Content
@@ -306,7 +318,9 @@ struct ProfileClearListView: View {
             .first { $0.group == group }
         Section {
             if !collapsed {
-                ForEach(level.rowsForGroup(group)) { row in
+                ForEach(rowCache.rows(levelIndex: state.levelIndex, group: group) {
+                    level.rowsForGroup(group)
+                }) { row in
                     NavigationLink {
                         SongDetailView(user: user, maiSong: row.maiSong, chuSong: row.chuSong, initialLevelIndex: row.levelIndex)
                     } label: {

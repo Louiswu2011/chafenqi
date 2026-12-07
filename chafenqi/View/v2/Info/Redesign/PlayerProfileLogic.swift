@@ -392,10 +392,10 @@ enum ProfileCollectionLogic {
     }
 
     static func sortedByLevel<T>(_ items: [T], descending: Bool = true, level: (T) -> Int) -> [T] {
-        items.enumerated()
+        let keyed = items.enumerated().map { (offset: $0.offset, level: level($0.element), element: $0.element) }
+        return keyed
             .sorted { lhs, rhs in
-                let l = level(lhs.element), r = level(rhs.element)
-                if l != r { return descending ? l > r : l < r }
+                if lhs.level != rhs.level { return descending ? lhs.level > rhs.level : lhs.level < rhs.level }
                 return lhs.offset < rhs.offset
             }
             .map(\.element)
@@ -407,10 +407,23 @@ enum ProfileCollectionLogic {
         return items.map(area).filter { seen.insert($0).inserted }
     }
 
-    /// Groups in order of first appearance; each group's items are sorted by level descending.
+    /// Groups in order of first appearance in a single pass; each group's items are sorted by level descending.
     static func groupedByArea<T>(_ items: [T], area: (T) -> String, level: (T) -> Int) -> [AreaGroup<T>] {
-        areas(items, area: area).map { name in
-            AreaGroup(area: name, items: sortedByLevel(items.filter { area($0) == name }, level: level))
+        var orderedAreas: [String] = []
+        var areaIndices: [String: Int] = [:]
+        var buckets: [[T]] = []
+        for item in items {
+            let key = area(item)
+            if let index = areaIndices[key] {
+                buckets[index].append(item)
+            } else {
+                areaIndices[key] = buckets.count
+                orderedAreas.append(key)
+                buckets.append([item])
+            }
+        }
+        return zip(orderedAreas, buckets).map { name, bucket in
+            AreaGroup(area: name, items: sortedByLevel(bucket, level: level))
         }
     }
 
@@ -559,6 +572,47 @@ struct ProfileAvailability: Equatable {
     let hasCollections: Bool
 
     var hasAny: Bool { hasInfo || hasStats || hasCollections }
+}
+
+/// Caches a one-time fallback catalog chart total so profile `body` never scans the full song catalog.
+struct ProfileCatalogCountCache: Equatable {
+    private(set) var cachedCount: Int?
+    private(set) var cachedSongListCount: Int?
+
+    var value: Int? { cachedCount }
+
+    static func resolve(customCount: Int, cachedFallback: Int?) -> Int {
+        if customCount > 0 { return customCount }
+        return cachedFallback ?? 0
+    }
+
+    mutating func syncIfNeeded(
+        customCount: Int,
+        songListCount: Int,
+        computeFallback: () -> Int
+    ) {
+        if customCount > 0 || songListCount == 0 {
+            if cachedCount != nil || cachedSongListCount != nil {
+                cachedCount = nil
+                cachedSongListCount = nil
+            }
+            return
+        }
+        if cachedSongListCount != songListCount {
+            cachedCount = computeFallback()
+            cachedSongListCount = songListCount
+        }
+    }
+
+    @discardableResult
+    mutating func resolveIfNeeded(
+        customCount: Int,
+        songListCount: Int,
+        computeFallback: () -> Int
+    ) -> Int {
+        syncIfNeeded(customCount: customCount, songListCount: songListCount, computeFallback: computeFallback)
+        return Self.resolve(customCount: customCount, cachedFallback: cachedCount)
+    }
 }
 
 enum ProfileHomeLogic {

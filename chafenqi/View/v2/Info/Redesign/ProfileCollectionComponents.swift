@@ -167,11 +167,68 @@ struct ProfileThumbnail: View {
     let url: URL?
     var size: CGFloat = 48
     var cornerRadius: CGFloat = 10
+    var maxPixelSize: Int? = 160
 
     var body: some View {
-        ProfileRemoteImage(url: url, contentMode: .fill)
+        ProfileRemoteImage(url: url, contentMode: .fill, maxPixelSize: maxPixelSize)
             .frame(width: size, height: size)
             .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+    }
+}
+
+// MARK: - Search debounce
+
+struct ProfileSearchDebounceModifier: ViewModifier {
+    let rawQuery: String
+    @Binding var debouncedQuery: String
+    var delayNanoseconds: UInt64 = ProfileDebouncedQuery.defaultDelayNanoseconds
+
+    func body(content: Content) -> some View {
+        content
+            .task(id: rawQuery) {
+                await ProfileDebouncedQuery.apply(
+                    rawQuery: rawQuery,
+                    delayNanoseconds: delayNanoseconds
+                ) { settled in
+                    if debouncedQuery != settled {
+                        debouncedQuery = settled
+                    }
+                }
+            }
+    }
+}
+
+extension View {
+    func profileDebouncedQuery(
+        _ rawQuery: String,
+        debouncedQuery: Binding<String>,
+        delayNanoseconds: UInt64 = ProfileDebouncedQuery.defaultDelayNanoseconds
+    ) -> some View {
+        modifier(
+            ProfileSearchDebounceModifier(
+                rawQuery: rawQuery,
+                debouncedQuery: debouncedQuery,
+                delayNanoseconds: delayNanoseconds
+            )
+        )
+    }
+
+    /// Debounces `searchText` into `filter.query` and clears `searchText` when `filter.reset()` empties `filter.query`.
+    func profileDebouncedFilterQuery(
+        _ searchText: Binding<String>,
+        filter: Binding<ProfileListFilter>,
+        delayNanoseconds: UInt64 = ProfileDebouncedQuery.defaultDelayNanoseconds
+    ) -> some View {
+        profileDebouncedQuery(
+            searchText.wrappedValue,
+            debouncedQuery: filter.query,
+            delayNanoseconds: delayNanoseconds
+        )
+        .onChange(of: filter.wrappedValue.query) { _, newValue in
+            if newValue.isEmpty && !searchText.wrappedValue.isEmpty {
+                searchText.wrappedValue = ""
+            }
+        }
     }
 }
 

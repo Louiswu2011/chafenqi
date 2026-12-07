@@ -32,6 +32,7 @@ struct ProfileGalleryView: View {
     let aspectRatio: CGFloat
     let entries: [ProfileGalleryEntry]
 
+    @State private var searchText = ""
     @State private var filter = ProfileListFilter()
     @StateObject private var saver = ProfileImageSaver()
 
@@ -107,7 +108,8 @@ struct ProfileGalleryView: View {
                 ProfileFilterEmptyView(filter: $filter, theme: theme, emptyTitle: "暂无\(category)")
             }
         }
-        .searchable(text: $filter.query, prompt: ProfileGalleryLogic.searchPrompt(category: category, hasDescription: hasDescription))
+        .searchable(text: $searchText, prompt: ProfileGalleryLogic.searchPrompt(category: category, hasDescription: hasDescription))
+        .profileDebouncedFilterQuery($searchText, filter: $filter)
         .navigationTitle(category)
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -119,11 +121,9 @@ private struct ProfileGalleryCard: View {
     let theme: SongGameTheme
     @ObservedObject var saver: ProfileImageSaver
 
-    @State private var loadedImage: ProfileLoadedImage?
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     private var imageURL: URL? { URL(string: entry.url) }
-    private var validImage: UIImage? { loadedImage?.image(matching: imageURL) }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -131,16 +131,16 @@ private struct ProfileGalleryCard: View {
                 .opacity(0.55)
                 .aspectRatio(aspectRatio, contentMode: .fit)
                 .overlay {
-                    ProfileRemoteImage(url: imageURL, contentMode: .fit, loadedImage: $loadedImage)
+                    ProfileRemoteImage(url: imageURL, contentMode: .fit, maxPixelSize: 720)
                 }
                 .clipped()
                 .contextMenu {
                     Button {
-                        saver.save(loadedImage, expectedURL: imageURL)
+                        saver.save(url: imageURL)
                     } label: {
                         Label("保存到相册", systemImage: "square.and.arrow.down")
                     }
-                    .disabled(validImage == nil || saver.isSaving)
+                    .disabled(imageURL == nil || saver.isSaving)
                 }
 
             HStack(alignment: .center, spacing: 8) {
@@ -171,22 +171,19 @@ private struct ProfileGalleryCard: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
 
                 Button {
-                    saver.save(loadedImage, expectedURL: imageURL)
+                    saver.save(url: imageURL)
                 } label: {
                     Image(systemName: "square.and.arrow.down")
                         .frame(width: 44, height: 44)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.borderless)
-                .disabled(validImage == nil || saver.isSaving)
+                .disabled(imageURL == nil || saver.isSaving)
                 .accessibilityLabel("保存\(entry.name)到相册")
             }
             .padding(.leading, 14)
             .padding(.trailing, 4)
             .padding(.vertical, 6)
-        }
-        .onChange(of: entry.url) { _, newURL in
-            loadedImage = ProfileLoadedImage.reconciled(loadedImage, for: URL(string: newURL))
         }
     }
 }
@@ -196,7 +193,8 @@ private struct ProfileGalleryCard: View {
 struct ProfileMapIconGridView: View {
     let items: [ProfileChunithmMapIconItem]
 
-    @State private var query = ""
+    @State private var searchText = ""
+    @State private var debouncedQuery = ""
     @State private var preview: ProfilePreviewItem?
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -217,11 +215,11 @@ struct ProfileMapIconGridView: View {
     }
 
     var body: some View {
-        let visible = ProfileCollectionLogic.search(items, query: query) { [$0.icon.name] }
+        let visible = ProfileCollectionLogic.search(items, query: debouncedQuery) { [$0.icon.name] }
 
         ScrollView {
             if visible.isEmpty {
-                ProfileQueryEmptyView(query: query, emptyTitle: "暂无地图头像")
+                ProfileQueryEmptyView(query: debouncedQuery, emptyTitle: "暂无地图头像")
                     .padding(.top, 60)
                     .profileReadableWidth()
             } else {
@@ -241,7 +239,8 @@ struct ProfileMapIconGridView: View {
             }
         }
         .background(Color(.systemGroupedBackground))
-        .searchable(text: $query, prompt: "搜索地图头像名称")
+        .searchable(text: $searchText, prompt: "搜索地图头像名称")
+        .profileDebouncedQuery(searchText, debouncedQuery: $debouncedQuery)
         .navigationTitle("地图头像")
         .navigationBarTitleDisplayMode(.inline)
         .sheet(item: $preview) { item in
@@ -259,7 +258,7 @@ struct ProfileMapIconGridView: View {
             )
         } label: {
             VStack(spacing: 6) {
-                ProfileRemoteImage(url: URL(string: icon.url), contentMode: .fill)
+                ProfileRemoteImage(url: URL(string: icon.url), contentMode: .fill, maxPixelSize: 240)
                     .aspectRatio(1, contentMode: .fit)
                     .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                     .overlay {

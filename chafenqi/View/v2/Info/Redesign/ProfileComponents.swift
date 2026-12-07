@@ -6,6 +6,7 @@
 //
 
 import SwiftUI
+import Observation
 import AlertToast
 
 // MARK: - Switching root tabs from deep pages
@@ -51,12 +52,14 @@ enum ProfileRemoteImagePhase: Equatable {
 struct ProfileRemoteImage: View {
     let url: URL?
     var contentMode: ContentMode = .fill
+    var maxPixelSize: Int? = nil
     var loadedImage: Binding<ProfileLoadedImage?>?
     var retryID: Int = 0
     var phase: Binding<ProfileRemoteImagePhase>?
 
     private struct LoadedKey: Hashable {
         let url: URL
+        let maxPixelSize: Int?
         let retryID: Int
     }
 
@@ -66,10 +69,11 @@ struct ProfileRemoteImage: View {
                 Loaded(
                     url: url,
                     contentMode: contentMode,
+                    maxPixelSize: maxPixelSize,
                     loadedImage: loadedImage,
                     phase: phase
                 )
-                .id(LoadedKey(url: url, retryID: retryID))
+                .id(LoadedKey(url: url, maxPixelSize: maxPixelSize, retryID: retryID))
             } else {
                 ImageFailurePlaceholder()
                     .onAppear {
@@ -96,10 +100,11 @@ struct ProfileRemoteImage: View {
         init(
             url: URL,
             contentMode: ContentMode,
+            maxPixelSize: Int?,
             loadedImage: Binding<ProfileLoadedImage?>?,
             phase: Binding<ProfileRemoteImagePhase>?
         ) {
-            _loader = StateObject(wrappedValue: ImageLoader(url: url))
+            _loader = StateObject(wrappedValue: ImageLoader(url: url, maxPixelSize: maxPixelSize))
             self.url = url
             self.contentMode = contentMode
             self.loadedImage = loadedImage
@@ -144,6 +149,7 @@ struct ProfileRemoteImage: View {
         }
 
         private func syncState() {
+            guard loadedImage != nil || phase != nil else { return }
             if let image = loader.image {
                 loadedImage?.wrappedValue = ProfileLoadedImage(url: url, image: image)
                 phase?.wrappedValue = .loaded
@@ -188,16 +194,19 @@ struct ProfileToastEvent: Equatable, Identifiable {
 @MainActor
 final class ProfileImageSaver: ObservableObject {
     typealias ImageWriter = (UIImage, @escaping (Error?) -> Void) -> Void
+    typealias RemoteImageLoader = @Sendable (URL) async -> UIImage?
 
     @Published private(set) var isSaving = false
     @Published private(set) var lastFeedback: ProfileToastEvent?
 
     private var activeToken: UUID?
     private let writeImage: ImageWriter
+    private let loadImage: RemoteImageLoader?
     private let onFeedback: ((ProfileToastEvent) -> Void)?
 
     init(
         writeImage: ImageWriter? = nil,
+        loadImage: RemoteImageLoader? = nil,
         onFeedback: ((ProfileToastEvent) -> Void)? = nil
     ) {
         self.writeImage = writeImage ?? { image, completion in
@@ -206,6 +215,7 @@ final class ProfileImageSaver: ObservableObject {
             saver.errorHandler = { error in completion(error) }
             saver.writeToPhotoAlbum(image: image)
         }
+        self.loadImage = loadImage
         self.onFeedback = onFeedback
     }
 
@@ -222,6 +232,35 @@ final class ProfileImageSaver: ObservableObject {
         let token = UUID()
         activeToken = token
         isSaving = true
+        beginWrite(image, token: token)
+    }
+
+    func save(url: URL?, store: CoverImageStore = .shared) {
+        guard !isSaving else { return }
+        guard let url else {
+            emitFeedback(ProfileToastEvent(isSuccess: false, title: "暂无可保存图片"))
+            return
+        }
+        let token = UUID()
+        activeToken = token
+        isSaving = true
+        let loader = self.loadImage ?? { targetURL in
+            await store.image(for: targetURL)
+        }
+        Task { [weak self] in
+            let image = await loader(url)
+            guard let self, self.activeToken == token else { return }
+            guard let image else {
+                self.activeToken = nil
+                self.isSaving = false
+                self.emitFeedback(ProfileToastEvent(isSuccess: false, title: "图片加载失败"))
+                return
+            }
+            self.beginWrite(image, token: token)
+        }
+    }
+
+    private func beginWrite(_ image: UIImage, token: UUID) {
         writeImage(image) { [weak self] error in
             if Thread.isMainThread {
                 MainActor.assumeIsolated {
@@ -250,6 +289,32 @@ final class ProfileImageSaver: ObservableObject {
         } else {
             ProfileToast.show(event)
         }
+    }
+}
+
+/// Isolated preview sheet state so presenting or dismissing artwork previews does not invalidate the profile list.
+@MainActor
+@Observable
+final class ProfilePreviewPresenter {
+    var item: ProfilePreviewItem?
+
+    func show(_ item: ProfilePreviewItem) {
+        self.item = item
+    }
+}
+
+struct ProfilePreviewSheetHost: View {
+    @Bindable var presenter: ProfilePreviewPresenter
+    let theme: SongGameTheme
+
+    var body: some View {
+        Color.clear
+            .frame(width: 0, height: 0)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+            .sheet(item: $presenter.item) { item in
+                ProfileImagePreviewSheet(item: item, theme: theme)
+            }
     }
 }
 
@@ -357,9 +422,7 @@ struct ProfileMetaItem {
 struct ProfileHeroCard: View {
     let game: ProfileGame
     let nameplateURL: URL?
-    @Binding var nameplateImage: ProfileLoadedImage?
     let avatarURL: URL?
-    @Binding var avatarImage: ProfileLoadedImage?
     let nickname: String
     var levelChip: String?
     var trophy: ProfileHomeLogic.CurrentTrophy?
@@ -399,7 +462,7 @@ struct ProfileHeroCard: View {
             .opacity(0.55)
             .aspectRatio(3.85, contentMode: .fit)
             .overlay {
-                ProfileRemoteImage(url: nameplateURL, contentMode: .fit, loadedImage: $nameplateImage)
+                ProfileRemoteImage(url: nameplateURL, contentMode: .fit)
             }
             .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             .overlay {
@@ -424,7 +487,7 @@ struct ProfileHeroCard: View {
     }
 
     private var avatarContent: some View {
-        ProfileRemoteImage(url: avatarURL, contentMode: .fill, loadedImage: $avatarImage)
+        ProfileRemoteImage(url: avatarURL, contentMode: .fill, maxPixelSize: 180)
             .frame(width: 60, height: 60)
             .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
@@ -586,7 +649,6 @@ struct ProfileHeroCard: View {
 struct ProfileAmbientBackground: View {
     let theme: SongGameTheme
     let url: URL?
-    var loadedImage: Binding<ProfileLoadedImage?>?
 
     @Environment(\.colorScheme) private var colorScheme
 
@@ -599,7 +661,7 @@ struct ProfileAmbientBackground: View {
                 endPoint: .bottom
             )
             if let url {
-                ProfileRemoteImage(url: url, contentMode: .fill, loadedImage: loadedImage)
+                ProfileRemoteImage(url: url, contentMode: .fill, maxPixelSize: 240)
                     .blur(radius: 30)
                     .opacity(colorScheme == .dark ? 0.45 : 0.55)
             }
@@ -612,14 +674,6 @@ struct ProfileAmbientBackground: View {
         .ignoresSafeArea(edges: .top)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
-        .onAppear {
-            if url == nil {
-                loadedImage?.wrappedValue = nil
-            }
-        }
-        .onChange(of: url) { _, newURL in
-            loadedImage?.wrappedValue = ProfileLoadedImage.reconciled(loadedImage?.wrappedValue, for: newURL)
-        }
     }
 }
 

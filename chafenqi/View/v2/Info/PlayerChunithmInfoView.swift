@@ -10,11 +10,8 @@ import SwiftUI
 struct PlayerChunithmInfoView: View {
     @ObservedObject var user: CFQNUser
 
-    @State private var nameplateImage: ProfileLoadedImage?
-    @State private var avatarImage: ProfileLoadedImage?
-    @State private var preview: ProfilePreviewItem?
-    @State private var copyTick = 0
-    @StateObject private var saver = ProfileImageSaver()
+    @State private var previewPresenter = ProfilePreviewPresenter()
+    @State private var catalogFallbackCache = ProfileCatalogCountCache()
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
@@ -48,14 +45,21 @@ struct PlayerChunithmInfoView: View {
         .navigationBarTitleDisplayMode(.large)
         .toolbar {
             if ProfileHomeLogic.shouldShowProfileContent(isPremium: user.isPremium, availability: availability) {
-                ToolbarItem(placement: .topBarTrailing) { saveMenu }
+                ToolbarItem(placement: .topBarTrailing) {
+                    ProfileChunithmSaveMenu(
+                        avatarURL: currentAvatarURL,
+                        nameplateURL: currentNameplateURL,
+                        friendCode: info?.friendCode ?? ""
+                    )
+                }
             }
         }
-        .onChange(of: currentNameplateURL) { _, newURL in
-            nameplateImage = ProfileLoadedImage.reconciled(nameplateImage, for: newURL)
+        .onAppear(perform: syncCatalogFallback)
+        .onChange(of: user.chunithm.custom.catalogChartCount) { _, _ in
+            syncCatalogFallback()
         }
-        .onChange(of: currentAvatarURL) { _, newURL in
-            avatarImage = ProfileLoadedImage.reconciled(avatarImage, for: newURL)
+        .onChange(of: user.data.chunithm.musics.count) { _, _ in
+            syncCatalogFallback()
         }
     }
 
@@ -68,9 +72,10 @@ struct PlayerChunithmInfoView: View {
         let trophyName = info?.trophy ?? ""
         let counts = (rank: user.chunithm.custom.rankCounter, status: user.chunithm.custom.statusCounter)
         let playedCount = counts.rank.reduce(0, +)
-        let catalogTotal = user.chunithm.custom.catalogChartCount > 0
-            ? user.chunithm.custom.catalogChartCount
-            : ProfileDistribution.chunithmTotalCharts(songs: user.data.chunithm.musics)
+        let catalogTotal = ProfileCatalogCountCache.resolve(
+            customCount: user.chunithm.custom.catalogChartCount,
+            cachedFallback: catalogFallbackCache.value
+        )
         let showStats = ProfileHomeLogic.shouldShowClearAndDistribution(availability: availability, catalogTotal: catalogTotal)
         let tickets = ProfileHomeLogic.ticketRowTexts(extra.tickets)
         let friendCode = info?.friendCode ?? ""
@@ -110,10 +115,8 @@ struct PlayerChunithmInfoView: View {
             Section {
                 ProfileHeroCard(
                     game: .chunithm,
-                    nameplateURL: currentPlate.flatMap { URL(string: $0.url) },
-                    nameplateImage: $nameplateImage,
+                    nameplateURL: currentNameplateURL,
                     avatarURL: avatarURL,
-                    avatarImage: $avatarImage,
                     nickname: user.chunithm.nickname.isEmpty ? (info?.nickname ?? "") : user.chunithm.nickname,
                     levelChip: ProfileHomeLogic.levelText(info?.level ?? ""),
                     trophy: ProfileHomeLogic.chunithmCurrentTrophy(name: trophyName, trophies: extra.trophies),
@@ -122,16 +125,18 @@ struct PlayerChunithmInfoView: View {
                     onNameplateTap: currentPlate.flatMap { plate in
                         guard let url = URL(string: plate.url) else { return nil }
                         return {
-                            preview = ProfilePreviewItem(title: plate.name, subtitle: "名牌版", url: url)
+                            previewPresenter.show(ProfilePreviewItem(title: plate.name, subtitle: "名牌版", url: url))
                         }
                     },
                     onAvatarTap: avatarURL.map { url in
                         {
                             let title = (info?.charName.isEmpty == false) ? info!.charName : "当前角色"
-                            preview = ProfilePreviewItem(
-                                title: title,
-                                subtitle: charLevel.isEmpty ? nil : charLevel,
-                                url: url
+                            previewPresenter.show(
+                                ProfilePreviewItem(
+                                    title: title,
+                                    subtitle: charLevel.isEmpty ? nil : charLevel,
+                                    url: url
+                                )
                             )
                         }
                     }
@@ -199,7 +204,7 @@ struct PlayerChunithmInfoView: View {
 
             if !friendCode.isEmpty {
                 Section {
-                    friendCodeRow(friendCode)
+                    ProfileFriendCodeRow(friendCode: friendCode, theme: theme)
                 }
             }
 
@@ -279,12 +284,21 @@ struct PlayerChunithmInfoView: View {
         .scrollContentBackground(.hidden)
         .profileReadableWidth()
         .background(alignment: .top) {
-            ProfileAmbientBackground(theme: theme, url: currentPlate.flatMap { URL(string: $0.url) })
+            ProfileAmbientBackground(theme: theme, url: currentNameplateURL)
         }
         .background(Color(.systemGroupedBackground))
-        .sensoryFeedback(.success, trigger: copyTick)
-        .sheet(item: $preview) { item in
-            ProfileImagePreviewSheet(item: item, theme: theme)
+        .background {
+            ProfilePreviewSheetHost(presenter: previewPresenter, theme: theme)
+        }
+    }
+
+    private func syncCatalogFallback() {
+        let musics = user.data.chunithm.musics
+        catalogFallbackCache.syncIfNeeded(
+            customCount: user.chunithm.custom.catalogChartCount,
+            songListCount: musics.count
+        ) {
+            ProfileDistribution.chunithmTotalCharts(songs: musics)
         }
     }
 
@@ -326,56 +340,11 @@ struct PlayerChunithmInfoView: View {
         }
     }
 
-    @ViewBuilder
-    private func friendCodeRow(_ friendCode: String) -> some View {
-        let copyButton = Button {
-            copyFriendCode(friendCode)
-        } label: {
-            Text("复制")
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(theme.primaryButtonForegroundColor(for: colorScheme))
-                .padding(.horizontal, 14)
-                .padding(.vertical, 6)
-                .frame(minHeight: 32)
-                .background(theme.primaryColor(for: colorScheme), in: Capsule())
-                .frame(minHeight: 44)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.borderless)
-
-        if dynamicTypeSize.isAccessibilitySize {
-            HStack(alignment: .top, spacing: 12) {
-                SettingsIconBadge(systemName: "person.text.rectangle.fill", color: SettingsBadgeColor.teal)
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("好友代码")
-                    Text(ProfileMisc.formatFriendCode(friendCode))
-                        .font(.system(.footnote, design: .monospaced))
-                        .foregroundStyle(.secondary)
-                    copyButton
-                }
-            }
-            .padding(.vertical, 2)
-        } else {
-            HStack(spacing: 12) {
-                SettingsIconBadge(systemName: "person.text.rectangle.fill", color: SettingsBadgeColor.teal)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("好友代码")
-                    Text(ProfileMisc.formatFriendCode(friendCode))
-                        .font(.system(.footnote, design: .monospaced))
-                        .foregroundStyle(.secondary)
-                }
-                Spacer(minLength: 8)
-                copyButton
-            }
-            .padding(.vertical, 2)
-        }
-    }
-
     private func characterRow(info: UserChunithmPlayerInfo, level: String, avatarString: String) -> some View {
         let exp = ProfileMisc.clampedExp(info.charExp)
         let title = info.charName.isEmpty ? "当前角色" : info.charName
         return HStack(alignment: dynamicTypeSize.isAccessibilitySize ? .top : .center, spacing: 12) {
-            ProfileRemoteImage(url: URL(string: avatarString), contentMode: .fill)
+            ProfileRemoteImage(url: URL(string: avatarString), contentMode: .fill, maxPixelSize: 160)
                 .frame(width: 52, height: 52)
                 .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             VStack(alignment: .leading, spacing: 6) {
@@ -411,7 +380,7 @@ struct PlayerChunithmInfoView: View {
 
     private func skillRow(_ skill: UserChunithmSkillEntry) -> some View {
         HStack(alignment: dynamicTypeSize.isAccessibilitySize ? .top : .center, spacing: 12) {
-            ProfileRemoteImage(url: URL(string: skill.url), contentMode: .fill)
+            ProfileRemoteImage(url: URL(string: skill.url), contentMode: .fill, maxPixelSize: 160)
                 .frame(width: 46, height: 46)
                 .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
             VStack(alignment: .leading, spacing: 6) {
@@ -455,35 +424,99 @@ struct PlayerChunithmInfoView: View {
         .padding(.vertical, 3)
         .background(color.opacity(0.14), in: Capsule())
     }
+}
 
-    // MARK: Actions
+@MainActor
+private func copyChunithmFriendCode(_ code: String) {
+    UIPasteboard.general.string = code
+    ProfileToast.showCopied("已复制好友代码")
+}
 
-    private func copyFriendCode(_ code: String) {
-        UIPasteboard.general.string = code
-        copyTick += 1
-        ProfileToast.showCopied("已复制好友代码")
+private struct ProfileFriendCodeRow: View {
+    let friendCode: String
+    let theme: SongGameTheme
+
+    @State private var copyTick = 0
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    var body: some View {
+        Group {
+            if dynamicTypeSize.isAccessibilitySize {
+                HStack(alignment: .top, spacing: 12) {
+                    SettingsIconBadge(systemName: "person.text.rectangle.fill", color: SettingsBadgeColor.teal)
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("好友代码")
+                        Text(ProfileMisc.formatFriendCode(friendCode))
+                            .font(.system(.footnote, design: .monospaced))
+                            .foregroundStyle(.secondary)
+                        copyButton
+                    }
+                }
+                .padding(.vertical, 2)
+            } else {
+                HStack(spacing: 12) {
+                    SettingsIconBadge(systemName: "person.text.rectangle.fill", color: SettingsBadgeColor.teal)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("好友代码")
+                        Text(ProfileMisc.formatFriendCode(friendCode))
+                            .font(.system(.footnote, design: .monospaced))
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 8)
+                    copyButton
+                }
+                .padding(.vertical, 2)
+            }
+        }
+        .sensoryFeedback(.success, trigger: copyTick)
     }
 
-    private var saveMenu: some View {
-        let validAvatar = avatarImage?.image(matching: currentAvatarURL)
-        let validNameplate = nameplateImage?.image(matching: currentNameplateURL)
+    private var copyButton: some View {
+        Button {
+            copyChunithmFriendCode(friendCode)
+            copyTick += 1
+        } label: {
+            Text("复制")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(theme.primaryButtonForegroundColor(for: colorScheme))
+                .padding(.horizontal, 14)
+                .padding(.vertical, 6)
+                .frame(minHeight: 32)
+                .background(theme.primaryColor(for: colorScheme), in: Capsule())
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.borderless)
+    }
+}
 
-        return Menu {
+private struct ProfileChunithmSaveMenu: View {
+    let avatarURL: URL?
+    let nameplateURL: URL?
+    let friendCode: String
+
+    @StateObject private var saver = ProfileImageSaver()
+    @State private var copyTick = 0
+
+    var body: some View {
+        Menu {
             Button {
-                saver.save(avatarImage, expectedURL: currentAvatarURL)
+                saver.save(url: avatarURL)
             } label: {
                 Label("保存当前角色图", systemImage: "person.crop.square")
             }
-            .disabled(validAvatar == nil || saver.isSaving)
+            .disabled(avatarURL == nil || saver.isSaving)
             Button {
-                saver.save(nameplateImage, expectedURL: currentNameplateURL)
+                saver.save(url: nameplateURL)
             } label: {
                 Label("保存当前名牌版", systemImage: "photo.on.rectangle.angled")
             }
-            .disabled(validNameplate == nil || saver.isSaving)
-            if let code = info?.friendCode, !code.isEmpty {
+            .disabled(nameplateURL == nil || saver.isSaving)
+            if !friendCode.isEmpty {
                 Button {
-                    copyFriendCode(code)
+                    copyChunithmFriendCode(friendCode)
+                    copyTick += 1
                 } label: {
                     Label("复制好友代码", systemImage: "person.text.rectangle")
                 }
@@ -492,6 +525,7 @@ struct PlayerChunithmInfoView: View {
             Image(systemName: "ellipsis.circle")
         }
         .accessibilityLabel("更多操作")
+        .sensoryFeedback(.success, trigger: copyTick)
     }
 }
 

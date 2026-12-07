@@ -11,6 +11,7 @@ struct ProfileTrophyListView: View {
     let game: ProfileGame
     let items: [ProfileTrophyItem]
 
+    @State private var searchText = ""
     @State private var filter = ProfileListFilter()
     @State private var descending = true
     @Environment(\.colorScheme) private var colorScheme
@@ -77,7 +78,8 @@ struct ProfileTrophyListView: View {
                 ProfileFilterEmptyView(filter: $filter, theme: theme, emptyTitle: "暂无称号")
             }
         }
-        .searchable(text: $filter.query, prompt: "搜索称号名称或获取条件")
+        .searchable(text: $searchText, prompt: "搜索称号名称或获取条件")
+        .profileDebouncedFilterQuery($searchText, filter: $filter)
         .navigationTitle("称号")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {

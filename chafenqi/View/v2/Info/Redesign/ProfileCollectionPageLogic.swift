@@ -48,6 +48,34 @@ struct ProfileListFilter: Equatable {
     }
 }
 
+/// Search debounce policy shared by collection pages: empty/whitespace applies immediately, non-empty settles after 150ms.
+enum ProfileDebouncedQuery {
+    static let defaultDelayNanoseconds: UInt64 = 150_000_000
+
+    static func shouldApplyImmediately(_ query: String) -> Bool {
+        query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    @MainActor
+    static func apply(
+        rawQuery: String,
+        delayNanoseconds: UInt64 = defaultDelayNanoseconds,
+        commit: @MainActor (String) -> Void
+    ) async {
+        if shouldApplyImmediately(rawQuery) {
+            commit(rawQuery)
+            return
+        }
+        do {
+            try await Task.sleep(nanoseconds: delayNanoseconds)
+            guard !Task.isCancelled else { return }
+            commit(rawQuery)
+        } catch {
+            // Cancelled when superseded by a newer keystroke.
+        }
+    }
+}
+
 // MARK: - Template A extras
 
 extension ProfileTrophyLogic {

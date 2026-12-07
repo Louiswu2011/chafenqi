@@ -72,6 +72,7 @@ struct ProfileMaimaiPartnerListView: View {
     let items: [ProfileMaimaiPartnerItem]
     private let areas: [String]
 
+    @State private var searchText = ""
     @State private var filter = ProfileListFilter()
     @State private var sort = ProfileMaimaiPartnerLogic.Sort.area
     @State private var preview: ProfilePreviewItem?
@@ -133,7 +134,8 @@ struct ProfileMaimaiPartnerListView: View {
                 ProfileFilterEmptyView(filter: $filter, theme: theme, emptyTitle: "暂无旅行伙伴")
             }
         }
-        .searchable(text: $filter.query, prompt: "搜索旅行伙伴名称或所属区域")
+        .searchable(text: $searchText, prompt: "搜索旅行伙伴名称或所属区域")
+        .profileDebouncedFilterQuery($searchText, filter: $filter)
         .navigationTitle("旅行伙伴")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -204,7 +206,8 @@ struct ProfileMaimaiPartnerListView: View {
 struct ProfileChunithmCharacterListView: View {
     let items: [ProfileChunithmCharacterItem]
 
-    @State private var query = ""
+    @State private var searchText = ""
+    @State private var debouncedQuery = ""
     @State private var sort = ProfileChunithmListLogic.Sort.defaultOrder
     @State private var preview: ProfilePreviewItem?
     @Environment(\.colorScheme) private var colorScheme
@@ -216,7 +219,7 @@ struct ProfileChunithmCharacterListView: View {
     }
 
     var body: some View {
-        let searched = ProfileCollectionLogic.search(items, query: query) { [$0.character.name] }
+        let searched = ProfileCollectionLogic.search(items, query: debouncedQuery) { [$0.character.name] }
         let visible = ProfileChunithmListLogic.sorted(searched, sort: sort) {
             ProfileChunithmListLogic.characterSortLevel(rank: $0.character.rank)
         }
@@ -238,10 +241,11 @@ struct ProfileChunithmCharacterListView: View {
         .background(Color(.systemGroupedBackground))
         .overlay {
             if visible.isEmpty {
-                ProfileQueryEmptyView(query: query, emptyTitle: "暂无角色")
+                ProfileQueryEmptyView(query: debouncedQuery, emptyTitle: "暂无角色")
             }
         }
-        .searchable(text: $query, prompt: "搜索角色名称")
+        .searchable(text: $searchText, prompt: "搜索角色名称")
+        .profileDebouncedQuery(searchText, debouncedQuery: $debouncedQuery)
         .navigationTitle("角色")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -307,7 +311,8 @@ struct ProfileChunithmCharacterListView: View {
 struct ProfileChunithmSkillListView: View {
     let items: [ProfileChunithmSkillItem]
 
-    @State private var query = ""
+    @State private var searchText = ""
+    @State private var debouncedQuery = ""
     @State private var sort = ProfileChunithmListLogic.Sort.defaultOrder
     @State private var expanded: String?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -319,7 +324,7 @@ struct ProfileChunithmSkillListView: View {
     }
 
     var body: some View {
-        let searched = ProfileCollectionLogic.search(items, query: query) { [$0.skill.name, $0.skill.description] }
+        let searched = ProfileCollectionLogic.search(items, query: debouncedQuery) { [$0.skill.name, $0.skill.description] }
         let visible = ProfileChunithmListLogic.sorted(searched, sort: sort) { $0.skill.level }
 
         List {
@@ -347,10 +352,11 @@ struct ProfileChunithmSkillListView: View {
         .background(Color(.systemGroupedBackground))
         .overlay {
             if visible.isEmpty {
-                ProfileQueryEmptyView(query: query, emptyTitle: "暂无技能")
+                ProfileQueryEmptyView(query: debouncedQuery, emptyTitle: "暂无技能")
             }
         }
-        .searchable(text: $query, prompt: "搜索技能名称或效果说明")
+        .searchable(text: $searchText, prompt: "搜索技能名称或效果说明")
+        .profileDebouncedQuery(searchText, debouncedQuery: $debouncedQuery)
         .navigationTitle("技能")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -480,7 +486,8 @@ private struct ProfileChunithmSkillRow: View {
 struct ProfileChunithmTicketListView: View {
     let heldItems: [ProfileChunithmTicketItem]
 
-    @State private var query = ""
+    @State private var searchText = ""
+    @State private var debouncedQuery = ""
 
     private let theme = SongGameTheme.chunithm
 
@@ -489,7 +496,7 @@ struct ProfileChunithmTicketListView: View {
     }
 
     var body: some View {
-        let visible = ProfileCollectionLogic.search(heldItems, query: query) { [$0.ticket.name, $0.ticket.description] }
+        let visible = ProfileCollectionLogic.search(heldItems, query: debouncedQuery) { [$0.ticket.name, $0.ticket.description] }
 
         List {
             if !visible.isEmpty {
@@ -521,10 +528,11 @@ struct ProfileChunithmTicketListView: View {
         .background(Color(.systemGroupedBackground))
         .overlay {
             if visible.isEmpty {
-                ProfileQueryEmptyView(query: query, emptyTitle: "暂无功能票")
+                ProfileQueryEmptyView(query: debouncedQuery, emptyTitle: "暂无功能票")
             }
         }
-        .searchable(text: $query, prompt: "搜索功能票名称或效果")
+        .searchable(text: $searchText, prompt: "搜索功能票名称或效果")
+        .profileDebouncedQuery(searchText, debouncedQuery: $debouncedQuery)
         .navigationTitle("功能票")
         .navigationBarTitleDisplayMode(.inline)
     }

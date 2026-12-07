@@ -377,3 +377,109 @@ struct ProfileCollectionBatch2Tests {
         #expect(ProfileChunithmListLogic.ticketCountText(5) == "×5")
     }
 }
+
+@Suite("Collection grouping, Schwartzian sort, and search debounce (PP25)")
+struct ProfileCollectionPerformanceTests {
+    @Test func sortedByLevelExtractsSortKeyExactlyNTimesAndKeepsStability() {
+        struct Entry {
+            let id: Int
+            let rawLevel: String
+        }
+
+        let entries = [
+            Entry(id: 1, rawLevel: "10"),
+            Entry(id: 2, rawLevel: "100"),
+            Entry(id: 3, rawLevel: "Lv.20"),
+            Entry(id: 4, rawLevel: "100"),
+            Entry(id: 5, rawLevel: "5"),
+            Entry(id: 6, rawLevel: "Lv.20"),
+        ]
+
+        var extractionCount = 0
+        let sorted = ProfileCollectionLogic.sortedByLevel(entries) { entry in
+            extractionCount += 1
+            return ProfileCollectionLogic.levelValue(entry.rawLevel)
+        }
+
+        #expect(extractionCount == entries.count)
+        #expect(sorted.map(\.id) == [2, 4, 3, 6, 1, 5])
+
+        var emptyExtractions = 0
+        let emptySorted = ProfileCollectionLogic.sortedByLevel([Entry]()) { entry in
+            emptyExtractions += 1
+            return ProfileCollectionLogic.levelValue(entry.rawLevel)
+        }
+        #expect(emptySorted.isEmpty)
+        #expect(emptyExtractions == 0)
+    }
+
+    @Test func groupedByAreaPreservesFirstAppearanceAndExtractsKeysOncePerItem() throws {
+        struct Item {
+            let name: String
+            let area: String
+            let level: Int
+        }
+
+        let items = [
+            Item(name: "T1", area: "Tokyo", level: 10),
+            Item(name: "O1", area: "Osaka", level: 30),
+            Item(name: "T2", area: "Tokyo", level: 50),
+            Item(name: "K1", area: "Kyoto", level: 5),
+            Item(name: "O2", area: "Osaka", level: 30),
+            Item(name: "T3", area: "Tokyo", level: 50),
+        ]
+
+        var areaCalls = 0
+        var levelCalls = 0
+        let groups = ProfileCollectionLogic.groupedByArea(
+            items,
+            area: { item in
+                areaCalls += 1
+                return item.area
+            },
+            level: { item in
+                levelCalls += 1
+                return item.level
+            }
+        )
+
+        #expect(areaCalls == items.count)
+        #expect(levelCalls == items.count)
+        #expect(groups.map(\.area) == ["Tokyo", "Osaka", "Kyoto"])
+        try #require(groups.count == 3)
+        #expect(groups[0].items.map(\.name) == ["T2", "T3", "T1"])
+        #expect(groups[1].items.map(\.name) == ["O1", "O2"])
+        #expect(groups[2].items.map(\.name) == ["K1"])
+    }
+
+    @Test @MainActor func debouncedQueryAppliesEmptyImmediatelyAndCoalescesRapidInput() async throws {
+        #expect(ProfileDebouncedQuery.defaultDelayNanoseconds == 150_000_000)
+        #expect(ProfileDebouncedQuery.shouldApplyImmediately(""))
+        #expect(ProfileDebouncedQuery.shouldApplyImmediately("   \n\t "))
+        #expect(ProfileDebouncedQuery.shouldApplyImmediately("a") == false)
+
+        // Empty query commits synchronously with zero delay.
+        var committed: [String] = []
+        await ProfileDebouncedQuery.apply(rawQuery: "   ", delayNanoseconds: 500_000_000) { value in
+            committed.append(value)
+        }
+        #expect(committed == ["   "])
+
+        // Cancelled task before debounce window must not commit stale intermediate query.
+        let cancelledTask = Task {
+            await ProfileDebouncedQuery.apply(rawQuery: "ab", delayNanoseconds: 120_000_000) { value in
+                committed.append(value)
+            }
+        }
+        try await Task.sleep(nanoseconds: 20_000_000)
+        cancelledTask.cancel()
+        await cancelledTask.value
+        #expect(committed == ["   "])
+
+        // Settled non-empty query commits after debounce window.
+        await ProfileDebouncedQuery.apply(rawQuery: "abc", delayNanoseconds: 30_000_000) { value in
+            committed.append(value)
+        }
+        #expect(committed == ["   ", "abc"])
+    }
+}
