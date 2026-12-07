@@ -23,6 +23,56 @@ extension EnvironmentValues {
     }
 }
 
+// MARK: - Transparent edge trimming
+
+/// Official nameplate artwork carries transparent margins (soft shadow, rounded corners) that show up as gaps
+/// when the image is scaled to fill a card. These helpers find the visible area and crop to it.
+enum ProfileImageTrim {
+    /// Pixels at or below this alpha count as empty (shadows are faint, the artwork itself is opaque).
+    static let defaultAlphaThreshold: UInt8 = 128
+    /// Refuse to crop below this fraction of either side, so a mostly transparent image never collapses.
+    static let minimumKeptFraction: CGFloat = 0.6
+
+    /// Smallest pixel rectangle (top-left origin) containing every pixel above `alphaThreshold`; `nil` if there is none.
+    static func opaqueBounds(of image: CGImage, alphaThreshold: UInt8 = defaultAlphaThreshold) -> CGRect? {
+        let width = image.width, height = image.height
+        guard width > 0, height > 0 else { return nil }
+        var data = [UInt8](repeating: 0, count: width * height * 4)
+        let drawn = data.withUnsafeMutableBytes { buffer -> Bool in
+            guard let context = CGContext(
+                data: buffer.baseAddress, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+                space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+            ) else { return false }
+            context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+            return true
+        }
+        guard drawn else { return nil }
+
+        func visible(_ x: Int, _ y: Int) -> Bool { data[(y * width + x) * 4 + 3] > alphaThreshold }
+        func rowHasContent(_ y: Int) -> Bool { (0..<width).contains { visible($0, y) } }
+        func columnHasContent(_ x: Int, _ rows: ClosedRange<Int>) -> Bool { rows.contains { visible(x, $0) } }
+
+        guard let top = (0..<height).first(where: rowHasContent),
+              let bottom = (0..<height).reversed().first(where: rowHasContent),
+              let left = (0..<width).first(where: { columnHasContent($0, top...bottom) }),
+              let right = (0..<width).reversed().first(where: { columnHasContent($0, top...bottom) })
+        else { return nil }
+        return CGRect(x: left, y: top, width: right - left + 1, height: bottom - top + 1)
+    }
+
+    /// `image` cropped to its visible area, or `image` itself when there is nothing to crop or the crop would be extreme.
+    static func trimmed(_ image: UIImage, alphaThreshold: UInt8 = defaultAlphaThreshold) -> UIImage {
+        guard let cg = image.cgImage,
+              let bounds = opaqueBounds(of: cg, alphaThreshold: alphaThreshold) else { return image }
+        let full = CGRect(x: 0, y: 0, width: cg.width, height: cg.height)
+        guard bounds != full,
+              bounds.width >= CGFloat(cg.width) * minimumKeptFraction,
+              bounds.height >= CGFloat(cg.height) * minimumKeptFraction,
+              let cropped = cg.cropping(to: bounds) else { return image }
+        return UIImage(cgImage: cropped, scale: image.scale, orientation: image.imageOrientation)
+    }
+}
+
 // MARK: - Remote image
 
 struct ProfileLoadedImage: Equatable {
@@ -54,6 +104,8 @@ struct ProfileRemoteImage: View {
     var contentMode: ContentMode = .fill
     /// Only used with `.fit`: shape of the placeholder until the image is loaded (then the image's own ratio is used).
     var placeholderAspectRatio: CGFloat? = nil
+    /// Only used with `.fit`: crop transparent margins before display (nameplates).
+    var trimsTransparentEdges = false
     var maxPixelSize: Int? = nil
     var loadedImage: Binding<ProfileLoadedImage?>?
     var retryID: Int = 0
@@ -72,6 +124,7 @@ struct ProfileRemoteImage: View {
                     url: url,
                     contentMode: contentMode,
                     placeholderAspectRatio: placeholderAspectRatio,
+                    trimsTransparentEdges: trimsTransparentEdges,
                     maxPixelSize: maxPixelSize,
                     loadedImage: loadedImage,
                     phase: phase
@@ -104,6 +157,8 @@ struct ProfileRemoteImage: View {
         let url: URL
         let contentMode: ContentMode
         let placeholderAspectRatio: CGFloat?
+        let trimsTransparentEdges: Bool
+        @State private var trimmedImage: UIImage?
         let loadedImage: Binding<ProfileLoadedImage?>?
         let phase: Binding<ProfileRemoteImagePhase>?
 
@@ -111,6 +166,7 @@ struct ProfileRemoteImage: View {
             url: URL,
             contentMode: ContentMode,
             placeholderAspectRatio: CGFloat?,
+            trimsTransparentEdges: Bool,
             maxPixelSize: Int?,
             loadedImage: Binding<ProfileLoadedImage?>?,
             phase: Binding<ProfileRemoteImagePhase>?
@@ -119,6 +175,7 @@ struct ProfileRemoteImage: View {
             self.url = url
             self.contentMode = contentMode
             self.placeholderAspectRatio = placeholderAspectRatio
+            self.trimsTransparentEdges = trimsTransparentEdges
             self.loadedImage = loadedImage
             self.phase = phase
         }
@@ -126,7 +183,7 @@ struct ProfileRemoteImage: View {
         var body: some View {
             Group {
                 if let image = loader.image, contentMode == .fit {
-                    Image(uiImage: image)
+                    Image(uiImage: trimsTransparentEdges ? (trimmedImage ?? image) : image)
                         .resizable()
                         .aspectRatio(contentMode: .fit)
                 } else {
@@ -150,9 +207,11 @@ struct ProfileRemoteImage: View {
             }
             .onAppear {
                 loader.load()
+                updateTrimmedImage()
                 syncState()
             }
             .onChange(of: loader.image) { _, _ in
+                updateTrimmedImage()
                 syncState()
             }
             .onChange(of: loader.failed) { _, _ in
@@ -167,6 +226,14 @@ struct ProfileRemoteImage: View {
             } else {
                 Color(.tertiarySystemFill)
             }
+        }
+
+        private func updateTrimmedImage() {
+            guard trimsTransparentEdges, let image = loader.image else {
+                trimmedImage = nil
+                return
+            }
+            trimmedImage = ProfileImageTrim.trimmed(image)
         }
 
         private func syncState() {
@@ -472,7 +539,8 @@ struct ProfileHeroCard: View {
         ProfileRemoteImage(
             url: nameplateURL,
             contentMode: .fit,
-            placeholderAspectRatio: ProfileHomeLogic.nameplatePlaceholderAspectRatio
+            placeholderAspectRatio: ProfileHomeLogic.nameplatePlaceholderAspectRatio,
+            trimsTransparentEdges: true
         )
         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         .overlay {

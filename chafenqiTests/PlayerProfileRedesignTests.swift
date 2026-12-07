@@ -6,6 +6,7 @@
 //
 
 import Foundation
+import UIKit
 import Testing
 @testable import chafenqi
 
@@ -528,5 +529,78 @@ struct ProfileClearListStateTests {
         #expect(ProfileClearListState.defaultLevelIndex(playedCounts: [0, 0, 0], totalCounts: [0, 6, 2]) == 1)
         #expect(ProfileClearListState.defaultLevelIndex(playedCounts: [], totalCounts: []) == 0)
         #expect(ProfileClearListState.defaultLevelIndex(playedCounts: [0, 0], totalCounts: [0, 0]) == 0)
+    }
+}
+
+// MARK: - Nameplate transparent edge trimming
+
+@Suite("Profile image trim")
+struct ProfileImageTrimTests {
+    /// RGBA image of `width x height` whose pixels are opaque only inside `opaque` (pixel coordinates, top-left origin).
+    private static func makeImage(width: Int, height: Int, opaque: CGRect?, alpha: UInt8 = 255) -> CGImage {
+        var data = [UInt8](repeating: 0, count: width * height * 4)
+        if let opaque {
+            for y in Int(opaque.minY)..<Int(opaque.maxY) {
+                for x in Int(opaque.minX)..<Int(opaque.maxX) {
+                    let i = (y * width + x) * 4
+                    data[i] = alpha; data[i + 1] = 0; data[i + 2] = 0; data[i + 3] = alpha
+                }
+            }
+        }
+        let provider = CGDataProvider(data: Data(data) as CFData)!
+        return CGImage(
+            width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: width * 4,
+            space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
+            provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent
+        )!
+    }
+
+    @Test func boundsOfTransparentMargins() {
+        // Mirrors a nameplate with a soft shadow: nothing on the right 4px and bottom 14px.
+        let image = Self.makeImage(width: 576, height: 228, opaque: CGRect(x: 0, y: 0, width: 572, height: 214))
+        #expect(ProfileImageTrim.opaqueBounds(of: image) == CGRect(x: 0, y: 0, width: 572, height: 214))
+    }
+
+    @Test func boundsOfCenteredContent() {
+        let image = Self.makeImage(width: 100, height: 50, opaque: CGRect(x: 10, y: 5, width: 80, height: 40))
+        #expect(ProfileImageTrim.opaqueBounds(of: image) == CGRect(x: 10, y: 5, width: 80, height: 40))
+    }
+
+    @Test func fullyOpaqueKeepsFullRect() {
+        let image = Self.makeImage(width: 60, height: 20, opaque: CGRect(x: 0, y: 0, width: 60, height: 20))
+        #expect(ProfileImageTrim.opaqueBounds(of: image) == CGRect(x: 0, y: 0, width: 60, height: 20))
+    }
+
+    @Test func fullyTransparentHasNoBounds() {
+        let image = Self.makeImage(width: 60, height: 20, opaque: nil)
+        #expect(ProfileImageTrim.opaqueBounds(of: image) == nil)
+    }
+
+    @Test func faintShadowBelowThresholdIsIgnored() {
+        let image = Self.makeImage(width: 40, height: 40, opaque: CGRect(x: 0, y: 0, width: 40, height: 40), alpha: 30)
+        #expect(ProfileImageTrim.opaqueBounds(of: image) == nil)
+    }
+
+    @Test func trimmedImageHasOpaqueSizeAndPointScale() {
+        let cg = Self.makeImage(width: 200, height: 100, opaque: CGRect(x: 0, y: 0, width: 190, height: 80))
+        let image = UIImage(cgImage: cg, scale: 2, orientation: .up)
+        let trimmed = ProfileImageTrim.trimmed(image)
+        #expect(trimmed.cgImage?.width == 190)
+        #expect(trimmed.cgImage?.height == 80)
+        #expect(trimmed.scale == 2)
+    }
+
+    @Test func untrimmedWhenNothingToCrop() {
+        let cg = Self.makeImage(width: 50, height: 20, opaque: CGRect(x: 0, y: 0, width: 50, height: 20))
+        let image = UIImage(cgImage: cg)
+        #expect(ProfileImageTrim.trimmed(image) === image)
+    }
+
+    @Test func tinyOpaqueRegionIsNotCropped() {
+        // A mostly transparent image must not collapse to a sliver.
+        let cg = Self.makeImage(width: 100, height: 100, opaque: CGRect(x: 40, y: 40, width: 10, height: 10))
+        let image = UIImage(cgImage: cg)
+        #expect(ProfileImageTrim.trimmed(image) === image)
     }
 }

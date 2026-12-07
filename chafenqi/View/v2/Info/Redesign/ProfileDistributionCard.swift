@@ -11,9 +11,14 @@ enum ProfileDistributionPalette {
     private static let maimaiStatus: [UInt] = [0xF5B82E, 0xF58220, 0x4CD98A, 0x2FB5C9, 0x4D8DF5]
     private static let chunithmStatus: [UInt] = [0xF5B82E, 0xF58220, 0x4CD98A, 0x4D8DF5, 0x5C6470]
 
+    /// Neutral "未游玩" color: `systemGray5` vanishes on dark grouped backgrounds, so dark mode uses `systemGray3`.
+    static let unplayed = Color(UIColor { traits in
+        traits.userInterfaceStyle == .dark ? .systemGray3 : .systemGray5
+    })
+
     /// `colorKey` is `rank-3`, `status-1` or `unplayed` (see `ProfileDistribution.slices`).
     static func color(colorKey: String, game: ProfileGame) -> Color {
-        if colorKey == ProfileDistribution.unplayedColorKey { return Color(.systemGray5) }
+        if colorKey == ProfileDistribution.unplayedColorKey { return unplayed }
         let parts = colorKey.split(separator: "-")
         guard parts.count == 2, let index = Int(parts[1]) else { return Color(.systemGray3) }
         let palette: [UInt]
@@ -258,25 +263,24 @@ struct ProfileDistributionSection: View {
                         .minimumScaleFactor(0.85)
                         .layoutPriority(2)
                     Spacer(minLength: 4)
-                    Text(ProfileFormat.grouped(slice.count))
-                        .font(.footnote.weight(.semibold))
-                        .monospacedDigit()
-                        .lineLimit(1)
-                        .fixedSize(horizontal: true, vertical: false)
-                        .foregroundStyle(interactive ? .primary : .secondary)
-                    Text(ProfileFormat.percent(slice.fraction))
-                        .font(.caption)
-                        .monospacedDigit()
-                        .lineLimit(1)
-                        .fixedSize(horizontal: true, vertical: false)
-                        .foregroundStyle(.secondary)
-                        .frame(minWidth: 38, alignment: .trailing)
+                    // Count over percent: a 4-5 digit count no longer competes with the name for width.
+                    VStack(alignment: .trailing, spacing: 0) {
+                        Text(ProfileFormat.grouped(slice.count))
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(interactive ? .primary : .secondary)
+                        Text(ProfileFormat.percent(slice.fraction))
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
+                    .monospacedDigit()
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
                 }
             }
         }
         .padding(.horizontal, 8)
-        .padding(.vertical, dynamicTypeSize.isAccessibilitySize ? 6 : 3)
-        .frame(minHeight: dynamicTypeSize.isAccessibilitySize ? 44 : 28)
+        .padding(.vertical, dynamicTypeSize.isAccessibilitySize ? 6 : 2)
+        .frame(minHeight: dynamicTypeSize.isAccessibilitySize ? 44 : 36)
         .background(
             RoundedRectangle(cornerRadius: 10, style: .continuous)
                 .fill(isSelected ? theme.softTintColor(for: colorScheme) : Color.clear)

@@ -281,12 +281,11 @@ struct ProfileClearListView: View {
             }
         } label: {
             HStack(spacing: 8) {
-                Text(chip?.name ?? "")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.primary)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 2)
-                    .background(tint.opacity(0.22), in: Capsule())
+                ProfileClearGroupBadge(
+                    name: chip?.name ?? "",
+                    tint: tint,
+                    isUnplayed: chip?.colorKey == ProfileDistribution.unplayedColorKey
+                )
                 Text(ProfileClearListLogic.gradeCountText(count: chip?.count ?? 0, total: level.total))
                     .font(.footnote.monospacedDigit())
                     .foregroundStyle(.secondary)
@@ -423,5 +422,28 @@ struct ProfileClearListView: View {
 
     private func color(for colorKey: String) -> Color {
         ProfileDistributionPalette.color(colorKey: colorKey, game: game)
+    }
+}
+
+
+/// Capsule naming a completion group. The neutral "未游玩" group gets a fill and outline of its own because a faint
+/// tint of gray disappears on dark grouped backgrounds.
+struct ProfileClearGroupBadge: View {
+    let name: String
+    let tint: Color
+    let isUnplayed: Bool
+
+    var body: some View {
+        Text(name)
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(.primary)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 2)
+            .background(isUnplayed ? Color(.tertiarySystemFill) : tint.opacity(0.22), in: Capsule())
+            .overlay {
+                if isUnplayed {
+                    Capsule().strokeBorder(Color.secondary.opacity(0.45), lineWidth: 1)
+                }
+            }
     }
 }
