@@ -1,0 +1,329 @@
+//
+//  SongListLogic.swift
+//  chafenqi
+//
+//  Pure logic and presentation models for the redesigned song list & filter sheet.
+//
+
+import Foundation
+
+struct SongListBestSummary: Equatable, Hashable, Sendable {
+    let numericScore: Double
+    let formattedScore: String
+    let grade: String
+
+    static func maimai(achievements: Double, grade: String) -> SongListBestSummary {
+        SongListBestSummary(
+            numericScore: achievements,
+            formattedScore: SongDetailLogic.formatMaimaiScore(achievements),
+            grade: grade.displayRate
+        )
+    }
+
+    static func chunithm(score: Int, grade: String) -> SongListBestSummary {
+        SongListBestSummary(
+            numericScore: Double(score),
+            formattedScore: SongDetailLogic.formatChunithmScore(score),
+            grade: grade.displayRate
+        )
+    }
+}
+
+struct SongListRowMetric: Equatable, Sendable {
+    let text: String
+    let isMuted: Bool
+}
+
+struct SongListDifficultyBadge: Identifiable, Equatable, Sendable {
+    var id: Int { levelIndex }
+    let levelIndex: Int
+    let levelText: String
+}
+
+enum SongListFilterFacet: Hashable, Sendable {
+    case level
+    case genre
+    case version
+}
+
+struct SongListActiveFacetChip: Identifiable, Equatable, Sendable {
+    var id: SongListFilterFacet { facet }
+    let facet: SongListFilterFacet
+    let label: String
+}
+
+struct SongListChartTypeTag: Equatable, Sendable {
+    let text: String
+    let isDX: Bool
+}
+
+enum SongListLogic {
+    static let maimaiShortDifficultyNames = ["BAS", "ADV", "EXP", "MAS", "Re:M"]
+    static let chunithmShortDifficultyNames = ["BAS", "ADV", "EXP", "MAS", "ULT"]
+
+    static func difficultyShortNames(isMaimai: Bool) -> [String] {
+        isMaimai ? maimaiShortDifficultyNames : chunithmShortDifficultyNames
+    }
+
+    static func difficultyShortName(for levelIndex: Int, isMaimai: Bool) -> String {
+        let names = difficultyShortNames(isMaimai: isMaimai)
+        return names[orNil: levelIndex] ?? names[orNil: 3] ?? "MAS"
+    }
+
+    // MARK: - Pre-indexing Helpers
+
+    static func buildMaimaiBestMap(best: [UserMaimaiBestScoreEntry]) -> [Int: [Int: SongListBestSummary]] {
+        var result: [Int: [Int: SongListBestSummary]] = [:]
+        for entry in best {
+            let musicId = entry.associatedSong?.musicId ?? entry.musicId
+            guard musicId > 0 else { continue }
+            let summary = SongListBestSummary.maimai(achievements: entry.achievements, grade: entry.rateString)
+            if let existing = result[musicId]?[entry.levelIndex], existing.numericScore >= summary.numericScore {
+                continue
+            }
+            result[musicId, default: [:]][entry.levelIndex] = summary
+        }
+        return result
+    }
+
+    static func buildChunithmBestMap(best: [UserChunithmBestScoreEntry]) -> [Int: [Int: SongListBestSummary]] {
+        var result: [Int: [Int: SongListBestSummary]] = [:]
+        for entry in best {
+            let musicId = entry.associatedSong?.musicID ?? entry.musicId
+            guard musicId > 0 else { continue }
+            let summary = SongListBestSummary.chunithm(score: entry.score, grade: entry.grade)
+            if let existing = result[musicId]?[entry.levelIndex], existing.numericScore >= summary.numericScore {
+                continue
+            }
+            result[musicId, default: [:]][entry.levelIndex] = summary
+        }
+        return result
+    }
+
+    static func buildFavSet(favList: String) -> Set<String> {
+        Set(
+            favList
+                .split(separator: ",")
+                .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+                .filter { !$0.isEmpty }
+        )
+    }
+
+    // MARK: - Filter State & Quick Bar Chips
+
+    static func activeFilterCount(option: SongListFilterOptions, isMaimai: Bool) -> Int {
+        var count = 0
+        if !option.levelSelection.isEmpty { count += 1 }
+        if !option.genreSelection.isEmpty { count += 1 }
+        if !option.versionSelection.isEmpty { count += 1 }
+        if option.sortEnabled { count += 1 }
+        if option.hideNotPlayed { count += 1 }
+        if option.onlyShowLoved { count += 1 }
+        if isMaimai ? !option.hideUtage : !option.hideWorldsEnd { count += 1 }
+        return count
+    }
+
+    static func isFilterOrSearchActive(
+        option: SongListFilterOptions,
+        searchText: String,
+        isMaimai: Bool
+    ) -> Bool {
+        let trimmed = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        return !trimmed.isEmpty || activeFilterCount(option: option, isMaimai: isMaimai) > 0
+    }
+
+    static func sortChipLabel(option: SongListFilterOptions, isMaimai: Bool) -> String {
+        guard option.sortEnabled else { return "排序" }
+        if option.sortOrientation == .random { return "乱序" }
+        let arrow = option.sortOrientation == .descent ? "↓" : "↑"
+        if option.sortBy == .bpm {
+            return "BPM \(arrow)"
+        }
+        let diffShort = difficultyShortName(for: option.sortDifficulty, isMaimai: isMaimai)
+        return "\(diffShort) \(option.sortBy.rawValue)\(arrow)"
+    }
+
+    @discardableResult
+    static func toggleQuickMasterConstantSort(option: inout SongListFilterOptions) -> Bool {
+        guard !option.sortEnabled else { return false }
+        option.sortEnabled = true
+        option.sortBy = .constant
+        option.sortOrientation = .descent
+        option.sortDifficulty = 3
+        return true
+    }
+
+    static func activeFacetChips(from option: SongListFilterOptions) -> [SongListActiveFacetChip] {
+        var chips: [SongListActiveFacetChip] = []
+        if !option.levelSelection.isEmpty {
+            let label: String
+            if option.levelSelection.count <= 2 {
+                label = "等级 \(option.levelSelection.joined(separator: "·"))"
+            } else {
+                label = "等级 \(option.levelSelection[0]) 等\(option.levelSelection.count)项"
+            }
+            chips.append(SongListActiveFacetChip(facet: .level, label: label))
+        }
+        if !option.genreSelection.isEmpty {
+            let label = option.genreSelection.count == 1
+                ? option.genreSelection[0]
+                : "分类 · \(option.genreSelection.count)"
+            chips.append(SongListActiveFacetChip(facet: .genre, label: label))
+        }
+        if !option.versionSelection.isEmpty {
+            let label = option.versionSelection.count == 1
+                ? option.versionSelection[0]
+                : "版本 · \(option.versionSelection.count)"
+            chips.append(SongListActiveFacetChip(facet: .version, label: label))
+        }
+        return chips
+    }
+
+    static func clearFacet(_ facet: SongListFilterFacet, in option: inout SongListFilterOptions) {
+        switch facet {
+        case .level:
+            option.levelSelection.removeAll()
+        case .genre:
+            option.genreSelection.removeAll()
+        case .version:
+            option.versionSelection.removeAll()
+        }
+    }
+
+    // MARK: - Row Display Helpers
+
+    static func highlightedDifficultyIndex(option: SongListFilterOptions) -> Int? {
+        guard option.sortEnabled, option.sortBy != .bpm else { return nil }
+        return option.sortDifficulty
+    }
+
+    static func rowMetric(
+        option: SongListFilterOptions,
+        bestSummary: SongListBestSummary?,
+        constant: Double,
+        bpm: Int
+    ) -> SongListRowMetric? {
+        guard option.sortEnabled else { return nil }
+        switch option.sortBy {
+        case .level:
+            return nil
+        case .constant:
+            guard constant > 0 else { return nil }
+            return SongListRowMetric(text: String(format: "%.1f", constant), isMuted: false)
+        case .bpm:
+            guard bpm > 0 else { return nil }
+            return SongListRowMetric(text: "BPM \(bpm)", isMuted: false)
+        case .score:
+            if let bestSummary {
+                return SongListRowMetric(text: bestSummary.formattedScore, isMuted: false)
+            }
+            return SongListRowMetric(text: "未游玩", isMuted: true)
+        }
+    }
+
+    static func rowGradeBadgeText(
+        option: SongListFilterOptions,
+        bestSummary: SongListBestSummary?
+    ) -> String? {
+        guard option.sortEnabled,
+              option.sortBy == .score,
+              let bestSummary,
+              !bestSummary.grade.isEmpty else {
+            return nil
+        }
+        return bestSummary.grade
+    }
+
+    static func maimaiChartTypeTag(
+        for song: MaimaiSongData,
+        duplicateTitles: Set<String>
+    ) -> SongListChartTypeTag? {
+        guard duplicateTitles.contains(song.title) else { return nil }
+        let normalized = song.type.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        guard !normalized.isEmpty else { return nil }
+        switch normalized {
+        case "DX":
+            return SongListChartTypeTag(text: "DX", isDX: true)
+        case "SD":
+            return SongListChartTypeTag(text: "标准", isDX: false)
+        default:
+            return SongListChartTypeTag(text: normalized, isDX: false)
+        }
+    }
+
+    static func maimaiDifficultyBadges(for song: MaimaiSongData) -> [SongListDifficultyBadge] {
+        var badges: [SongListDifficultyBadge] = []
+        let upper = min(song.level.count, 5)
+        for index in 0..<upper {
+            let trimmed = song.level[index].trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty, trimmed != "0" else { continue }
+            badges.append(SongListDifficultyBadge(levelIndex: index, levelText: trimmed))
+        }
+        return badges
+    }
+
+    static func chunithmDifficultyBadges(for song: ChunithmMusicData) -> [SongListDifficultyBadge] {
+        var badges: [SongListDifficultyBadge] = []
+        for index in 0...4 {
+            let chart = song.charts.getChartFromIndex(index)
+            let trimmed = chart.level.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard chart.enabled, !trimmed.isEmpty, trimmed != "0" else { continue }
+            badges.append(SongListDifficultyBadge(levelIndex: index, levelText: trimmed))
+        }
+        return badges
+    }
+
+    static func maimaiSpecialBadgeText(for song: MaimaiSongData) -> String? {
+        guard song.basicInfo.genre == "宴会場" else { return nil }
+        let level = song.level
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .first { !$0.isEmpty && $0 != "0" }
+        if let level {
+            return "宴会场 · \(level)"
+        }
+        return "宴会场"
+    }
+
+    static func chunithmSpecialBadgeText(for song: ChunithmMusicData) -> String? {
+        guard song.charts.worldsend.enabled || song.musicID >= 8000 else { return nil }
+        let we = song.charts.worldsend
+        let typeText = (we.wetype ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let starText = we.wediff > 0 ? "★\(we.wediff)" : ""
+        let detail = [typeText, starText].filter { !$0.isEmpty }.joined(separator: " ")
+        if !detail.isEmpty {
+            return "WORLD'S END · \(detail)"
+        }
+        let fallback = we.level.trimmingCharacters(in: .whitespacesAndNewlines)
+        return fallback.isEmpty ? "WORLD'S END" : "WORLD'S END · \(fallback)"
+    }
+
+    // MARK: - Fallback Filter Option Extractors
+
+    static func maimaiLevelOptions(preferred: [String], songs: [MaimaiSongData]) -> [String] {
+        guard preferred.isEmpty else { return preferred }
+        return CFQPersistentData.levelList(of: songs)
+    }
+
+    static func chunithmLevelOptions(preferred: [String], musics: [ChunithmMusicData]) -> [String] {
+        guard preferred.isEmpty else { return preferred }
+        return musics
+            .flatMap { music in
+                music.charts.enumerated
+                    .filter(\.enabled)
+                    .map { $0.level.trimmingCharacters(in: .whitespacesAndNewlines) }
+            }
+            .unique
+            .filter { !$0.isEmpty && $0 != "0" }
+            .sorted { levelToDigit(level: $0) < levelToDigit(level: $1) }
+    }
+
+    static func chunithmGenreOptions(preferred: [String], musics: [ChunithmMusicData]) -> [String] {
+        guard preferred.isEmpty else { return preferred }
+        return musics.map(\.genre).filter { !$0.isEmpty }.unique
+    }
+
+    static func chunithmVersionOptions(preferred: [String], musics: [ChunithmMusicData]) -> [String] {
+        guard preferred.isEmpty else { return preferred }
+        return musics.map(\.from).filter { !$0.isEmpty }.unique
+    }
+}

@@ -1,0 +1,356 @@
+//
+//  SongListRedesignTests.swift
+//  chafenqiTests
+//
+//  Unit tests for pure song list redesign logic (`SongListLogic`).
+//
+
+import XCTest
+@testable import chafenqi
+
+final class SongListRedesignTests: XCTestCase {
+
+    // MARK: - Helpers
+
+    private func makeMaiSong(
+        musicId: Int = 101,
+        title: String = "Test Song",
+        type: String = "DX",
+        genre: String = "POPS",
+        bpm: Int = 180,
+        level: [String] = ["4", "7+", "11+", "13+", "14+"],
+        constants: [Double] = [4.0, 7.5, 11.8, 13.8, 14.5]
+    ) -> MaimaiSongData {
+        MaimaiSongData(
+            musicId: musicId,
+            title: title,
+            type: type,
+            constants: constants,
+            level: level,
+            charts: [],
+            coverId: musicId,
+            basicInfo: .init(
+                title: title,
+                artist: "Artist",
+                genre: genre,
+                bpm: bpm,
+                version: 24000,
+                isNew: false
+            )
+        )
+    }
+
+    private func makeChuSong(
+        musicId: Int = 10,
+        title: String = "Chu Song",
+        genre: String = "ORIGINAL",
+        from: String = "NEW",
+        levels: [String] = ["3", "7+", "11", "13+", "14+"],
+        constants: [Double] = [3.0, 7.7, 11.2, 13.9, 14.8],
+        ultimaEnabled: Bool = true,
+        weEnabled: Bool = false,
+        weType: String? = nil,
+        weDiff: Int = 0,
+        weLevel: String = ""
+    ) -> ChunithmMusicData {
+        let charts = ChunithmMusicData.Charts(
+            basic: .init(enabled: !levels[0].isEmpty, constant: constants[0], level: levels[0], charter: nil),
+            advanced: .init(enabled: !levels[1].isEmpty, constant: constants[1], level: levels[1], charter: nil),
+            expert: .init(enabled: !levels[2].isEmpty, constant: constants[2], level: levels[2], charter: nil),
+            master: .init(enabled: !levels[3].isEmpty, constant: constants[3], level: levels[3], charter: nil),
+            ultima: .init(enabled: ultimaEnabled && !levels[4].isEmpty, constant: constants[4], level: levels[4], charter: nil),
+            worldsend: .init(enabled: weEnabled, constant: 0.0, level: weLevel, charter: nil, wetype: weType, wediff: weDiff)
+        )
+        return ChunithmMusicData(
+            musicID: musicId,
+            title: title,
+            artist: "Chu Artist",
+            genre: genre,
+            bpm: 190,
+            from: from,
+            charts: charts
+        )
+    }
+
+    // MARK: - 1. Best Summary & Pre-indexing
+
+    func testBestSummaryFormattingAndPreindexMaps() {
+        let maiSummary = SongListBestSummary.maimai(achievements: 100.29, grade: "sssp")
+        XCTAssertEqual(maiSummary.numericScore, 100.29, accuracy: 0.0001)
+        XCTAssertEqual(maiSummary.formattedScore, "100.2900%")
+        XCTAssertEqual(maiSummary.grade, "SSSP".replacingOccurrences(of: "P", with: "+")) // "SSS+"
+
+        let chuSummary = SongListBestSummary.chunithm(score: 1_009_042, grade: "SSS+")
+        XCTAssertEqual(chuSummary.numericScore, 1_009_042)
+        XCTAssertEqual(chuSummary.formattedScore, "1,009,042")
+        XCTAssertEqual(chuSummary.grade, "SSS+")
+
+        // Maimai best map keeps highest score per (musicId, levelIndex)
+        let maiBests = [
+            UserMaimaiBestScoreEntry(
+                musicId: 200, levelIndex: 3, type: "DX", achievements: 99.5,
+                dxScore: 2000, judgeStatus: "", syncStatus: "", lastModified: 1, associatedSong: nil
+            ),
+            UserMaimaiBestScoreEntry(
+                musicId: 200, levelIndex: 3, type: "DX", achievements: 100.5123,
+                dxScore: 2100, judgeStatus: "fc", syncStatus: "", lastModified: 2, associatedSong: nil
+            ),
+            UserMaimaiBestScoreEntry(
+                musicId: 200, levelIndex: 2, type: "DX", achievements: 100.1,
+                dxScore: 1800, judgeStatus: "", syncStatus: "", lastModified: 3, associatedSong: nil
+            )
+        ]
+        let maiMap = SongListLogic.buildMaimaiBestMap(best: maiBests)
+        XCTAssertEqual(maiMap[200]?[3]?.formattedScore, "100.5123%")
+        XCTAssertEqual(maiMap[200]?[3]?.grade, "SSS+")
+        XCTAssertEqual(maiMap[200]?[2]?.grade, "SSS")
+
+        // Chunithm best map keeps highest score per (musicId, levelIndex)
+        let chuBests = [
+            UserChunithmBestScoreEntry(
+                musicId: 300, levelIndex: 3, score: 1_005_000, rankIndex: 11,
+                clearStatus: "clear", judgeStatus: "", chainStatus: "", lastModified: 1, associatedSong: nil
+            ),
+            UserChunithmBestScoreEntry(
+                musicId: 300, levelIndex: 3, score: 1_008_500, rankIndex: 12,
+                clearStatus: "clear", judgeStatus: "fullcombo", chainStatus: "", lastModified: 2, associatedSong: nil
+            )
+        ]
+        let chuMap = SongListLogic.buildChunithmBestMap(best: chuBests)
+        XCTAssertEqual(chuMap[300]?[3]?.formattedScore, "1,008,500")
+        XCTAssertEqual(chuMap[300]?[3]?.grade, "SSS")
+
+        // Fav set handles trailing commas, whitespace, and blanks cleanly
+        XCTAssertEqual(SongListLogic.buildFavSet(favList: " 1, 20 ,, 305, "), Set(["1", "20", "305"]))
+        XCTAssertEqual(SongListLogic.buildFavSet(favList: ""), Set<String>())
+    }
+
+    // MARK: - 2. Active Filter Count & Active State
+
+    func testActiveFilterCountAndFilterOrSearchActive() {
+        let defaultOpt = SongListFilterOptions()
+        XCTAssertEqual(SongListLogic.activeFilterCount(option: defaultOpt, isMaimai: true), 0)
+        XCTAssertEqual(SongListLogic.activeFilterCount(option: defaultOpt, isMaimai: false), 0)
+        XCTAssertFalse(SongListLogic.isFilterOrSearchActive(option: defaultOpt, searchText: "", isMaimai: true))
+        XCTAssertFalse(SongListLogic.isFilterOrSearchActive(option: defaultOpt, searchText: "   \n ", isMaimai: false))
+        XCTAssertTrue(SongListLogic.isFilterOrSearchActive(option: defaultOpt, searchText: "Alpha", isMaimai: true))
+
+        var maiOpt = SongListFilterOptions()
+        maiOpt.onlyShowLoved = true
+        maiOpt.hideNotPlayed = true
+        maiOpt.sortEnabled = true
+        maiOpt.levelSelection = ["14"]
+        maiOpt.genreSelection = ["POPS"]
+        maiOpt.versionSelection = ["DX"]
+        maiOpt.hideUtage = false
+        maiOpt.hideWorldsEnd = false // ignored for maimai count
+        XCTAssertEqual(SongListLogic.activeFilterCount(option: maiOpt, isMaimai: true), 7)
+
+        var chuOpt = SongListFilterOptions()
+        chuOpt.hideUtage = false // ignored for chunithm count
+        XCTAssertEqual(SongListLogic.activeFilterCount(option: chuOpt, isMaimai: false), 0)
+        chuOpt.hideWorldsEnd = false
+        XCTAssertEqual(SongListLogic.activeFilterCount(option: chuOpt, isMaimai: false), 1)
+    }
+
+    // MARK: - 3. Quick Sort Toggle & Sort Chip Labels
+
+    func testQuickMasterConstantSortToggleAndLabels() {
+        var opt = SongListFilterOptions()
+        XCTAssertEqual(SongListLogic.sortChipLabel(option: opt, isMaimai: true), "排序")
+
+        // First tap when sort disabled: enables MAS constant descent and returns true
+        let toggled = SongListLogic.toggleQuickMasterConstantSort(option: &opt)
+        XCTAssertTrue(toggled)
+        XCTAssertTrue(opt.sortEnabled)
+        XCTAssertEqual(opt.sortBy, .constant)
+        XCTAssertEqual(opt.sortOrientation, .descent)
+        XCTAssertEqual(opt.sortDifficulty, 3)
+        XCTAssertEqual(SongListLogic.sortChipLabel(option: opt, isMaimai: true), "MAS 定数↓")
+        XCTAssertEqual(SongListLogic.sortChipLabel(option: opt, isMaimai: false), "MAS 定数↓")
+
+        // Second tap when already enabled: keeps state and returns false (caller opens sheet)
+        let secondTap = SongListLogic.toggleQuickMasterConstantSort(option: &opt)
+        XCTAssertFalse(secondTap)
+        XCTAssertTrue(opt.sortEnabled)
+
+        // Other sort configurations
+        opt.sortDifficulty = 4
+        opt.sortBy = .level
+        opt.sortOrientation = .ascent
+        XCTAssertEqual(SongListLogic.sortChipLabel(option: opt, isMaimai: true), "Re:M 等级↑")
+        XCTAssertEqual(SongListLogic.sortChipLabel(option: opt, isMaimai: false), "ULT 等级↑")
+
+        opt.sortBy = .score
+        opt.sortOrientation = .descent
+        XCTAssertEqual(SongListLogic.sortChipLabel(option: opt, isMaimai: false), "ULT 成绩↓")
+
+        opt.sortBy = .bpm
+        opt.sortOrientation = .descent
+        XCTAssertEqual(SongListLogic.sortChipLabel(option: opt, isMaimai: true), "BPM ↓")
+        opt.sortOrientation = .ascent
+        XCTAssertEqual(SongListLogic.sortChipLabel(option: opt, isMaimai: true), "BPM ↑")
+
+        opt.sortOrientation = .random
+        XCTAssertEqual(SongListLogic.sortChipLabel(option: opt, isMaimai: true), "乱序")
+    }
+
+    // MARK: - 4. Row Metrics, Grade Badges & Highlighted Difficulty
+
+    func testRowMetricGradeBadgeAndHighlightedDifficulty() {
+        let best = SongListBestSummary.maimai(achievements: 100.29, grade: "SSS")
+
+        // Sort disabled -> no highlight, no metric, no grade badge
+        var opt = SongListFilterOptions()
+        XCTAssertNil(SongListLogic.highlightedDifficultyIndex(option: opt))
+        XCTAssertNil(SongListLogic.rowMetric(option: opt, bestSummary: best, constant: 14.1, bpm: 178))
+        XCTAssertNil(SongListLogic.rowGradeBadgeText(option: opt, bestSummary: best))
+
+        // Sort by level -> highlights difficulty, metric & grade stay nil
+        opt.sortEnabled = true
+        opt.sortBy = .level
+        opt.sortDifficulty = 3
+        XCTAssertEqual(SongListLogic.highlightedDifficultyIndex(option: opt), 3)
+        XCTAssertNil(SongListLogic.rowMetric(option: opt, bestSummary: best, constant: 14.1, bpm: 178))
+        XCTAssertNil(SongListLogic.rowGradeBadgeText(option: opt, bestSummary: best))
+
+        // Sort by constant -> shows constant when > 0, nil when <= 0
+        opt.sortBy = .constant
+        XCTAssertEqual(SongListLogic.highlightedDifficultyIndex(option: opt), 3)
+        XCTAssertEqual(
+            SongListLogic.rowMetric(option: opt, bestSummary: best, constant: 14.1, bpm: 178),
+            SongListRowMetric(text: "14.1", isMuted: false)
+        )
+        XCTAssertNil(SongListLogic.rowMetric(option: opt, bestSummary: best, constant: 0.0, bpm: 178))
+        XCTAssertNil(SongListLogic.rowGradeBadgeText(option: opt, bestSummary: best))
+
+        // Sort by BPM -> no highlighted difficulty, shows BPM text, no grade badge
+        opt.sortBy = .bpm
+        XCTAssertNil(SongListLogic.highlightedDifficultyIndex(option: opt))
+        XCTAssertEqual(
+            SongListLogic.rowMetric(option: opt, bestSummary: best, constant: 14.1, bpm: 178),
+            SongListRowMetric(text: "BPM 178", isMuted: false)
+        )
+        XCTAssertNil(SongListLogic.rowGradeBadgeText(option: opt, bestSummary: best))
+
+        // Sort by score -> shows score + grade badge when played; muted "未游玩" + nil grade when unplayed
+        opt.sortBy = .score
+        XCTAssertEqual(SongListLogic.highlightedDifficultyIndex(option: opt), 3)
+        XCTAssertEqual(
+            SongListLogic.rowMetric(option: opt, bestSummary: best, constant: 14.1, bpm: 178),
+            SongListRowMetric(text: "100.2900%", isMuted: false)
+        )
+        XCTAssertEqual(SongListLogic.rowGradeBadgeText(option: opt, bestSummary: best), "SSS")
+
+        XCTAssertEqual(
+            SongListLogic.rowMetric(option: opt, bestSummary: nil, constant: 14.1, bpm: 178),
+            SongListRowMetric(text: "未游玩", isMuted: true)
+        )
+        XCTAssertNil(SongListLogic.rowGradeBadgeText(option: opt, bestSummary: nil))
+    }
+
+    // MARK: - 5. Special Chart Labels, Difficulty Badges & Duplicate DX/SD Tag
+
+    func testSpecialChartLabelsDifficultyBadgesAndChartTypeTag() {
+        let weSong = makeChuSong(musicId: 8001, weEnabled: true, weType: "狂", weDiff: 4)
+        XCTAssertEqual(SongListLogic.chunithmSpecialBadgeText(for: weSong), "WORLD'S END · 狂 ★4")
+
+        let weNoType = makeChuSong(musicId: 8002, weEnabled: true, weType: nil, weDiff: 3)
+        XCTAssertEqual(SongListLogic.chunithmSpecialBadgeText(for: weNoType), "WORLD'S END · ★3")
+
+        let weFallback = makeChuSong(musicId: 8003, weEnabled: true, weType: "", weDiff: 0, weLevel: "招")
+        XCTAssertEqual(SongListLogic.chunithmSpecialBadgeText(for: weFallback), "WORLD'S END · 招")
+
+        let normalChu = makeChuSong(musicId: 10, ultimaEnabled: false)
+        XCTAssertNil(SongListLogic.chunithmSpecialBadgeText(for: normalChu))
+        XCTAssertEqual(
+            SongListLogic.chunithmDifficultyBadges(for: normalChu),
+            [
+                SongListDifficultyBadge(levelIndex: 0, levelText: "3"),
+                SongListDifficultyBadge(levelIndex: 1, levelText: "7+"),
+                SongListDifficultyBadge(levelIndex: 2, levelText: "11"),
+                SongListDifficultyBadge(levelIndex: 3, levelText: "13+")
+            ]
+        )
+
+        let utageSong = makeMaiSong(musicId: 300, genre: "宴会場", level: ["14?", "", "", "", ""])
+        XCTAssertEqual(SongListLogic.maimaiSpecialBadgeText(for: utageSong), "宴会场 · 14?")
+
+        let emptyUtage = makeMaiSong(musicId: 301, genre: "宴会場", level: ["", "0", "", "", ""])
+        XCTAssertEqual(SongListLogic.maimaiSpecialBadgeText(for: emptyUtage), "宴会场")
+
+        let normalMai = makeMaiSong(musicId: 101, level: ["4", "7+", "11+", "13+", "0"])
+        XCTAssertNil(SongListLogic.maimaiSpecialBadgeText(for: normalMai))
+        XCTAssertEqual(
+            SongListLogic.maimaiDifficultyBadges(for: normalMai),
+            [
+                SongListDifficultyBadge(levelIndex: 0, levelText: "4"),
+                SongListDifficultyBadge(levelIndex: 1, levelText: "7+"),
+                SongListDifficultyBadge(levelIndex: 2, levelText: "11+"),
+                SongListDifficultyBadge(levelIndex: 3, levelText: "13+")
+            ]
+        )
+
+        // Duplicate title tags
+        let dupTitles: Set<String> = ["Shared Song"]
+        let dupDX = makeMaiSong(musicId: 10101, title: "Shared Song", type: "DX")
+        let dupSD = makeMaiSong(musicId: 101, title: "Shared Song", type: "SD")
+        let uniqueDX = makeMaiSong(musicId: 10202, title: "Unique DX", type: "DX")
+
+        XCTAssertEqual(SongListLogic.maimaiChartTypeTag(for: dupDX, duplicateTitles: dupTitles), SongListChartTypeTag(text: "DX", isDX: true))
+        XCTAssertEqual(SongListLogic.maimaiChartTypeTag(for: dupSD, duplicateTitles: dupTitles), SongListChartTypeTag(text: "标准", isDX: false))
+        XCTAssertNil(SongListLogic.maimaiChartTypeTag(for: uniqueDX, duplicateTitles: dupTitles))
+    }
+
+    // MARK: - 6. Facet Chips & Individual Removal
+
+    func testActiveFacetChipsAndClearFacet() {
+        var opt = SongListFilterOptions()
+        XCTAssertEqual(SongListLogic.activeFacetChips(from: opt), [])
+
+        opt.levelSelection = ["14", "14+"]
+        opt.genreSelection = ["流行&动漫"]
+        opt.versionSelection = ["maimai DX", "Splash", "UNiVERSE"]
+        XCTAssertEqual(
+            SongListLogic.activeFacetChips(from: opt),
+            [
+                SongListActiveFacetChip(facet: .level, label: "等级 14·14+"),
+                SongListActiveFacetChip(facet: .genre, label: "流行&动漫"),
+                SongListActiveFacetChip(facet: .version, label: "版本 · 3")
+            ]
+        )
+
+        opt.levelSelection = ["13+", "14", "14+"]
+        XCTAssertEqual(SongListLogic.activeFacetChips(from: opt).first?.label, "等级 13+ 等3项")
+
+        SongListLogic.clearFacet(.level, in: &opt)
+        XCTAssertTrue(opt.levelSelection.isEmpty)
+        XCTAssertEqual(opt.genreSelection, ["流行&动漫"])
+        XCTAssertEqual(opt.versionSelection.count, 3)
+
+        SongListLogic.clearFacet(.genre, in: &opt)
+        XCTAssertTrue(opt.genreSelection.isEmpty)
+
+        SongListLogic.clearFacet(.version, in: &opt)
+        XCTAssertTrue(opt.versionSelection.isEmpty)
+    }
+
+    // MARK: - 7. Fallback Options for New / Empty-Record Users
+
+    func testFallbackOptionsWhenPreferredListsAreEmpty() {
+        let songs = [
+            makeMaiSong(musicId: 1, level: ["10+", "12", "13+", "14"]),
+            makeMaiSong(musicId: 2, genre: "宴会場", level: ["15?", "", "", "", ""])
+        ]
+        XCTAssertEqual(SongListLogic.maimaiLevelOptions(preferred: ["7", "8"], songs: songs), ["7", "8"])
+        XCTAssertEqual(SongListLogic.maimaiLevelOptions(preferred: [], songs: songs), ["10+", "12", "13+", "14"])
+
+        let musics = [
+            makeChuSong(musicId: 1, genre: "G1", from: "V1", levels: ["1", "5", "10+", "13", "14+"]),
+            makeChuSong(musicId: 2, genre: "G2", from: "V2", levels: ["2", "6", "11", "14", ""], ultimaEnabled: false)
+        ]
+        XCTAssertEqual(SongListLogic.chunithmLevelOptions(preferred: [], musics: musics), ["1", "2", "5", "6", "10+", "11", "13", "14", "14+"])
+        XCTAssertEqual(SongListLogic.chunithmGenreOptions(preferred: [], musics: musics), ["G1", "G2"])
+        XCTAssertEqual(SongListLogic.chunithmVersionOptions(preferred: [], musics: musics), ["V1", "V2"])
+    }
+}

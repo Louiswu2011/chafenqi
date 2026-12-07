@@ -219,6 +219,36 @@ struct SongDifficultyPill: View {
 
 // MARK: - Grade, Status & Meta Badges
 
+private enum SongGradeBadgeStyle {
+    static func foregroundColor(for normalizedGrade: String, colorScheme: ColorScheme) -> Color {
+        if ["SSS+", "SSS", "SS+", "SS"].contains(normalizedGrade) {
+            return colorScheme == .dark
+                ? SongRGBColor(hex: 0xFFD147).swiftUIColor
+                : SongRGBColor(hex: 0xB87400).swiftUIColor
+        } else if ["S+", "S"].contains(normalizedGrade) {
+            return colorScheme == .dark
+                ? SongRGBColor(hex: 0xFF9F38).swiftUIColor
+                : SongRGBColor(hex: 0xC65D00).swiftUIColor
+        }
+        return .secondary
+    }
+
+    static func backgroundColor(for normalizedGrade: String, colorScheme: ColorScheme) -> Color {
+        if ["SSS+", "SSS", "SS+", "SS"].contains(normalizedGrade) {
+            return SongRGBColor(hex: 0xEBA800).swiftUIColor
+                .opacity(colorScheme == .dark ? 0.24 : 0.16)
+        } else if ["S+", "S"].contains(normalizedGrade) {
+            return SongRGBColor(hex: 0xF58220).swiftUIColor
+                .opacity(colorScheme == .dark ? 0.24 : 0.16)
+        }
+        return Color(.tertiarySystemFill)
+    }
+
+    static func sssPlusBorderColor(colorScheme: ColorScheme) -> Color {
+        SongRGBColor(hex: colorScheme == .dark ? 0xFFD147 : 0xEBA800).swiftUIColor.opacity(0.75)
+    }
+}
+
 struct SongGradeBadge: View {
     @Environment(\.colorScheme) private var colorScheme
 
@@ -228,54 +258,53 @@ struct SongGradeBadge: View {
         grade.displayRate
     }
 
-    private var isGoldTier: Bool {
-        ["SSS+", "SSS", "SS+", "SS"].contains(normalizedGrade)
-    }
-
-    private var isOrangeTier: Bool {
-        ["S+", "S"].contains(normalizedGrade)
-    }
-
-    private var foregroundColor: Color {
-        if isGoldTier {
-            return colorScheme == .dark
-                ? SongRGBColor(hex: 0xFFD147).swiftUIColor
-                : SongRGBColor(hex: 0xB87400).swiftUIColor
-        } else if isOrangeTier {
-            return colorScheme == .dark
-                ? SongRGBColor(hex: 0xFF9F38).swiftUIColor
-                : SongRGBColor(hex: 0xC65D00).swiftUIColor
-        }
-        return .secondary
-    }
-
-    private var backgroundColor: Color {
-        if isGoldTier {
-            return SongRGBColor(hex: 0xEBA800).swiftUIColor
-                .opacity(colorScheme == .dark ? 0.24 : 0.16)
-        } else if isOrangeTier {
-            return SongRGBColor(hex: 0xF58220).swiftUIColor
-                .opacity(colorScheme == .dark ? 0.24 : 0.16)
-        }
-        return Color(.tertiarySystemFill)
-    }
-
     var body: some View {
         Text(normalizedGrade)
             .font(.caption.weight(.bold).monospacedDigit())
-            .foregroundStyle(foregroundColor)
+            .foregroundStyle(SongGradeBadgeStyle.foregroundColor(for: normalizedGrade, colorScheme: colorScheme))
             .padding(.horizontal, 9)
             .padding(.vertical, 4)
-            .background(Capsule().fill(backgroundColor))
+            .background(Capsule().fill(SongGradeBadgeStyle.backgroundColor(for: normalizedGrade, colorScheme: colorScheme)))
             .overlay {
                 if normalizedGrade == "SSS+" {
                     Capsule()
                         .strokeBorder(
-                            SongRGBColor(hex: colorScheme == .dark ? 0xFFD147 : 0xEBA800).swiftUIColor.opacity(0.75),
+                            SongGradeBadgeStyle.sssPlusBorderColor(colorScheme: colorScheme),
                             lineWidth: 0.9
                         )
                 }
             }
+    }
+}
+
+struct RecentRowCompactGradeBadge: View {
+    @Environment(\.colorScheme) private var colorScheme
+    @ScaledMetric(relativeTo: .caption2) private var fontSize: CGFloat = 10
+
+    let grade: String
+
+    private var normalizedGrade: String {
+        grade.displayRate
+    }
+
+    var body: some View {
+        Text(normalizedGrade)
+            .font(.system(size: fontSize, weight: .bold).monospacedDigit())
+            .foregroundStyle(SongGradeBadgeStyle.foregroundColor(for: normalizedGrade, colorScheme: colorScheme))
+            .padding(.horizontal, 6)
+            .padding(.vertical, 2)
+            .background(Capsule().fill(SongGradeBadgeStyle.backgroundColor(for: normalizedGrade, colorScheme: colorScheme)))
+            .overlay {
+                if normalizedGrade == "SSS+" {
+                    Capsule()
+                        .strokeBorder(
+                            SongGradeBadgeStyle.sssPlusBorderColor(colorScheme: colorScheme),
+                            lineWidth: 0.75
+                        )
+                }
+            }
+            .lineLimit(1)
+            .fixedSize()
     }
 }
 

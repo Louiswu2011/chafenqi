@@ -52,7 +52,7 @@ struct RootView: View {
                     .tag(RootTab.updater)
                     .navigationViewStyle(.stack)
                     
-                    NavigationView {
+                    NavigationStack {
                         SongListView(user: user)
                     }
                     .tabItem {

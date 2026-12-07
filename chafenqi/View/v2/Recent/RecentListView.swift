@@ -467,67 +467,6 @@ private struct RecentPlayRowView<Entry>: View {
     }
 }
 
-private struct RecentRowCompactGradeBadge: View {
-    @Environment(\.colorScheme) private var colorScheme
-
-    let grade: String
-
-    private var normalizedGrade: String {
-        grade.displayRate
-    }
-
-    private var isGoldTier: Bool {
-        ["SSS+", "SSS", "SS+", "SS"].contains(normalizedGrade)
-    }
-
-    private var isOrangeTier: Bool {
-        ["S+", "S"].contains(normalizedGrade)
-    }
-
-    private var foregroundColor: Color {
-        if isGoldTier {
-            return colorScheme == .dark
-                ? SongRGBColor(hex: 0xFFD147).swiftUIColor
-                : SongRGBColor(hex: 0xB87400).swiftUIColor
-        } else if isOrangeTier {
-            return colorScheme == .dark
-                ? SongRGBColor(hex: 0xFF9F38).swiftUIColor
-                : SongRGBColor(hex: 0xC65D00).swiftUIColor
-        }
-        return .secondary
-    }
-
-    private var backgroundColor: Color {
-        if isGoldTier {
-            return SongRGBColor(hex: 0xEBA800).swiftUIColor
-                .opacity(colorScheme == .dark ? 0.24 : 0.16)
-        } else if isOrangeTier {
-            return SongRGBColor(hex: 0xF58220).swiftUIColor
-                .opacity(colorScheme == .dark ? 0.24 : 0.16)
-        }
-        return Color(.tertiarySystemFill)
-    }
-
-    var body: some View {
-        Text(normalizedGrade)
-            .font(.system(size: 10, weight: .bold).monospacedDigit())
-            .foregroundStyle(foregroundColor)
-            .padding(.horizontal, 6)
-            .padding(.vertical, 2)
-            .background(Capsule().fill(backgroundColor))
-            .overlay {
-                if normalizedGrade == "SSS+" {
-                    Capsule()
-                        .strokeBorder(
-                            SongRGBColor(hex: colorScheme == .dark ? 0xFFD147 : 0xEBA800).swiftUIColor.opacity(0.75),
-                            lineWidth: 0.75
-                        )
-                }
-            }
-            .lineLimit(1)
-    }
-}
-
 private struct RecentRowCompactStatusBadge: View {
     @Environment(\.colorScheme) private var colorScheme
 

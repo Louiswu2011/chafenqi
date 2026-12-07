@@ -198,6 +198,8 @@
 		CF00E0000000000000000004 /* RecentPlayLogic.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF00E0000000000000000003 /* RecentPlayLogic.swift */; };
 		CF00E0000000000000000006 /* RecentJudgeCards.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF00E0000000000000000005 /* RecentJudgeCards.swift */; };
 		CF00E0000000000000000008 /* RecentShareCardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF00E0000000000000000007 /* RecentShareCardView.swift */; };
+		CF00F0000000000000000002 /* SongListLogic.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF00F0000000000000000001 /* SongListLogic.swift */; };
+		CF00F0000000000000000004 /* SongListRedesignTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF00F0000000000000000003 /* SongListRedesignTests.swift */; };
 		CF00D0000000000000000004 /* SongDetailLogic.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF00D0000000000000000003 /* SongDetailLogic.swift */; };
 		CF00D0000000000000000006 /* CoverAmbientHeaderBackground.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF00D0000000000000000005 /* CoverAmbientHeaderBackground.swift */; };
 		CF00D0000000000000000008 /* SongRedesignBadges.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF00D0000000000000000007 /* SongRedesignBadges.swift */; };
@@ -530,6 +532,8 @@
 		CF00E0000000000000000003 /* RecentPlayLogic.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecentPlayLogic.swift; sourceTree = "<group>"; };
 		CF00E0000000000000000005 /* RecentJudgeCards.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecentJudgeCards.swift; sourceTree = "<group>"; };
 		CF00E0000000000000000007 /* RecentShareCardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecentShareCardView.swift; sourceTree = "<group>"; };
+		CF00F0000000000000000001 /* SongListLogic.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SongListLogic.swift; sourceTree = "<group>"; };
+		CF00F0000000000000000003 /* SongListRedesignTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SongListRedesignTests.swift; sourceTree = "<group>"; };
 		CF00D0000000000000000003 /* SongDetailLogic.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SongDetailLogic.swift; sourceTree = "<group>"; };
 		CF00D0000000000000000005 /* CoverAmbientHeaderBackground.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoverAmbientHeaderBackground.swift; sourceTree = "<group>"; };
 		CF00D0000000000000000007 /* SongRedesignBadges.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SongRedesignBadges.swift; sourceTree = "<group>"; };
@@ -1206,6 +1210,7 @@
 			children = (
 				BFE99A0D2C7DA35900A67259 /* Filter */,
 				BFE99A0B2C7D96D600A67259 /* SongListView.swift */,
+				CF00F0000000000000000001 /* SongListLogic.swift */,
 			);
 			path = List;
 			sourceTree = "<group>";
@@ -1328,6 +1333,7 @@
 				CF15A0000000000000000001 /* MaimaiCustomPerformanceTests.swift */,
 				CF00D0000000000000000001 /* SongDetailRedesignTests.swift */,
 				CF00E0000000000000000001 /* RecentPlayRedesignTests.swift */,
+				CF00F0000000000000000003 /* SongListRedesignTests.swift */,
 			);
 			path = chafenqiTests;
 			sourceTree = "<group>";
@@ -1814,6 +1820,7 @@
 				CF00E0000000000000000004 /* RecentPlayLogic.swift in Sources */,
 				CF00E0000000000000000006 /* RecentJudgeCards.swift in Sources */,
 				CF00E0000000000000000008 /* RecentShareCardView.swift in Sources */,
+				CF00F0000000000000000002 /* SongListLogic.swift in Sources */,
 				CF00D0000000000000000006 /* CoverAmbientHeaderBackground.swift in Sources */,
 				CF00D0000000000000000008 /* SongRedesignBadges.swift in Sources */,
 				CF00D0000000000000000010 /* SongScoreTrendChartView.swift in Sources */,
@@ -2021,6 +2028,7 @@
 				CF15B0000000000000000001 /* MaimaiCustomPerformanceTests.swift in Sources */,
 				CF00D0000000000000000002 /* SongDetailRedesignTests.swift in Sources */,
 				CF00E0000000000000000002 /* RecentPlayRedesignTests.swift in Sources */,
+				CF00F0000000000000000004 /* SongListRedesignTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
