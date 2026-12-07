@@ -78,7 +78,7 @@ struct ProfileTrophyListView: View {
                 ProfileFilterEmptyView(filter: $filter, theme: theme, emptyTitle: "暂无称号")
             }
         }
-        .searchable(text: $searchText, prompt: "搜索称号名称或获取条件")
+        .profileSearchable(text: $searchText, prompt: "搜索称号名称或获取条件")
         .profileDebouncedFilterQuery($searchText, filter: $filter)
         .navigationTitle("称号")
         .navigationBarTitleDisplayMode(.inline)

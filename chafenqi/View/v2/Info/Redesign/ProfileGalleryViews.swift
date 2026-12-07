@@ -108,7 +108,7 @@ struct ProfileGalleryView: View {
                 ProfileFilterEmptyView(filter: $filter, theme: theme, emptyTitle: "暂无\(category)")
             }
         }
-        .searchable(text: $searchText, prompt: ProfileGalleryLogic.searchPrompt(category: category, hasDescription: hasDescription))
+        .profileSearchable(text: $searchText, prompt: ProfileGalleryLogic.searchPrompt(category: category, hasDescription: hasDescription))
         .profileDebouncedFilterQuery($searchText, filter: $filter)
         .navigationTitle(category)
         .navigationBarTitleDisplayMode(.inline)
@@ -239,7 +239,7 @@ struct ProfileMapIconGridView: View {
             }
         }
         .background(Color(.systemGroupedBackground))
-        .searchable(text: $searchText, prompt: "搜索地图头像名称")
+        .profileSearchable(text: $searchText, prompt: "搜索地图头像名称")
         .profileDebouncedQuery(searchText, debouncedQuery: $debouncedQuery)
         .navigationTitle("地图头像")
         .navigationBarTitleDisplayMode(.inline)

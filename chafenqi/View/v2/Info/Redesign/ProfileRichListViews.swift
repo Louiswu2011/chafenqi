@@ -13,6 +13,7 @@ private struct ProfileMediaRow<Accessory: View, Trailing: View>: View {
     let url: URL?
     let title: String
     var badge: String?
+    var alignment: VerticalAlignment = .center
     let theme: SongGameTheme
     @ViewBuilder let detail: () -> Accessory
     @ViewBuilder let trailing: () -> Trailing
@@ -43,7 +44,7 @@ private struct ProfileMediaRow<Accessory: View, Trailing: View>: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
             } else {
-                HStack(alignment: .center, spacing: 12) {
+                HStack(alignment: alignment, spacing: 12) {
                     ProfileThumbnail(url: url)
                     VStack(alignment: .leading, spacing: 4) {
                         HStack(spacing: 6) {
@@ -126,6 +127,7 @@ struct ProfileMaimaiPartnerListView: View {
             }
         }
         .settingsListStyle()
+        .listSectionSpacing(.compact)
         .scrollContentBackground(.hidden)
         .profileReadableWidth()
         .background(Color(.systemGroupedBackground))
@@ -134,7 +136,7 @@ struct ProfileMaimaiPartnerListView: View {
                 ProfileFilterEmptyView(filter: $filter, theme: theme, emptyTitle: "暂无旅行伙伴")
             }
         }
-        .searchable(text: $searchText, prompt: "搜索旅行伙伴名称或所属区域")
+        .profileSearchable(text: $searchText, prompt: "搜索旅行伙伴名称或所属区域")
         .profileDebouncedFilterQuery($searchText, filter: $filter)
         .navigationTitle("旅行伙伴")
         .navigationBarTitleDisplayMode(.inline)
@@ -244,7 +246,7 @@ struct ProfileChunithmCharacterListView: View {
                 ProfileQueryEmptyView(query: debouncedQuery, emptyTitle: "暂无角色")
             }
         }
-        .searchable(text: $searchText, prompt: "搜索角色名称")
+        .profileSearchable(text: $searchText, prompt: "搜索角色名称")
         .profileDebouncedQuery(searchText, debouncedQuery: $debouncedQuery)
         .navigationTitle("角色")
         .navigationBarTitleDisplayMode(.inline)
@@ -355,7 +357,7 @@ struct ProfileChunithmSkillListView: View {
                 ProfileQueryEmptyView(query: debouncedQuery, emptyTitle: "暂无技能")
             }
         }
-        .searchable(text: $searchText, prompt: "搜索技能名称或效果说明")
+        .profileSearchable(text: $searchText, prompt: "搜索技能名称或效果说明")
         .profileDebouncedQuery(searchText, debouncedQuery: $debouncedQuery)
         .navigationTitle("技能")
         .navigationBarTitleDisplayMode(.inline)
@@ -396,6 +398,7 @@ private struct ProfileChunithmSkillRow: View {
             url: URL(string: item.skill.url),
             title: item.skill.name,
             badge: item.skill.current ? "装备中" : nil,
+            alignment: .top,
             theme: theme
         ) {
             if !item.skill.description.isEmpty {
@@ -419,6 +422,7 @@ private struct ProfileChunithmSkillRow: View {
         Text(item.skill.description)
             .font(.footnote)
             .foregroundStyle(.secondary)
+            .contentTransition(.identity)
             .lineLimit(isExpanded ? nil : 2)
             .fixedSize(horizontal: false, vertical: true)
             .background {
@@ -502,20 +506,7 @@ struct ProfileChunithmTicketListView: View {
             if !visible.isEmpty {
                 Section {
                     ForEach(visible) { item in
-                        ProfileMediaRow(
-                            url: URL(string: item.ticket.url),
-                            title: item.ticket.name,
-                            theme: theme
-                        ) {
-                            if !item.ticket.description.isEmpty {
-                                Text(item.ticket.description)
-                                    .font(.footnote)
-                                    .foregroundStyle(.secondary)
-                                    .fixedSize(horizontal: false, vertical: true)
-                            }
-                        } trailing: {
-                            ProfileCountPill(text: ProfileChunithmListLogic.ticketCountText(item.ticket.count))
-                        }
+                        ProfileTicketRow(item: item)
                     }
                 } header: {
                     Text(ProfileChunithmListLogic.ticketHeader(visible.map(\.ticket)))
@@ -531,10 +522,68 @@ struct ProfileChunithmTicketListView: View {
                 ProfileQueryEmptyView(query: debouncedQuery, emptyTitle: "暂无功能票")
             }
         }
-        .searchable(text: $searchText, prompt: "搜索功能票名称或效果")
+        .profileSearchable(text: $searchText, prompt: "搜索功能票名称或效果")
         .profileDebouncedQuery(searchText, debouncedQuery: $debouncedQuery)
         .navigationTitle("功能票")
         .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+/// Shows the whole ticket artwork (aspect fit, fixed height). Falls back to image-above-text when the text column would get too narrow.
+private struct ProfileTicketRow: View {
+    let item: ProfileChunithmTicketItem
+
+    @State private var loaded: ProfileLoadedImage?
+    @State private var rowWidth: CGFloat = 0
+
+    private var url: URL? { URL(string: item.ticket.url) }
+    private var aspectRatio: CGFloat? {
+        guard let image = loaded?.image(matching: url), image.size.height > 0 else { return nil }
+        return image.size.width / image.size.height
+    }
+
+    var body: some View {
+        let layout = ProfileChunithmListLogic.ticketLayout(imageAspectRatio: aspectRatio, rowWidth: rowWidth)
+        Group {
+            switch layout {
+            case .sideBySide:
+                HStack(alignment: .center, spacing: 12) {
+                    artwork
+                    text
+                    ProfileCountPill(text: ProfileChunithmListLogic.ticketCountText(item.ticket.count))
+                }
+            case .stacked:
+                VStack(alignment: .leading, spacing: 8) {
+                    artwork
+                    HStack(alignment: .top, spacing: 12) {
+                        text
+                        ProfileCountPill(text: ProfileChunithmListLogic.ticketCountText(item.ticket.count))
+                    }
+                }
+            }
+        }
+        .padding(.vertical, 4)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { rowWidth = $0 }
+    }
+
+    private var artwork: some View {
+        ProfileRemoteImage(url: url, contentMode: .fit, maxPixelSize: 360, loadedImage: $loaded)
+            .frame(width: ProfileChunithmListLogic.ticketImageWidth(aspectRatio: aspectRatio), height: ProfileChunithmListLogic.ticketImageHeight)
+            .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+    }
+
+    private var text: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(item.ticket.name)
+                .font(.subheadline.weight(.semibold))
+            if !item.ticket.description.isEmpty {
+                Text(item.ticket.description)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 

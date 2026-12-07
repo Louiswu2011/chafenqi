@@ -199,6 +199,11 @@ struct ProfileSearchDebounceModifier: ViewModifier {
 }
 
 extension View {
+    /// Keeps the search field in the navigation bar drawer from the first frame, so it does not pop in or out.
+    func profileSearchable(text: Binding<String>, prompt: String) -> some View {
+        searchable(text: text, placement: .navigationBarDrawer(displayMode: .always), prompt: prompt)
+    }
+
     func profileDebouncedQuery(
         _ rawQuery: String,
         debouncedQuery: Binding<String>,

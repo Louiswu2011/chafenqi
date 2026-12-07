@@ -282,6 +282,23 @@ enum ProfileChunithmListLogic {
         return "共 \(summary.total) 张 · \(summary.kinds) 种功能票"
     }
 
+    enum TicketLayout: Equatable { case sideBySide, stacked }
+
+    static let ticketImageHeight: CGFloat = 56
+    private static let ticketCountPillWidth: CGFloat = 70
+    private static let ticketMinTextWidth: CGFloat = 150
+
+    static func ticketImageWidth(aspectRatio: CGFloat?) -> CGFloat {
+        ticketImageHeight * (aspectRatio ?? 1)
+    }
+
+    /// Side by side while the text column keeps at least ~150pt; otherwise the image goes above the text.
+    static func ticketLayout(imageAspectRatio: CGFloat?, rowWidth: CGFloat) -> TicketLayout {
+        guard let imageAspectRatio, rowWidth > 0 else { return .sideBySide }
+        let textWidth = rowWidth - ticketImageWidth(aspectRatio: imageAspectRatio) - 12 - ticketCountPillWidth
+        return textWidth < ticketMinTextWidth ? .stacked : .sideBySide
+    }
+
     static func ticketCountText(_ count: Int) -> String {
         count > 0 ? "×\(count)" : "未持有"
     }

@@ -483,3 +483,21 @@ struct ProfileCollectionPerformanceTests {
         #expect(committed == ["   ", "abc"])
     }
 }
+
+@Suite("Ticket row layout (F10)")
+struct ProfileTicketLayoutTests {
+    @Test func wideTicketStacksWhenTextWouldBeTooNarrow() {
+        #expect(ProfileChunithmListLogic.ticketLayout(imageAspectRatio: 1.0, rowWidth: 340) == .sideBySide)
+        #expect(ProfileChunithmListLogic.ticketLayout(imageAspectRatio: 3.0, rowWidth: 340) == .stacked)
+    }
+
+    @Test func unknownRatioOrWidthKeepsSideBySide() {
+        #expect(ProfileChunithmListLogic.ticketLayout(imageAspectRatio: nil, rowWidth: 340) == .sideBySide)
+        #expect(ProfileChunithmListLogic.ticketLayout(imageAspectRatio: 3.0, rowWidth: 0) == .sideBySide)
+    }
+
+    @Test func imageWidthFollowsRatioAtFixedHeight() {
+        #expect(ProfileChunithmListLogic.ticketImageWidth(aspectRatio: 1.5) == 84)
+        #expect(ProfileChunithmListLogic.ticketImageWidth(aspectRatio: nil) == 56)
+    }
+}
