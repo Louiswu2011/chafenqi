@@ -1197,3 +1197,44 @@ enum HomeAttendanceReminderLogic {
         )
     }
 }
+
+// MARK: - 9. HomeRefreshPillAnchorLayout
+
+/// Computes the overlay position of `HomeRefreshPill` directly beneath the top-right refresh button.
+struct HomeRefreshPillAnchorLayout: Equatable, Hashable, Sendable {
+    let isAnchored: Bool
+    let topOffset: CGFloat
+    let trailingPadding: CGFloat
+
+    static func resolve(
+        buttonFrame: CGRect,
+        containerFrame: CGRect,
+        verticalGap: CGFloat = 6,
+        minimumTrailingPadding: CGFloat = 16,
+        trailingOverhang: CGFloat = 28
+    ) -> HomeRefreshPillAnchorLayout {
+        guard buttonFrame.width > 0,
+              buttonFrame.height > 0,
+              containerFrame.width > 0,
+              containerFrame.height > 0
+        else {
+            return HomeRefreshPillAnchorLayout(
+                isAnchored: false,
+                topOffset: verticalGap,
+                trailingPadding: minimumTrailingPadding
+            )
+        }
+
+        let topOffset = max(0, buttonFrame.maxY - containerFrame.minY + verticalGap)
+        let trailingPadding = max(
+            minimumTrailingPadding,
+            containerFrame.maxX - buttonFrame.maxX - trailingOverhang
+        )
+
+        return HomeRefreshPillAnchorLayout(
+            isAnchored: true,
+            topOffset: topOffset,
+            trailingPadding: trailingPadding
+        )
+    }
+}

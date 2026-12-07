@@ -44,6 +44,12 @@ struct HomeRefreshPill: View {
             Capsule()
                 .strokeBorder(theme.primaryColor(for: colorScheme).opacity(0.24), lineWidth: 0.5)
         )
+        .shadow(
+            color: Color.black.opacity(colorScheme == .dark ? 0.34 : 0.10),
+            radius: 8,
+            x: 0,
+            y: 3
+        )
         .allowsHitTesting(false)
         .accessibilityElement(children: .combine)
         .accessibilityLabel(displayPrompt)

@@ -987,4 +987,37 @@ struct HomeRedesignTests {
             ) == nil
         )
     }
+
+    // MARK: - 9. HomeRefreshPillAnchorLayout
+
+    @Test func refreshPillAnchorLayoutPositionsDirectlyBelowRefreshButtonWithFallback() {
+        let iphoneContainer = CGRect(x: 0, y: 0, width: 393, height: 852)
+        let iphoneRefreshButton = CGRect(x: 295, y: 62, width: 34, height: 34)
+
+        let anchored = HomeRefreshPillAnchorLayout.resolve(
+            buttonFrame: iphoneRefreshButton,
+            containerFrame: iphoneContainer
+        )
+        #expect(anchored.isAnchored == true)
+        #expect(anchored.topOffset == 102)
+        #expect(anchored.trailingPadding == 36)
+
+        // When button is very close to trailing edge, clamp trailing padding to 16pt minimum.
+        let nearEdgeButton = CGRect(x: 345, y: 62, width: 34, height: 34)
+        let clamped = HomeRefreshPillAnchorLayout.resolve(
+            buttonFrame: nearEdgeButton,
+            containerFrame: iphoneContainer
+        )
+        #expect(clamped.isAnchored == true)
+        #expect(clamped.trailingPadding == 16)
+
+        // When button frame has not been measured yet, fall back safely without anchoring into status bar.
+        let fallback = HomeRefreshPillAnchorLayout.resolve(
+            buttonFrame: .zero,
+            containerFrame: iphoneContainer
+        )
+        #expect(fallback.isAnchored == false)
+        #expect(fallback.topOffset == 6)
+        #expect(fallback.trailingPadding == 16)
+    }
 }

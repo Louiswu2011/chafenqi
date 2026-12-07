@@ -29,20 +29,42 @@ struct HomeNameplate: View {
         let resolvedMetrics = metrics
         let resolvedStyle = style
 
-        VStack(spacing: 0) {
-            HomeNameplateHeroBand(
-                user: user,
-                metrics: resolvedMetrics,
-                style: resolvedStyle
+        ZStack(alignment: .bottomTrailing) {
+            LinearGradient(
+                stops: resolvedStyle.surfaceStops.map(\.swiftUIStop),
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
             )
 
-            Rectangle()
-                .fill(resolvedStyle.separator.swiftUIColor)
-                .frame(height: 0.5)
-                .zIndex(1)
+            Image(resolvedMetrics.isMaimai ? "nameplate_salt" : "nameplate_penguin")
+                .resizable()
+                .scaledToFit()
+                .frame(
+                    width: resolvedMetrics.isMaimai ? 114 : 120,
+                    height: resolvedMetrics.isMaimai ? 114 : 120
+                )
+                .padding(.trailing, resolvedMetrics.isMaimai ? 6 : 4)
+                .padding(.bottom, resolvedMetrics.isMaimai ? 32 : 28)
+                .opacity(colorScheme == .dark ? 0.90 : 0.95)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
 
-            HomeNameplateKPIBar(kpis: resolvedMetrics.kpis)
-                .zIndex(1)
+            VStack(spacing: 0) {
+                HomeNameplateHeroBand(
+                    user: user,
+                    metrics: resolvedMetrics,
+                    style: resolvedStyle
+                )
+
+                Rectangle()
+                    .fill(resolvedStyle.separator.swiftUIColor)
+                    .frame(height: 0.5)
+
+                HomeNameplateKPIBar(
+                    kpis: resolvedMetrics.kpis,
+                    separatorColor: resolvedStyle.separator.swiftUIColor
+                )
+            }
         }
         .clipShape(.rect(cornerRadius: 22, style: .continuous))
         .overlay {
@@ -62,82 +84,60 @@ private struct HomeNameplateHeroBand: View {
     let style: HomeNameplateStyle
 
     var body: some View {
-        ZStack(alignment: .bottomTrailing) {
-            LinearGradient(
-                stops: style.surfaceStops.map(\.swiftUIStop),
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
-
-            Image(metrics.isMaimai ? "nameplate_salt" : "nameplate_penguin")
-                .resizable()
-                .scaledToFit()
-                .frame(
-                    width: metrics.isMaimai ? 106 : 112,
-                    height: metrics.isMaimai ? 106 : 112
-                )
-                .padding(.trailing, metrics.isMaimai ? 6 : 4)
-                .offset(y: metrics.isMaimai ? 14 : 18)
-                .opacity(colorScheme == .dark ? 0.90 : 0.95)
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
-
-            VStack(alignment: .leading, spacing: 14) {
-                HStack(alignment: .center, spacing: 10) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(metrics.nickname)
-                            .font(.headline.weight(.bold))
-                            .foregroundStyle(.primary)
-                            .lineLimit(1)
-
-                        Text(metrics.updatedAtText)
-                            .font(.caption.monospacedDigit())
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                    }
-
-                    Spacer(minLength: 8)
-
-                    NavigationLink {
-                        profileDestination
-                    } label: {
-                        HStack(spacing: 3) {
-                            Text("玩家档案")
-                            Image(systemName: "chevron.right")
-                                .font(.caption2.weight(.semibold))
-                        }
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.primary)
-                        .padding(.horizontal, 10)
-                        .frame(height: 30)
-                        .background(style.pillBackground.swiftUIColor, in: Capsule())
-                        .overlay {
-                            Capsule()
-                                .strokeBorder(style.pillBorder.swiftUIColor, lineWidth: 0.5)
-                        }
-                        .contentShape(Capsule())
-                    }
-                    .buttonStyle(.plain)
-                }
-
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .center, spacing: 10) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Rating")
-                        .font(.caption.weight(.medium))
-                        .foregroundStyle(.secondary)
-
-                    Text(metrics.totalRatingText)
-                        .font(.system(size: 38, weight: .bold, design: .rounded).monospacedDigit())
+                    Text(metrics.nickname)
+                        .font(.headline.weight(.bold))
                         .foregroundStyle(.primary)
-                        .contentTransition(.numericText())
                         .lineLimit(1)
-                        .minimumScaleFactor(0.8)
+
+                    Text(metrics.updatedAtText)
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
                 }
-                .padding(.trailing, 96)
+
+                Spacer(minLength: 8)
+
+                NavigationLink {
+                    profileDestination
+                } label: {
+                    HStack(spacing: 3) {
+                        Text("玩家档案")
+                        Image(systemName: "chevron.right")
+                            .font(.caption2.weight(.semibold))
+                    }
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.primary)
+                    .padding(.horizontal, 10)
+                    .frame(height: 30)
+                    .background(style.pillBackground.swiftUIColor, in: Capsule())
+                    .overlay {
+                        Capsule()
+                            .strokeBorder(style.pillBorder.swiftUIColor, lineWidth: 0.5)
+                    }
+                    .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
             }
-            .padding(EdgeInsets(top: 15, leading: 16, bottom: 14, trailing: 16))
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Rating")
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(.secondary)
+
+                Text(metrics.totalRatingText)
+                    .font(.system(size: 38, weight: .bold, design: .rounded).monospacedDigit())
+                    .foregroundStyle(.primary)
+                    .contentTransition(.numericText())
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
+            .padding(.trailing, 96)
         }
+        .padding(EdgeInsets(top: 15, leading: 16, bottom: 14, trailing: 16))
         .frame(maxWidth: .infinity, minHeight: 126, alignment: .topLeading)
-        .clipped()
     }
 
     @ViewBuilder
@@ -155,7 +155,10 @@ private struct HomeNameplateHeroBand: View {
 }
 
 private struct HomeNameplateKPIBar: View {
+    @Environment(\.colorScheme) private var colorScheme
+
     let kpis: [HomeNameplateKPI]
+    let separatorColor: Color
 
     var body: some View {
         HStack(spacing: 0) {
@@ -178,14 +181,26 @@ private struct HomeNameplateKPIBar: View {
                 .padding(.vertical, 10)
 
                 if index == 1 {
-                    Color(.separator)
+                    separatorColor
                         .frame(width: 0.5)
                         .padding(.vertical, 11)
                 }
             }
         }
         .fixedSize(horizontal: false, vertical: true)
-        .background(Color(.secondarySystemGroupedBackground))
+        .background {
+            ZStack {
+                Rectangle()
+                    .fill(.ultraThinMaterial)
+
+                Rectangle()
+                    .fill(
+                        colorScheme == .dark
+                            ? Color.black.opacity(0.18)
+                            : Color.white.opacity(0.32)
+                    )
+            }
+        }
     }
 }
 

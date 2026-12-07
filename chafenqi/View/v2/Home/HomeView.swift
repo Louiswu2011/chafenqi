@@ -38,6 +38,8 @@ struct HomeView: View {
     @State var dismissed = false
     @State private var attendanceReminder: HomeAttendanceReminder?
     @State var firstLaunch = true
+    @State private var refreshButtonFrame: CGRect = .zero
+    @State private var containerFrame: CGRect = .zero
 
     private var isMaimai: Bool {
         user.currentMode == 1
@@ -55,6 +57,17 @@ struct HomeView: View {
         ZStack(alignment: .top) {
             Color(.systemGroupedBackground)
                 .ignoresSafeArea()
+                .background {
+                    GeometryReader { proxy in
+                        let frame = proxy.frame(in: .global)
+                        Color.clear
+                            .onAppear { containerFrame = frame }
+                            .onChange(of: frame) { _, newFrame in
+                                containerFrame = newFrame
+                            }
+                    }
+                    .ignoresSafeArea()
+                }
 
             HomeAmbientHeaderBackground(
                 isMaimai: isMaimai,
@@ -90,19 +103,25 @@ struct HomeView: View {
                 }
             }
         }
-        .overlay(alignment: .top) {
-            if isButtonRefreshing {
-                HomeRefreshPill(prompt: user.loadPrompt, isMaimai: isMaimai)
-                    .padding(.top, 6)
-                    .padding(.horizontal, 16)
-                    .transition(
-                        reduceMotion
-                            ? .opacity
-                            : .move(edge: .top).combined(with: .opacity)
-                    )
+        .overlay(alignment: .topTrailing) {
+            let pillLayout = HomeRefreshPillAnchorLayout.resolve(
+                buttonFrame: refreshButtonFrame,
+                containerFrame: containerFrame
+            )
+            if !pillLayout.isAnchored {
+                refreshPillContainer(layout: pillLayout)
             }
         }
-        .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: isButtonRefreshing)
+        .overlay(alignment: .topTrailing) {
+            let pillLayout = HomeRefreshPillAnchorLayout.resolve(
+                buttonFrame: refreshButtonFrame,
+                containerFrame: containerFrame
+            )
+            if pillLayout.isAnchored {
+                refreshPillContainer(layout: pillLayout)
+                    .ignoresSafeArea(edges: .top)
+            }
+        }
         .navigationTitle("主页")
         .navigationBarTitleDisplayMode(.large)
         .toolbar {
@@ -143,17 +162,20 @@ struct HomeView: View {
                     Button {
                         Task { await refresh(showsProgress: true) }
                     } label: {
-                        Image(systemName: "arrow.clockwise")
-                            .font(.body.weight(.medium))
-                            .rotationEffect(.degrees(isButtonRefreshing ? 360 : 0))
-                            .animation(
-                                isButtonRefreshing && !reduceMotion
-                                    ? .linear(duration: 1.0).repeatForever(autoreverses: false)
-                                    : .default,
-                                value: isButtonRefreshing
-                            )
-                            .frame(minWidth: 44, minHeight: 44)
-                            .contentShape(.rect)
+                        HomeRefreshToolbarIcon(
+                            isRefreshing: isButtonRefreshing,
+                            reduceMotion: reduceMotion
+                        )
+                        .background {
+                            GeometryReader { proxy in
+                                let frame = proxy.frame(in: .global)
+                                Color.clear
+                                    .onAppear { refreshButtonFrame = frame }
+                                    .onChange(of: frame) { _, newFrame in
+                                        refreshButtonFrame = newFrame
+                                    }
+                            }
+                        }
                     }
                     .disabled(activeRefresh != nil)
                     #if DEBUG
@@ -168,8 +190,6 @@ struct HomeView: View {
                 } label: {
                     Image(systemName: "gearshape")
                         .font(.body.weight(.medium))
-                        .frame(minWidth: 44, minHeight: 44)
-                        .contentShape(.rect)
                 }
                 #if DEBUG
                 .accessibilityIdentifier("home.settings")
@@ -212,6 +232,25 @@ struct HomeView: View {
             alertToast.alert
         }
         .enableInjection()
+    }
+
+    @ViewBuilder
+    private func refreshPillContainer(layout: HomeRefreshPillAnchorLayout) -> some View {
+        ZStack(alignment: .topTrailing) {
+            if isButtonRefreshing {
+                HomeRefreshPill(prompt: user.loadPrompt, isMaimai: isMaimai)
+                    .padding(.top, layout.topOffset)
+                    .padding(.trailing, layout.trailingPadding)
+                    .padding(.leading, 16)
+                    .transition(
+                        reduceMotion
+                            ? .opacity
+                            : .scale(scale: 0.92, anchor: .topTrailing).combined(with: .opacity)
+                    )
+            }
+        }
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: isButtonRefreshing)
+        .allowsHitTesting(false)
     }
 
     private var shouldShowReminderStrip: Bool {
@@ -357,5 +396,36 @@ struct HomeView: View {
 #Preview {
     NavigationStack {
         HomeView(user: CFQNUser())
+    }
+}
+
+/// Centered refresh toolbar glyph immune to UIBarButtonItem rotation-anchor drift.
+private struct HomeRefreshToolbarIcon: View {
+    let isRefreshing: Bool
+    let reduceMotion: Bool
+
+    var body: some View {
+        if #available(iOS 18.0, *) {
+            Image(systemName: "arrow.clockwise")
+                .font(.body.weight(.medium))
+                .frame(width: 22, height: 22)
+                .symbolEffect(
+                    .rotate.byLayer,
+                    options: .repeating,
+                    isActive: isRefreshing && !reduceMotion
+                )
+        } else {
+            TimelineView(.animation(paused: !isRefreshing || reduceMotion)) { context in
+                let angle: Double = (isRefreshing && !reduceMotion)
+                    ? context.date.timeIntervalSinceReferenceDate
+                        .truncatingRemainder(dividingBy: 1.0) * 360.0
+                    : 0
+                Image(systemName: "arrow.clockwise")
+                    .font(.body.weight(.medium))
+                    .frame(width: 22, height: 22)
+                    .compositingGroup()
+                    .rotationEffect(.degrees(angle), anchor: .center)
+            }
+        }
     }
 }
