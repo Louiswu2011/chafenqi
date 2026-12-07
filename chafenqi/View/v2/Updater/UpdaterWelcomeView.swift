@@ -13,6 +13,7 @@ struct UpdaterWelcomeView: View {
     @ObservedObject var service = TunnelManagerService.shared
 
     @State private var isInstalling = false
+    @State private var installError: String?
     @State private var isShowingHelp = false
 
     private var theme: SongGameTheme {
@@ -154,6 +155,15 @@ struct UpdaterWelcomeView: View {
             .accessibilityIdentifier("updater.installProfile")
             #endif
 
+            if let installError {
+                Text(installError)
+                    .font(.footnote)
+                    .foregroundStyle(UpdaterSemanticPalette.redInk(for: colorScheme))
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("updater.installError")
+            }
+
             Button {
                 isShowingHelp = true
             } label: {
@@ -173,16 +183,16 @@ struct UpdaterWelcomeView: View {
     }
 
     func installProfileToDevice() {
+        guard !isInstalling else { return }
         isInstalling = true
+        installError = nil
 
         service.installProfile { result in
             DispatchQueue.main.async {
-                switch result {
-                case .success():
-                    isInstalling = false
-                case .failure(let error):
+                isInstalling = false
+                if case .failure(let error) = result {
                     print(error)
-                    isInstalling = false
+                    installError = TunnelErrorText.message(for: error)
                 }
             }
         }

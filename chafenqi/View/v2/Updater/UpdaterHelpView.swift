@@ -33,7 +33,7 @@ struct UpdaterHelpView: View {
         HelpStep(
             number: 3,
             title: "在微信内打开链接",
-            description: "发往任意聊天窗口（如文件传输助手）并点击；若微信提示风险，点击「继续访问」。"
+            description: "发给自己（如文件传输助手）后在微信内点击。链接含账号凭证，不要发给他人；若微信提示风险，点击「继续访问」。"
         ),
         HelpStep(
             number: 4,
@@ -121,7 +121,8 @@ struct UpdaterHelpView: View {
             }
 
             VStack(alignment: .leading, spacing: 6) {
-                Text("• 打开代理期间无法访问网络属正常现象，无需等候消息发送成功即可直接点击链接。")
+                Text("• 代理只影响华立查分域名，其他网络和微信消息照常。")
+                Text("• \(UpdaterCopy.linkOpenFailureTip)")
                 Text("• 更新完成后请及时关闭代理，防止服务器拥堵及影响到网络的正常使用。")
             }
             .font(.footnote)

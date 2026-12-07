@@ -13,10 +13,33 @@ struct UpdaterRootView: View {
 
     var body: some View {
         Group {
-            if service.manager != nil {
-                UpdaterView(user: user)
-            } else {
+            switch UpdaterProxyPhase.resolve(
+                loadState: service.loadState,
+                hasManager: service.manager != nil,
+                status: nil,
+                isSubmitting: false,
+                lastError: nil
+            ) {
+            case .loading:
+                ProgressView("正在读取代理配置…")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(Color(.systemGroupedBackground))
+            case .loadFailed(let message):
+                ContentUnavailableView {
+                    Label("无法读取代理配置", systemImage: "exclamationmark.triangle")
+                } description: {
+                    Text(message)
+                } actions: {
+                    Button("重试") {
+                        loadProfileFromDevice()
+                    }
+                    .buttonStyle(.borderedProminent)
+                }
+                .background(Color(.systemGroupedBackground))
+            case .notInstalled:
                 UpdaterWelcomeView(user: user)
+            case .idle, .submitting, .failed:
+                UpdaterView(user: user)
             }
         }
         .onAppear {

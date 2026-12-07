@@ -109,6 +109,49 @@ enum UpdaterProxyDisplayState: Equatable, Hashable, Sendable {
     }
 }
 
+// MARK: - Shared Copy
+
+enum UpdaterCopy {
+    static let linkOpenFailureTitle = "打开链接失败时"
+    static let linkOpenFailureTip = "如果开着代理点链接打不开：先关闭代理再点链接，等微信出现风险提示后打开代理，再点「继续访问」。"
+    static let wechatOpenFailed = "未能打开微信，请手动打开微信扫一扫"
+}
+
+// MARK: - Proxy Phase (profile loading, installation, user-initiated start/stop)
+
+enum UpdaterProxyPhase: Equatable {
+    case loading
+    case loadFailed(String)
+    case notInstalled
+    case submitting
+    case failed(String)
+    case idle(UpdaterProxyDisplayState)
+
+    static func resolve(
+        loadState: TunnelProfileLoadState,
+        hasManager: Bool,
+        status: NEVPNStatus?,
+        isSubmitting: Bool,
+        lastError: String?
+    ) -> UpdaterProxyPhase {
+        switch loadState {
+        case .loading: return .loading
+        case .failed(let message): return .loadFailed(message)
+        case .loaded: break
+        }
+        guard hasManager else { return .notInstalled }
+        if isSubmitting { return .submitting }
+        if let lastError { return .failed(lastError) }
+        return .idle(UpdaterProxyDisplayState(status: status))
+    }
+
+    /// Whether a user-initiated start/stop has reached its expected end state.
+    static func isSubmissionSettled(starting: Bool, status: NEVPNStatus) -> Bool {
+        if starting { return status == .connected }
+        return status == .disconnected || status == .invalid
+    }
+}
+
 // MARK: - Server Health
 
 enum UpdaterServerHealth: Equatable, Hashable, Sendable {
@@ -237,6 +280,17 @@ struct UpdaterUploadTrack: Equatable, Hashable, Sendable, Identifiable {
             return "\(step)/\(total)"
         case .idle, .completed:
             return nil
+        }
+    }
+
+    var accessibilitySummary: String {
+        switch phase {
+        case .uploading(let step, let total, let title):
+            return "\(game.displayName)，\(title)，第 \(step) 步共 \(total) 步"
+        case .completed:
+            return "\(game.displayName)，上传完成"
+        case .idle:
+            return "\(game.displayName)，未开始上传"
         }
     }
 
