@@ -19,99 +19,161 @@ struct HomeView: View {
         let showsProgress: Bool
     }
 
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     @ObserveInjection var inject
     @ObservedObject var user: CFQNUser
     var refreshToken: Int = 0
+    var onSwitchTab: ((RootTab) -> Void)? = nil
     @ObservedObject var alertToast = AlertToastModel.shared
-    
+
     @StateObject var team = CFQTeam()
-    
+
     @AppStorage("settingsHomeArrangement") var homeArrangement = "最近动态|Rating分析|出勤记录|排行榜"
     @AppStorage("CFQUsername") var username = ""
-    
+
     @State private var activeRefresh: ActiveRefresh?
     @State var dismissed = false
-    @State var daysSinceLastPlayed = 0
-    
+    @State private var attendanceReminder: HomeAttendanceReminder?
     @State var firstLaunch = true
-    
+
+    private var isMaimai: Bool {
+        user.currentMode == 1
+    }
+
+    private var theme: SongGameTheme {
+        SongGameTheme(isMaimai: isMaimai)
+    }
+
+    private var isButtonRefreshing: Bool {
+        activeRefresh?.showsProgress == true
+    }
+
     var body: some View {
-        VStack {
+        ZStack(alignment: .top) {
+            Color(.systemGroupedBackground)
+                .ignoresSafeArea()
+
+            HomeAmbientHeaderBackground(
+                isMaimai: isMaimai,
+                useVersionTheme: user.homeUseCurrentVersionTheme
+            )
+
             if user.didLogin {
                 ScrollView {
-                    HomeNameplate(user: user)
-                    if daysSinceLastPlayed > 0 && user.showDaysSinceLastPlayed {
-                        Text("你已经有\(daysSinceLastPlayed)天没出勤了！")
-                            .bold()
-                    }
-                    if !user.hideTeamEntry {
-                        HomeTeam(team: team, user: user)
-                    }
-                    ForEach(HomeModuleRow.rows(from: homeArrangement)) { module in
-                        switch module.name {
-                        case "最近动态":
-                            HomeRecent(user: user)
-                        case "Rating分析":
-                            HomeRating(user: user)
-                        case "出勤记录":
-                            HomeDelta(user: user)
-                        case "排行榜":
-                            HomeLeaderboard(user: user)
-                        default:
-                            Spacer()
+                    VStack(spacing: 0) {
+                        HomeNameplate(user: user)
+                            .padding(.bottom, 12)
+
+                        if shouldShowUtilityStack {
+                            utilityStack
+                                .padding(.bottom, 18)
                         }
-                    }
-                }
-                .navigationTitle("主页")
-                .toolbar {
-                    ToolbarItem(placement: .navigationBarLeading) {
-                        Button {
-                            withAnimation(.easeInOut(duration: 0.15)) {
-                                user.currentMode.toggle()
-                                team.refresh(user: user)
-                            }
-                        } label: {
-                            Image(systemName: "arrow.left.arrow.right")
-                        }
-                        #if DEBUG
-                        .accessibilityIdentifier("home.switchGame")
-                        #endif
-                    }
-                    ToolbarItem(placement: .navigationBarLeading) {
-                        Button {
-                            Task { await refresh() }
-                        } label: {
-                            if user.shouldShowRefreshButton {
-                                Image(systemName: "arrow.counterclockwise")
+
+                        VStack(spacing: 20) {
+                            ForEach(HomeModuleRow.rows(from: homeArrangement)) { module in
+                                moduleView(for: module)
                             }
                         }
-                        .disabled(!user.shouldShowRefreshButton || activeRefresh != nil)
-                        #if DEBUG
-                        .accessibilityIdentifier("home.refresh")
-                        #endif
                     }
-                    ToolbarItem(placement: .navigationBarTrailing) {
-                        NavigationLink {
-                            Settings(user: user)
-                        } label: {
-                            Image(systemName: "gear")
-                        }
-                        #if DEBUG
-                        .accessibilityIdentifier("home.settings")
-                        #endif
-                    }
+                    .frame(maxWidth: horizontalSizeClass == .regular ? 680 : .infinity)
+                    .frame(maxWidth: .infinity)
+                    .padding(.horizontal, 16)
+                    .padding(.top, 6)
+                    .padding(.bottom, 24)
                 }
+                .scrollIndicators(.hidden)
                 .refreshable {
                     await refresh(showsProgress: false)
                 }
-                .overlay {
-                    if activeRefresh?.showsProgress == true {
-                        ProgressView(user.loadPrompt)
-                            .padding(12)
-                            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
-                            .allowsHitTesting(false)
+            }
+        }
+        .overlay(alignment: .top) {
+            if isButtonRefreshing {
+                HomeRefreshPill(prompt: user.loadPrompt, isMaimai: isMaimai)
+                    .padding(.top, 6)
+                    .padding(.horizontal, 16)
+                    .transition(
+                        reduceMotion
+                            ? .opacity
+                            : .move(edge: .top).combined(with: .opacity)
+                    )
+            }
+        }
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: isButtonRefreshing)
+        .navigationTitle("主页")
+        .navigationBarTitleDisplayMode(.large)
+        .toolbar {
+            ToolbarItem(placement: .topBarLeading) {
+                Button(action: switchGame) {
+                    HStack(spacing: 6) {
+                        Circle()
+                            .fill(theme.primaryColor(for: colorScheme))
+                            .frame(width: 7, height: 7)
+
+                        Text(isMaimai ? "舞萌 DX" : "中二节奏")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.primary)
+
+                        Image(systemName: "arrow.left.arrow.right")
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(.secondary)
                     }
+                    .padding(.horizontal, 11)
+                    .padding(.vertical, 6)
+                    .background(.regularMaterial, in: Capsule())
+                    .overlay {
+                        Capsule()
+                            .strokeBorder(Color(.separator).opacity(0.45), lineWidth: 0.5)
+                    }
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(.rect)
                 }
+                .buttonStyle(.plain)
+                .sensoryFeedback(.selection, trigger: user.currentMode)
+                #if DEBUG
+                .accessibilityIdentifier("home.switchGame")
+                #endif
+            }
+
+            if user.shouldShowRefreshButton {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        Task { await refresh(showsProgress: true) }
+                    } label: {
+                        Image(systemName: "arrow.clockwise")
+                            .font(.body.weight(.medium))
+                            .rotationEffect(.degrees(isButtonRefreshing ? 360 : 0))
+                            .animation(
+                                isButtonRefreshing && !reduceMotion
+                                    ? .linear(duration: 1.0).repeatForever(autoreverses: false)
+                                    : .default,
+                                value: isButtonRefreshing
+                            )
+                            .frame(minWidth: 44, minHeight: 44)
+                            .contentShape(.rect)
+                    }
+                    .disabled(activeRefresh != nil)
+                    #if DEBUG
+                    .accessibilityIdentifier("home.refresh")
+                    #endif
+                }
+            }
+
+            ToolbarItem(placement: .topBarTrailing) {
+                NavigationLink {
+                    Settings(user: user)
+                } label: {
+                    Image(systemName: "gearshape")
+                        .font(.body.weight(.medium))
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(.rect)
+                }
+                #if DEBUG
+                .accessibilityIdentifier("home.settings")
+                #endif
             }
         }
         .onAppear {
@@ -128,16 +190,16 @@ struct HomeView: View {
             // Cancelled (view went away): leave firstLaunch set so the next appearance retries.
             guard !Task.isCancelled else { return }
             syncToWidget()
-            
+
             loadDays()
             team.refresh(user: user)
             OneSignal.setExternalUserId(user.username)
             firstLaunch = false
         }
-        .onChange(of: refreshToken) { _ in
-            Task { await refresh() }
+        .onChange(of: refreshToken) { _, _ in
+            Task { await refresh(showsProgress: true) }
         }
-        .onChange(of: user.sessionID) { session in
+        .onChange(of: user.sessionID) { _, session in
             if let activeRefresh, activeRefresh.session != session {
                 cancelRefresh()
             }
@@ -151,7 +213,50 @@ struct HomeView: View {
         }
         .enableInjection()
     }
-    
+
+    private var shouldShowReminderStrip: Bool {
+        attendanceReminder != nil && user.showDaysSinceLastPlayed
+    }
+
+    private var shouldShowUtilityStack: Bool {
+        shouldShowReminderStrip || !user.hideTeamEntry
+    }
+
+    @ViewBuilder
+    private var utilityStack: some View {
+        VStack(spacing: 10) {
+            if shouldShowReminderStrip, let attendanceReminder {
+                HomeAttendanceReminderStrip(reminder: attendanceReminder)
+            }
+            if !user.hideTeamEntry {
+                HomeTeam(team: team, user: user)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func moduleView(for module: HomeModuleRow) -> some View {
+        switch module.name {
+        case "最近动态":
+            HomeRecent(user: user, onSwitchTab: onSwitchTab)
+        case "Rating分析":
+            HomeRating(user: user)
+        case "出勤记录":
+            HomeDelta(user: user)
+        case "排行榜":
+            HomeLeaderboard(user: user)
+        default:
+            EmptyView()
+        }
+    }
+
+    private func switchGame() {
+        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) {
+            user.currentMode.toggle()
+            team.refresh(user: user)
+        }
+    }
+
     private func refresh(showsProgress: Bool = true) async {
         guard user.didLogin, !Task.isCancelled else { return }
         let session = user.sessionID
@@ -192,6 +297,7 @@ struct HomeView: View {
         do {
             try await user.refresh()
             guard !Task.isCancelled, user.sessionID == session else { return }
+            loadDays()
             team.refresh(user: user)
             syncToWidget()
         } catch CFQNUserError.StaleRequest {
@@ -204,7 +310,7 @@ struct HomeView: View {
                 subTitle: error.localizedDescription)
         }
     }
-    
+
     func syncToWidget() {
         Task {
             do {
@@ -216,7 +322,7 @@ struct HomeView: View {
             WidgetCenter.shared.reloadAllTimelines()
         }
     }
-    
+
     func checkVersion() async {
         guard let installedBuild = CFQServer.Stats.installedIOSBuild,
               let latestBuild = await CFQServer.Stats.latestIOSBuild(),
@@ -231,17 +337,25 @@ struct HomeView: View {
         dismissed = true
         alertToast.alert = updateAlert
     }
-    
+
     /// Days since the most recent play across the games that actually have records.
     static func daysSinceLastPlayed(maiLatest: Int?, chuLatest: Int?, now: Int) -> Int? {
         let days = [maiLatest, chuLatest].compactMap { $0 }.map { (now - $0) / 86400 }
         return days.min()
     }
-    
+
     func loadDays() {
         let maiLatest = user.maimai.recent.map { $0.timestamp }.max()
         let chuLatest = user.chunithm.recent.map { $0.timestamp }.max()
-        daysSinceLastPlayed = Self.daysSinceLastPlayed(
-            maiLatest: maiLatest, chuLatest: chuLatest, now: Int(Date().timeIntervalSince1970)) ?? 0
+        attendanceReminder = HomeAttendanceReminderLogic.resolve(
+            maiLatest: maiLatest,
+            chuLatest: chuLatest
+        )
+    }
+}
+
+#Preview {
+    NavigationStack {
+        HomeView(user: CFQNUser())
     }
 }

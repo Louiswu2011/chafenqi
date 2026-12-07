@@ -941,4 +941,50 @@ struct HomeRedesignTests {
         #expect(zeroFirstRanked[3].rankText == "#100")
         #expect(zeroFirstRanked[3].valueText == "0 首")
     }
+
+    // MARK: - 8. HomeAttendanceReminderLogic
+
+    @Test func attendanceReminderResolvesDaysAndMonthDayLabelAcrossBothGames() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 8 * 3600)!
+        let latestDate = calendar.date(from: DateComponents(year: 2026, month: 12, day: 4, hour: 15, minute: 0))!
+        let olderDate = calendar.date(from: DateComponents(year: 2026, month: 11, day: 29, hour: 18, minute: 0))!
+        let nowDate = calendar.date(from: DateComponents(year: 2026, month: 12, day: 7, hour: 16, minute: 0))!
+        let latestTs = Int(latestDate.timeIntervalSince1970)
+        let olderTs = Int(olderDate.timeIntervalSince1970)
+        let nowTs = Int(nowDate.timeIntervalSince1970)
+
+        let reminder = HomeAttendanceReminderLogic.resolve(
+            maiLatest: olderTs,
+            chuLatest: latestTs,
+            now: nowTs,
+            calendar: calendar
+        )
+        #expect(reminder == HomeAttendanceReminder(daysSinceLastPlayed: 3, lastPlayedDateText: "12月4日"))
+
+        #expect(
+            HomeAttendanceReminderLogic.resolve(
+                maiLatest: nowTs - 3600,
+                chuLatest: nil,
+                now: nowTs,
+                calendar: calendar
+            ) == nil
+        )
+        #expect(
+            HomeAttendanceReminderLogic.resolve(
+                maiLatest: nil,
+                chuLatest: nil,
+                now: nowTs,
+                calendar: calendar
+            ) == nil
+        )
+        #expect(
+            HomeAttendanceReminderLogic.resolve(
+                maiLatest: 0,
+                chuLatest: -10,
+                now: nowTs,
+                calendar: calendar
+            ) == nil
+        )
+    }
 }

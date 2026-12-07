@@ -318,6 +318,13 @@
 		CF0B010000000000000000A2 /* SettingsBatchBTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF0B010000000000000000A1 /* SettingsBatchBTests.swift */; };
 		CF0300000000000000000002 /* HomeRedesignTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF0300000000000000000001 /* HomeRedesignTests.swift */; };
 		CF0300000000000000000004 /* HomeRedesignLogic.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF0300000000000000000003 /* HomeRedesignLogic.swift */; };
+		CF0300000000000000000006 /* HomeAmbientHeaderBackground.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF0300000000000000000005 /* HomeAmbientHeaderBackground.swift */; };
+		CF0300000000000000000008 /* HomeDuplicateDXBadge.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF0300000000000000000007 /* HomeDuplicateDXBadge.swift */; };
+		CF030000000000000000000A /* HomeProLockCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF0300000000000000000009 /* HomeProLockCard.swift */; };
+		CF030000000000000000000C /* HomeRefreshPill.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF030000000000000000000B /* HomeRefreshPill.swift */; };
+		CF030000000000000000000E /* HomeSectionHeader.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF030000000000000000000D /* HomeSectionHeader.swift */; };
+		CF0300000000000000000010 /* HomeShimmerBlock.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF030000000000000000000F /* HomeShimmerBlock.swift */; };
+		CF0300000000000000000012 /* HomeUtilityStrips.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF0300000000000000000011 /* HomeUtilityStrips.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -654,6 +661,13 @@
 		CF0B010000000000000000A1 /* SettingsBatchBTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsBatchBTests.swift; sourceTree = "<group>"; };
 		CF0300000000000000000001 /* HomeRedesignTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeRedesignTests.swift; sourceTree = "<group>"; };
 		CF0300000000000000000003 /* HomeRedesignLogic.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeRedesignLogic.swift; sourceTree = "<group>"; };
+		CF0300000000000000000005 /* HomeAmbientHeaderBackground.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeAmbientHeaderBackground.swift; sourceTree = "<group>"; };
+		CF0300000000000000000007 /* HomeDuplicateDXBadge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeDuplicateDXBadge.swift; sourceTree = "<group>"; };
+		CF0300000000000000000009 /* HomeProLockCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeProLockCard.swift; sourceTree = "<group>"; };
+		CF030000000000000000000B /* HomeRefreshPill.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeRefreshPill.swift; sourceTree = "<group>"; };
+		CF030000000000000000000D /* HomeSectionHeader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeSectionHeader.swift; sourceTree = "<group>"; };
+		CF030000000000000000000F /* HomeShimmerBlock.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeShimmerBlock.swift; sourceTree = "<group>"; };
+		CF0300000000000000000011 /* HomeUtilityStrips.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeUtilityStrips.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -1120,7 +1134,14 @@
 		CF0300000000000000000100 /* Redesign */ = {
 			isa = PBXGroup;
 			children = (
+				CF0300000000000000000005 /* HomeAmbientHeaderBackground.swift */,
+				CF0300000000000000000007 /* HomeDuplicateDXBadge.swift */,
+				CF0300000000000000000009 /* HomeProLockCard.swift */,
 				CF0300000000000000000003 /* HomeRedesignLogic.swift */,
+				CF030000000000000000000B /* HomeRefreshPill.swift */,
+				CF030000000000000000000D /* HomeSectionHeader.swift */,
+				CF030000000000000000000F /* HomeShimmerBlock.swift */,
+				CF0300000000000000000011 /* HomeUtilityStrips.swift */,
 			);
 			path = Redesign;
 			sourceTree = "<group>";
@@ -1876,6 +1897,13 @@
 			buildActionMask = 2147483647;
 			files = (
 				CF0300000000000000000004 /* HomeRedesignLogic.swift in Sources */,
+				CF0300000000000000000006 /* HomeAmbientHeaderBackground.swift in Sources */,
+				CF0300000000000000000008 /* HomeDuplicateDXBadge.swift in Sources */,
+				CF030000000000000000000A /* HomeProLockCard.swift in Sources */,
+				CF030000000000000000000C /* HomeRefreshPill.swift in Sources */,
+				CF030000000000000000000E /* HomeSectionHeader.swift in Sources */,
+				CF0300000000000000000010 /* HomeShimmerBlock.swift in Sources */,
+				CF0300000000000000000012 /* HomeUtilityStrips.swift in Sources */,
 				CF0200000000000000000009 /* CFQPersistentData+UpdateTime.swift in Sources */,
 				CF0200000000000000000007 /* SettingsChartPreviewView.swift in Sources */,
 				CF0200000000000000000005 /* SettingsLogic.swift in Sources */,

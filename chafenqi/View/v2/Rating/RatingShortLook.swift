@@ -2,295 +2,394 @@
 //  RatingShortLook.swift
 //  chafenqi
 //
-//  Created by xinyue on 2023/6/6.
+//  Interactive 50-slot Rating spectrum card (H5) with scrub/tap selection and focused chart row.
 //
 
 import SwiftUI
 
 struct RatingShortLook: View {
-    let screen = CGSize(width: UIScreen.main.bounds.size.width - 30, height: 1000)
-    
-    @ObservedObject var user: CFQNUser
-    
-    @State var length = 35
-    
-    @State var list = [RatingPreviewBar]()
-    @State var heights = [CGFloat]()
-    
-    @State var selectedIndex = 0
-    
-    @State var chuEntry: UserChunithmRatingListEntry?
-    @State var maiEntry: UserMaimaiBestScoreEntry?
-    
-    @State var indexText = ""
-    @State var constant = ""
-    @State var title = ""
-    @State var grade = ""
-    @State var score = ""
-    @State var rating = ""
-    
-    @State var coverUrl: URL
-    @State var id: Int = 0
-    
-    @State var gradient: [Color] = [Color(red: 254, green: 241, blue: 65), Color(red: 243, green: 200, blue: 48)]
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    let chuniGradient = [Color(red: 254, green: 241, blue: 65), Color(red: 243, green: 200, blue: 48)]
-    let maiGradient = [Color(red: 167, green: 243, blue: 254), Color(red: 93, green: 166, blue: 247)]
-    
+    @ObservedObject var user: CFQNUser
+    let items: [HomeRatingSpectrumItem]
+    let isMaimai: Bool
+
+    @State private var selectedIndex: Int = 0
+
+    private var oldItems: [HomeRatingSpectrumItem] {
+        items.filter { $0.slice == .old }
+    }
+
+    private var newItems: [HomeRatingSpectrumItem] {
+        items.filter { $0.slice == .new }
+    }
+
+    private var clampedIndex: Int {
+        guard !items.isEmpty else { return 0 }
+        return min(max(selectedIndex, 0), items.count - 1)
+    }
+
+    private var theme: SongGameTheme {
+        SongGameTheme(isMaimai: isMaimai)
+    }
+
+    private func sliceColor(for slice: HomeRatingSlice) -> Color {
+        HomeRatingSpectrumLogic.barColor(for: slice, isMaimai: isMaimai, colorScheme: colorScheme).swiftUIColor
+    }
+
     var body: some View {
-        VStack(alignment: .leading) {
-            HStack(spacing: screen.width / CGFloat(length * 2)) {
-                ForEach(list, id: \.self) { view in
-                    view
+        let selected = items[clampedIndex]
+        let oldCount = oldItems.count
+        let newCount = newItems.count
+        let minVal = items.map(\.ratingValue).min() ?? 0
+        let maxVal = items.map(\.ratingValue).max() ?? 0
+
+        VStack(alignment: .leading, spacing: 12) {
+            RatingSpectrumHeader(
+                selectedSlice: selected.slice,
+                selectedRank: selected.rank,
+                isMaimai: isMaimai,
+                hasOld: oldCount > 0,
+                hasNew: newCount > 0,
+                indicatorColor: sliceColor(for: selected.slice),
+                onSelectSlice: { target in
+                    if let targetIndex = HomeRatingSpectrumLogic.sliceStartIndex(
+                        for: target,
+                        oldCount: oldCount,
+                        newCount: newCount
+                    ) {
+                        selectedIndex = targetIndex
+                    }
                 }
-            }
-            .gesture(
-                DragGesture(minimumDistance: 0, coordinateSpace: .local)
-                    .onChanged { value in
-                        let unit = screen.width / CGFloat(length * 2)
-                        let touchIndex = Int((value.location.x / unit).rounded(.down))
-                        if !touchIndex.isMultiple(of: 2) {
-                            selectedIndex = ((touchIndex + 1) / 2) - 1
-                            grow()
+            )
+
+            VStack(spacing: 6) {
+                RatingSpectrumBarTrack(
+                    oldItems: oldItems,
+                    newItems: newItems,
+                    selectedIndex: clampedIndex,
+                    minRating: minVal,
+                    maxRating: maxVal,
+                    oldColor: sliceColor(for: .old),
+                    newColor: sliceColor(for: .new),
+                    onScrubRatio: { ratio in
+                        let next = HomeRatingSpectrumLogic.index(forRatio: ratio, count: items.count)
+                        if next != selectedIndex {
+                            selectedIndex = next
                         }
                     }
-                    
-                    .onEnded { value in
-                        shrink()
+                )
+                .sensoryFeedback(.selection, trigger: clampedIndex)
+                .animation(reduceMotion ? nil : .snappy(duration: 0.14), value: clampedIndex)
+
+                HStack {
+                    Text(leftAxisLabel(oldCount: oldCount))
+                    Spacer()
+                    Text(rightAxisLabel(oldCount: oldCount, newCount: newCount))
+                }
+                .font(.caption2.monospacedDigit())
+                .foregroundStyle(.tertiary)
+            }
+
+            Color(.separator)
+                .frame(height: 0.5)
+
+            RatingFocusedSongRow(
+                user: user,
+                item: selected,
+                theme: theme,
+                accentColor: sliceColor(for: selected.slice)
+            )
+
+            Color(.separator)
+                .frame(height: 0.5)
+
+            Text(HomeRatingSpectrumLogic.floorSummary(items: items, isMaimai: isMaimai))
+                .font(.caption.monospacedDigit())
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            Color(.secondarySystemGroupedBackground),
+            in: .rect(cornerRadius: 20, style: .continuous)
+        )
+        .onChange(of: isMaimai) { _, _ in
+            selectedIndex = 0
+        }
+        .onChange(of: items.count) { _, newCount in
+            if selectedIndex >= newCount {
+                selectedIndex = 0
+            }
+        }
+    }
+
+    private func leftAxisLabel(oldCount: Int) -> String {
+        if oldCount > 0 {
+            return isMaimai ? "旧曲 #1" : "Best #1"
+        }
+        return isMaimai ? "新曲 #1" : "New #1"
+    }
+
+    private func rightAxisLabel(oldCount: Int, newCount: Int) -> String {
+        if newCount > 0 {
+            return isMaimai ? "新曲 #\(newCount)" : "New #\(newCount)"
+        }
+        return isMaimai ? "旧曲 #\(oldCount)" : "Best #\(oldCount)"
+    }
+}
+
+private struct RatingSpectrumHeader: View {
+    @Environment(\.colorScheme) private var colorScheme
+
+    let selectedSlice: HomeRatingSlice
+    let selectedRank: Int
+    let isMaimai: Bool
+    let hasOld: Bool
+    let hasNew: Bool
+    let indicatorColor: Color
+    let onSelectSlice: (HomeRatingSlice) -> Void
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 8) {
+            HStack(spacing: 7) {
+                Circle()
+                    .fill(indicatorColor)
+                    .frame(width: 8, height: 8)
+
+                Text("\(HomeRatingSpectrumLogic.sliceTitle(for: selectedSlice, isMaimai: isMaimai)) #\(selectedRank)")
+                    .font(.subheadline.weight(.semibold).monospacedDigit())
+                    .foregroundStyle(.primary)
+                    .contentTransition(.numericText())
+            }
+
+            Spacer(minLength: 8)
+
+            HStack(spacing: 2) {
+                segmentButton(title: "旧曲", slice: .old, isEnabled: hasOld)
+                segmentButton(title: "新曲", slice: .new, isEnabled: hasNew)
+            }
+            .padding(2.5)
+            .background(Color(.tertiarySystemFill), in: Capsule())
+        }
+    }
+
+    private func segmentButton(title: String, slice: HomeRatingSlice, isEnabled: Bool) -> some View {
+        let isSelected = selectedSlice == slice
+        return Button {
+            onSelectSlice(slice)
+        } label: {
+            Text(title)
+                .font(.caption.weight(isSelected ? .semibold : .medium))
+                .foregroundStyle(isSelected ? .primary : .secondary)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 4)
+                .background {
+                    if isSelected {
+                        Capsule()
+                            .fill(Color(.secondarySystemGroupedBackground))
+                            .shadow(
+                                color: Color.black.opacity(colorScheme == .dark ? 0.25 : 0.08),
+                                radius: 2,
+                                x: 0,
+                                y: 1
+                            )
+                    }
+                }
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .disabled(!isEnabled)
+        .opacity(isEnabled ? 1 : 0.45)
+    }
+}
+
+private struct RatingSpectrumBarTrack: View {
+    let oldItems: [HomeRatingSpectrumItem]
+    let newItems: [HomeRatingSpectrumItem]
+    let selectedIndex: Int
+    let minRating: Double
+    let maxRating: Double
+    let oldColor: Color
+    let newColor: Color
+    let onScrubRatio: (Double) -> Void
+
+    var body: some View {
+        GeometryReader { proxy in
+            HStack(alignment: .bottom, spacing: 0) {
+                if !oldItems.isEmpty {
+                    HStack(alignment: .bottom, spacing: 2) {
+                        ForEach(Array(oldItems.enumerated()), id: \.element.id) { index, item in
+                            barView(item: item, globalIndex: index, color: oldColor)
+                        }
+                    }
+                }
+
+                if !oldItems.isEmpty && !newItems.isEmpty {
+                    Color(.separator)
+                        .frame(width: 1, height: 36)
+                        .padding(.horizontal, 2)
+                }
+
+                if !newItems.isEmpty {
+                    let offsetBase = oldItems.count
+                    HStack(alignment: .bottom, spacing: 2) {
+                        ForEach(Array(newItems.enumerated()), id: \.element.id) { offset, item in
+                            barView(item: item, globalIndex: offsetBase + offset, color: newColor)
+                        }
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+            .contentShape(.rect)
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { value in
+                        let width = max(proxy.size.width, 1)
+                        onScrubRatio(Double(value.location.x / width))
                     }
             )
-            .frame(height: 55)
-            
-            withAnimation {
-                getImage()
-            }
-            
         }
-        .onAppear {
-            if list.isEmpty && heights.isEmpty {
-                for j in 0...length - 1 {
-                    heights.append(CGFloat(1))
-                    list.append(RatingPreviewBar(id: j, screen: screen, color: getColor(from: gradient[0], to: gradient[1], ratio: Double(j + 1) / Double(length)), height: $heights[j], length: length))
-                }
-            }
-            selectedIndex = 0
-            updateSong()
-        }
-        .onChange(of: selectedIndex) { value in
-            updateSong()
-        }
-        
+        .frame(height: 64)
     }
-    
-    func grow() {
-        if (0...(length - 1)).contains(selectedIndex) {
-            for i in heights.indices {
-                if i == selectedIndex {
-                    withAnimation(.easeOut(duration: 0.1)) {
-                        heights[i] = 2.2
-                    }
-                } else if i == selectedIndex - 1 || i == selectedIndex + 1 {
-                    withAnimation(.easeOut(duration: 0.1)) {
-                        heights[i] = 1.3
-                    }
-                } else if i == selectedIndex - 2 || i == selectedIndex + 2 {
-                    withAnimation(.easeOut(duration: 0.1)) {
-                        heights[i] = 1.1
-                    }
-                } else if i == selectedIndex - 2 || i == selectedIndex + 2 {
-                    withAnimation(.easeOut(duration: 0.1)) {
-                        heights[i] = 1.05
-                    }
-                } else {
-                    withAnimation(.easeOut(duration: 0.1)) {
-                        heights[i] = 1
-                    }
-                }
-            }
-        }
-        
-    }
-    
-    func shrink() {
-        for i in heights.indices {
-            withAnimation(.easeOut(duration: 0.1)) {
-                heights[i] = 1
-            }
-        }
-    }
-    
-    func updateSong() {
-        if (0...length - 1).contains(selectedIndex) {
-            if user.currentMode == 0 {
-                let bestCount = user.chunithm.rating.best.count
-                guard bestCount >= 1 else { return }
-                
-                let newCount = user.chunithm.rating.new.count
-                guard newCount >= 1 else { return }
-                
-                if (0...bestCount - 1).contains(selectedIndex) {
-                    // Best
-                    chuEntry = user.chunithm.rating.best[selectedIndex]
-                    if let entry = chuEntry {
-                        indexText = "旧曲 #\(selectedIndex + 1)"
-                        coverUrl = ChunithmDataGrabber.getSongCoverUrl(musicId: String(entry.musicId))
-                        constant = String(format: "%.1f", entry.associatedBestEntry?.associatedSong?.charts.constants[orNil: entry.levelIndex] ?? 0.0)
-                        rating = String(format: "%.2f", entry.rating)
-                        grade = entry.grade
-                        score = String(entry.score)
-                        title = entry.associatedBestEntry?.associatedSong?.title ?? ""
-                    }
-                } else {
-                    // New
-                    chuEntry = user.chunithm.rating.new[selectedIndex - bestCount]
-                    if let entry = chuEntry {
-                        indexText = "新曲 #\(selectedIndex + 1)"
-                        coverUrl = ChunithmDataGrabber.getSongCoverUrl(musicId: String(entry.musicId))
-                        constant = String(format: "%.1f", entry.associatedBestEntry?.associatedSong?.charts.constants[orNil: entry.levelIndex] ?? 0.0)
-                        rating = String(format: "%.2f", entry.rating)
-                        grade = entry.grade
-                        score = String(entry.score)
-                        title = entry.associatedBestEntry?.associatedSong?.title ?? ""
-                    }
-                }
-                
-                
-            } else if user.currentMode == 1 {
-                let pastCount = user.maimai.custom.pastSlice.count
-                
-                guard pastCount >= 1 else { return }
-                let currentCount = user.maimai.custom.currentSlice.count
-                if (0...pastCount - 1).contains(selectedIndex) {
-                    // Past
-                    maiEntry = user.maimai.custom.pastSlice[selectedIndex]
-                    if let entry = maiEntry {
-                        indexText = "旧曲 #\(selectedIndex + 1)"
-                        coverUrl = MaimaiDataGrabber.getSongCoverUrl(coverId: entry.associatedSong?.coverId ?? 0)
-                        constant = String(format: "%.1f", entry.associatedSong?.constants[entry.levelIndex] ?? 0.0)
-                        rating = String(entry.rating)
-                        grade = entry.rateString
-                        score = String(format: "%.4f", entry.achievements) + "%"
-                        title = entry.associatedSong?.title ?? ""
-                    }
-                } else if (pastCount...pastCount + currentCount - 1).contains(selectedIndex) {
-                    // Current
-                    maiEntry = user.maimai.custom.currentSlice[selectedIndex - user.maimai.custom.pastSlice.count]
-                    if let entry = maiEntry {
-                        indexText = "新曲 #\(selectedIndex - pastCount + 1)"
-                        coverUrl = MaimaiDataGrabber.getSongCoverUrl(coverId: entry.associatedSong?.coverId ?? 0)
-                        constant = String(format: "%.1f", entry.associatedSong?.constants[entry.levelIndex] ?? 0.0)
-                        rating = String(entry.rating)
-                        grade = entry.rateString
-                        score = String(format: "%.4f", entry.achievements) + "%"
-                        title = entry.associatedSong?.title ?? ""
-                    }
-                }
-                
-            }
-        }
-    }
-    
-    @ViewBuilder
-    func getImage() -> some View {
-        NavigationLink {
-            if let entry = chuEntry {
-                SongDetailView(user: user, chuSong: entry.associatedBestEntry!.associatedSong!)
-            } else if let entry = maiEntry {
-                SongDetailView(user: user, maiSong: entry.associatedSong!)
-            }
-        } label: {
-            HStack {
-                ZStack {
-                    AsyncImage(url: coverUrl, placeholder: {
-                        ProgressView()
-                    }, image: { img in
-                        Image(uiImage: img)
-                            .resizable()
-                    })
-                    .aspectRatio(1, contentMode: .fit)
-                    .mask(RoundedRectangle(cornerRadius: 5))
-                    .id(coverUrl.hashValue)
-                    
-                    if let entry = chuEntry {
-                        let color = chunithmLevelColor[entry.levelIndex]
-                        RoundedRectangle(cornerRadius: 5)
-                            .strokeBorder(color ?? Color.white, lineWidth: 2)
-                            .frame(width: 60, height: 60)
-                    } else if let entry = maiEntry {
-                        let color = maimaiLevelColor[entry.levelIndex]
-                        RoundedRectangle(cornerRadius: 5)
-                            .strokeBorder(color ?? Color.white, lineWidth: 2)
-                            .frame(width: 60, height: 60)
-                    }
-                }
-                
-                Group {
-                    VStack(alignment: .leading) {
-                        HStack {
-                            let constant = constant
-                            Text(indexText)
-                            Text("\(constant)/\(rating)")
-                                .bold()
-                        }
-                        Spacer()
-                        Text("\(title)")
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                    Spacer()
-                    VStack(alignment: .trailing) {
-                        HStack {
-                            GradeBadgeView(grade: grade)
-                                .id(grade.hashValue)
-                        }
-                        Spacer()
-                        Text("\(score)")
-                        
-                    }
-                }
-                .font(.system(size: 18))
-            }
-        }
-        .frame(height: 60)
-        .buttonStyle(.plain)
-    }
-    
-    func getColor(from: Color, to: Color, ratio: Double) -> Color {
-        if let from = from.cgColor?.components {
-            if let to = to.cgColor?.components {
-                let r = from[0] + (to[0] - from[0]) * ratio
-                let g = from[1] + (to[1] - from[1]) * ratio
-                let b = from[2] + (to[2] - from[2]) * ratio
-                let a = from[3] + (to[3] - from[3]) * ratio
-                return Color.init(red: r, green: g, blue: b, opacity: a)
-            }
-        }
-        return .clear
+
+    private func barView(item: HomeRatingSpectrumItem, globalIndex: Int, color: Color) -> some View {
+        let ratio = HomeRatingSpectrumLogic.normalizedBarHeight(
+            value: item.ratingValue,
+            min: minRating,
+            max: maxRating
+        )
+        let isSelected = globalIndex == selectedIndex
+        return RoundedRectangle(cornerRadius: 2, style: .continuous)
+            .fill(color.opacity(isSelected ? 1.0 : 0.36))
+            .frame(maxWidth: .infinity)
+            .frame(height: max(8, CGFloat(ratio) * 64))
     }
 }
 
-struct RatingPreviewBar: View, Hashable, Equatable {
-    var id: Int
-    
-    static func == (lhs: RatingPreviewBar, rhs: RatingPreviewBar) -> Bool {
-        lhs.id == rhs.id
-    }
-    
-    func hash(into hasher: inout Hasher) {
-        hasher.combine(id)
-    }
-    
-    var screen = UIScreen.main.bounds.size
-    @State var color: Color
-    @Binding var height: CGFloat
-    @State var scaled = false
-    
-    var length: Int
-    
+private struct RatingFocusedSongRow: View {
+    @ObservedObject var user: CFQNUser
+    let item: HomeRatingSpectrumItem
+    let theme: SongGameTheme
+    let accentColor: Color
+
     var body: some View {
-        Rectangle()
-            .foregroundColor(color)
-            .frame(width: screen.width / CGFloat(length * 2), height: 20)
-            .scaleEffect(y: height, anchor: .bottom)
+        if item.maimaiSong != nil || item.chunithmSong != nil {
+            NavigationLink {
+                SongDetailView(
+                    user: user,
+                    maiSong: item.maimaiSong,
+                    chuSong: item.chunithmSong,
+                    initialLevelIndex: item.levelIndex
+                )
+            } label: {
+                rowContent(showsChevron: true)
+            }
+            .buttonStyle(.plain)
+        } else {
+            rowContent(showsChevron: false)
+        }
+    }
+
+    private func rowContent(showsChevron: Bool) -> some View {
+        HStack(spacing: 12) {
+            SongCoverView(
+                coverURL: item.coverURL,
+                size: 48,
+                cornerRadius: 11,
+                withShadow: false
+            )
+
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 5) {
+                    if item.showDuplicateDXBadge {
+                        HomeDuplicateDXBadge()
+                    }
+
+                    Text(item.title)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                }
+
+                HStack(spacing: 6) {
+                    Text("\(item.difficultyShortText) \(item.constantText)")
+                        .font(.caption2.weight(.bold).monospacedDigit())
+                        .foregroundStyle(theme.difficultySolidForegroundColor(for: item.levelIndex))
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(
+                            theme.difficultyColor(for: item.levelIndex),
+                            in: Capsule()
+                        )
+                        .fixedSize()
+
+                    Text(item.scoreText)
+                        .font(.caption.weight(.medium).monospacedDigit())
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+
+                    if !item.gradeText.isEmpty {
+                        Text(item.gradeText)
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            HStack(spacing: 6) {
+                VStack(alignment: .trailing, spacing: 1) {
+                    Text(item.ratingText)
+                        .font(.title3.weight(.bold).monospacedDigit())
+                        .foregroundStyle(accentColor)
+                        .contentTransition(.numericText())
+                        .lineLimit(1)
+
+                    Text("单曲 Rating")
+                        .font(.caption2)
+                        .foregroundStyle(.tertiary)
+                }
+
+                if showsChevron {
+                    Image(systemName: "chevron.right")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.tertiary)
+                }
+            }
+            .fixedSize(horizontal: true, vertical: false)
+        }
+        .contentShape(.rect)
     }
 }
 
+#Preview {
+    let sample = HomeRatingSpectrumItem(
+        id: "old-1",
+        slice: .old,
+        rank: 1,
+        musicId: 834,
+        title: "PANDORA PARADOXXX",
+        coverURL: nil,
+        showDuplicateDXBadge: true,
+        levelIndex: 3,
+        difficultyShortText: "MAS",
+        constantText: "14.8",
+        scoreText: "100.7124%",
+        gradeText: "SSS+",
+        ratingValue: 332,
+        ratingText: "332",
+        maimaiSong: nil,
+        chunithmSong: nil
+    )
+
+    NavigationStack {
+        RatingShortLook(user: CFQNUser(), items: [sample], isMaimai: true)
+            .padding()
+            .background(Color(.systemGroupedBackground))
+    }
+}

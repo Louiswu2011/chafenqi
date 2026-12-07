@@ -20,7 +20,12 @@ struct LeaderboardEntryData: Identifiable {
 struct LeaderboardView: View {
     @ObservedObject var user: CFQNUser
     
-    @State private var currentIndex: Int = 0
+    @State private var currentIndex: Int
+
+    init(user: CFQNUser, initialTab: Int = 0) {
+        self.user = user
+        _currentIndex = State(initialValue: min(max(initialTab, 0), 3))
+    }
     
     @State private var chuRatingLeaderboard: ChunithmRatingLeaderboard = []
     @State private var chuTotalPlayedLeaderboard: ChunithmTotalPlayedLeaderboard = []

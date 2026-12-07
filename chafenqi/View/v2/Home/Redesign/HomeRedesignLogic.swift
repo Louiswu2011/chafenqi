@@ -1171,3 +1171,29 @@ enum HomeLeaderboardCardLogic {
         ]
     }
 }
+
+// MARK: - 8. HomeAttendanceReminderLogic
+
+struct HomeAttendanceReminder: Equatable, Hashable, Sendable {
+    let daysSinceLastPlayed: Int
+    let lastPlayedDateText: String
+}
+
+enum HomeAttendanceReminderLogic {
+    static func resolve(
+        maiLatest: Int?,
+        chuLatest: Int?,
+        now: Int = Int(Date().timeIntervalSince1970),
+        calendar: Calendar = .current
+    ) -> HomeAttendanceReminder? {
+        let validTimestamps = [maiLatest, chuLatest].compactMap { $0 }.filter { $0 > 0 }
+        guard let latest = validTimestamps.max() else { return nil }
+        let days = max(0, (now - latest) / 86_400)
+        guard days > 0 else { return nil }
+        let date = Date(timeIntervalSince1970: TimeInterval(latest))
+        return HomeAttendanceReminder(
+            daysSinceLastPlayed: days,
+            lastPlayedDateText: HomeDeltaCardLogic.formatDateMonthDay(date, calendar: calendar)
+        )
+    }
+}

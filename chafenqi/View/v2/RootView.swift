@@ -20,20 +20,13 @@ struct RootView: View {
     var body: some View {
         VStack {
             if (loadingCache) {
-                VStack {
-                    Image("Icon")
-                        .resizable()
-                        .aspectRatio(1, contentMode: .fit)
-                        .frame(width: 100)
-                        .mask(RoundedRectangle(cornerRadius: 10))
-                        .overlay(RoundedRectangle(cornerRadius: 10).stroke(AngularGradient(gradient: Gradient(colors: [.red, .yellow, .green, .blue, .purple, .red]), center: .center), lineWidth: 3))
-                        .padding(.bottom)
-                    ProgressView(user.loadPrompt)
-                }
+                RootLoadingCacheView(loadPrompt: user.loadPrompt)
             } else if (user.didLogin) {
                 TabView(selection: $currentTab) {
                     NavigationStack {
-                        HomeView(user: user, refreshToken: refreshToken)
+                        HomeView(user: user, refreshToken: refreshToken) { targetTab in
+                            currentTab = targetTab
+                        }
                     }
                     .tabItem {
                         Image(systemName: "house.fill")
@@ -96,8 +89,51 @@ struct RootView: View {
     }
 }
 
-struct RootView_Previews: PreviewProvider {
-    static var previews: some View {
-        RootView(user: CFQNUser(), currentTab: .constant(.home))
+private struct RootLoadingCacheView: View {
+    let loadPrompt: String
+
+    private var subtitle: String {
+        let trimmed = loadPrompt.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? "正在读取本地缓存…" : trimmed
     }
+
+    var body: some View {
+        ZStack {
+            Color(.systemGroupedBackground)
+                .ignoresSafeArea()
+
+            VStack(spacing: 16) {
+                Image("Icon")
+                    .resizable()
+                    .aspectRatio(1, contentMode: .fit)
+                    .frame(width: 88, height: 88)
+                    .clipShape(.rect(cornerRadius: 22, style: .continuous))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 22, style: .continuous)
+                            .strokeBorder(Color(.separator).opacity(0.45), lineWidth: 0.5)
+                    }
+                    .shadow(color: Color.black.opacity(0.10), radius: 14, x: 0, y: 6)
+
+                VStack(spacing: 6) {
+                    Text("查分器")
+                        .font(.system(size: 22, weight: .bold))
+                        .foregroundStyle(.primary)
+
+                    Text(subtitle)
+                        .font(.system(size: 13.5))
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                        .lineLimit(2)
+                        .padding(.horizontal, 24)
+                }
+
+                ProgressView()
+                    .padding(.top, 4)
+            }
+        }
+    }
+}
+
+#Preview {
+    RootView(user: CFQNUser(), currentTab: .constant(.home))
 }
