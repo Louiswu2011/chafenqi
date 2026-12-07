@@ -9,9 +9,28 @@ import Foundation
 import NetworkExtension
 import UIKit
 
+enum TunnelProfileLoadState: Equatable {
+    case loading
+    case loaded
+    case failed(message: String)
+}
+
+enum TunnelErrorText {
+    /// Readable text for errors from NetworkExtension preference calls.
+    static func message(for error: Error) -> String {
+        let nsError = error as NSError
+        if nsError.domain == NEVPNErrorDomain,
+           nsError.code == NEVPNError.configurationReadWriteFailed.rawValue {
+            return "需要在系统弹窗中允许添加 VPN 配置"
+        }
+        return error.localizedDescription
+    }
+}
+
 final class TunnelManagerService: ObservableObject {
     @Published private(set) var manager: NETunnelProviderManager?
     @Published private(set) var isStarted = false
+    @Published private(set) var loadState: TunnelProfileLoadState = .loading
     
     static let shared = TunnelManagerService()
     
@@ -24,47 +43,71 @@ final class TunnelManagerService: ObservableObject {
     }
     
     func loadProfile(_ completion: @escaping (Result<Void, Error>) -> Void) {
+        // Keep showing the current content when silently reloading after it was loaded once.
+        if loadState != .loaded {
+            loadState = .loading
+        }
         NETunnelProviderManager.loadAllFromPreferences { [weak self] managers, error in
-            guard let self = self else {
-                NSLog("I'm not me.")
-                return
-            }
-            
-            self.manager = managers?.first
-            if let error = error {
-                NSLog("Error loading profile:", String(describing: error))
-                completion(.failure(error))
-            } else {
-                self.isStarted = self.manager != nil
-                print("Loaded preference from settings.")
-                completion(.success(()))
+            DispatchQueue.main.async {
+                guard let self = self else {
+                    NSLog("I'm not me.")
+                    return
+                }
+                
+                if let error = error {
+                    NSLog("Error loading profile: %@", String(describing: error))
+                    if self.loadState != .loaded {
+                        self.loadState = .failed(message: TunnelErrorText.message(for: error))
+                    }
+                    completion(.failure(error))
+                } else {
+                    self.manager = managers?.first
+                    self.isStarted = self.manager != nil
+                    self.loadState = .loaded
+                    print("Loaded preference from settings.")
+                    completion(.success(()))
+                }
             }
         }
     }
     
     func installProfile(_ completion: @escaping (Result<Void, Error>) -> Void) {
         let m = self.makeManager()
-        m.saveToPreferences() { [weak self] error in
+        m.saveToPreferences() { error in
             if let error = error {
-                return completion(.failure(error))
+                DispatchQueue.main.async { completion(.failure(error)) }
+                return
             }
             
             m.loadFromPreferences { [weak self] error in
-                self?.manager = m
-                completion(.success(()))
+                DispatchQueue.main.async {
+                    if let error = error {
+                        completion(.failure(error))
+                        return
+                    }
+                    self?.manager = m
+                    self?.loadState = .loaded
+                    completion(.success(()))
+                }
             }
         }
     }
     
     func removeProfile(_ completion: @escaping (Result<Void, Error>) -> Void) {
-        assert(manager != nil, "Manager missing!")
-        manager?.removeFromPreferences() { error in
-            if let error = error {
-                return completion(.failure(error))
-            }
-            
-            self.manager = nil
+        guard let manager else {
             completion(.success(()))
+            return
+        }
+        manager.removeFromPreferences() { [weak self] error in
+            DispatchQueue.main.async {
+                if let error = error {
+                    completion(.failure(error))
+                    return
+                }
+                
+                self?.manager = nil
+                completion(.success(()))
+            }
         }
     }
     

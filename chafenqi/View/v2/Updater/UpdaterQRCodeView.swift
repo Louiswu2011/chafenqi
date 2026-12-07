@@ -21,10 +21,18 @@ struct UpdaterQRCodeView: View {
     var maiStr: String = ""
     var chuStr: String = ""
 
-    init(maiStr: String = "", chuStr: String = "", initialMode: Int = 1) {
+    let initialSelectedMode: Int
+
+    static func initialMode(for game: UpdaterGameKind) -> Int {
+        game.qrCodeMode
+    }
+
+    init(maiStr: String = "", chuStr: String = "", initialGame: UpdaterGameKind = .maimai) {
         self.maiStr = maiStr
         self.chuStr = chuStr
-        _selectedMode = State(initialValue: initialMode == 0 ? 0 : 1)
+        let mode = Self.initialMode(for: initialGame)
+        self.initialSelectedMode = mode
+        _selectedMode = State(initialValue: mode)
     }
 
     private var currentGame: UpdaterGameKind {
@@ -54,7 +62,7 @@ struct UpdaterQRCodeView: View {
                     HStack(spacing: 6) {
                         Image(systemName: "lock.shield")
                             .font(.caption)
-                        Text("深色模式下仍保持白底静区，确保微信稳定识别")
+                        Text("保存到相册后，在微信「扫一扫」右上角从相册选取；也可用另一台设备扫码")
                             .font(.caption)
                             .multilineTextAlignment(.center)
                     }
@@ -85,7 +93,12 @@ struct UpdaterQRCodeView: View {
 
                         Button {
                             if let url = URL(string: "weixin://scanqrcode") {
-                                openURL(url)
+                                openURL(url) { accepted in
+                                    if !accepted {
+                                        saveToast = AlertToast(displayMode: .hud, type: .error(.red), title: "未能打开微信，请手动打开微信扫一扫")
+                                        showSaveToast = true
+                                    }
+                                }
                             }
                         } label: {
                             Text("打开微信扫一扫")
@@ -258,7 +271,7 @@ struct UpdaterQRCode_Previews: PreviewProvider {
         UpdaterQRCodeView(
             maiStr: "testString1testString1testString1testString1testString1testString1",
             chuStr: "testString2testString2testString2testString2testString2testString2testString2",
-            initialMode: 1
+            initialGame: .maimai
         )
     }
 }

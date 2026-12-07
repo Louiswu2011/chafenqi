@@ -23,6 +23,7 @@ struct UpdaterView: View {
     }
 
     @Environment(\.openURL) private var openURL
+    @Environment(\.scenePhase) private var scenePhase
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -32,8 +33,7 @@ struct UpdaterView: View {
     @ObservedObject var alertToast = AlertToastModel.shared
 
     @State private var isShowingHelp = false
-    @State private var isShowingQRCode = false
-    @State private var qrInitialMode = 1
+    @State private var qrSheetGame: UpdaterGameKind?
     @State private var isShowingBind = false
     @State private var isLoadingForwardFish = false
     @State private var isNoticeExpanded = false
@@ -47,9 +47,15 @@ struct UpdaterView: View {
     @State private var uploadProgress: UpdaterUploadProgressState = .idle
 
     @State private var copiedGame: UpdaterGameKind? = nil
-    @State private var copyFeedbackTrigger = 0
     @State private var copyResetTask: Task<Void, Never>? = nil
     @State private var isPulsing = false
+
+    @State private var isSubmittingProxy = false
+    @State private var proxyError: String?
+    @State private var proxyNotice: String?
+    @State private var lastIntentStart = true
+    @State private var awaitingUserConnect = false
+    @State private var submitTimeoutTask: Task<Void, Never>? = nil
 
     @State private var isScreenVisible = false
     @State private var statusCheckTimer = Timer.publish(every: 3, tolerance: 0.5, on: .main, in: .common).autoconnect()
@@ -101,6 +107,10 @@ struct UpdaterView: View {
             isScreenVisible = false
             statusCheckTimer.upstream.connect().cancel()
             copyResetTask?.cancel()
+            copiedGame = nil
+            awaitingUserConnect = false
+            submitTimeoutTask?.cancel()
+            isSubmittingProxy = false
             isPulsing = false
         }
         .task {
@@ -124,8 +134,8 @@ struct UpdaterView: View {
         .onChange(of: uploadProgress.isAnyUploading) { _, _ in
             updatePulseAnimation()
         }
-        .sheet(isPresented: $isShowingQRCode) {
-            UpdaterQRCodeView(maiStr: makeUrl(mode: 1), chuStr: makeUrl(mode: 0), initialMode: qrInitialMode)
+        .sheet(item: $qrSheetGame) { game in
+            UpdaterQRCodeView(maiStr: makeUrl(mode: 1), chuStr: makeUrl(mode: 0), initialGame: game)
         }
         .sheet(isPresented: $isShowingBind) {
             NavigationStack {
@@ -169,6 +179,7 @@ struct UpdaterView: View {
                 } label: {
                     Image(systemName: "questionmark.circle")
                 }
+                .accessibilityLabel("传分帮助")
                 #if DEBUG
                 .accessibilityIdentifier("updater.help")
                 #endif
@@ -280,14 +291,17 @@ struct UpdaterView: View {
 
                 Spacer(minLength: 8)
 
-                Toggle("", isOn: proxyToggleBinding)
+                Toggle("代理", isOn: proxyToggleBinding)
                     .labelsHidden()
                     .tint(Color.green)
+                    .disabled(isSubmittingProxy)
                     .sensoryFeedback(.impact(weight: .light), trigger: isProxySwitchOn)
                     #if DEBUG
                     .accessibilityIdentifier("updater.proxy")
                     #endif
             }
+
+            proxyFeedbackRow
 
             Divider()
                 .padding(.vertical, 13)
@@ -305,6 +319,28 @@ struct UpdaterView: View {
         }
         .background(Color(.secondarySystemGroupedBackground))
         .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+    }
+
+    @ViewBuilder
+    private var proxyFeedbackRow: some View {
+        if let message = proxyError ?? proxyNotice {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(message)
+                    .font(.footnote)
+                    .foregroundStyle(UpdaterSemanticPalette.redInk(for: colorScheme))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+
+                if proxyError != nil {
+                    Button("重试") {
+                        retryProxyAction()
+                    }
+                    .font(.footnote.weight(.semibold))
+                    .disabled(isSubmittingProxy)
+                }
+            }
+            .padding(.top, 10)
+        }
     }
 
     @ViewBuilder
@@ -377,6 +413,8 @@ struct UpdaterView: View {
             }
             .frame(height: 5)
         }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(track.accessibilitySummary)
     }
 
     // MARK: - Section 2: Collapsible Troubleshooting Banner
@@ -392,7 +430,7 @@ struct UpdaterView: View {
                     Image(systemName: "exclamationmark.triangle.fill")
                         .font(.footnote.weight(.semibold))
 
-                    Text("无法传分解决方法")
+                    Text(UpdaterCopy.linkOpenFailureTitle)
                         .font(.footnote.weight(.semibold))
 
                     Spacer()
@@ -403,7 +441,7 @@ struct UpdaterView: View {
                 }
 
                 if isNoticeExpanded {
-                    Text("如遇无法打开链接等情况，请先在不打开代理的情况下点击链接，待微信出现提示后再打开代理并点击「继续访问」按钮。")
+                    Text(UpdaterCopy.linkOpenFailureTip)
                         .font(.caption)
                         .fixedSize(horizontal: false, vertical: true)
                         .opacity(0.92)
@@ -420,6 +458,8 @@ struct UpdaterView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityValue(isNoticeExpanded ? "已展开" : "已收起")
+        .accessibilityHint("双击展开或收起")
     }
 
     // MARK: - Section 3: Dual Game Action Cards
@@ -499,11 +539,12 @@ struct UpdaterView: View {
                 .buttonStyle(.plain)
                 .disabled(!user.didLogin)
                 .opacity(user.didLogin ? 1 : 0.45)
-                .sensoryFeedback(.impact(weight: .light), trigger: copyFeedbackTrigger)
+                .sensoryFeedback(.success, trigger: copiedGame) { _, new in new == game }
+                .accessibilityLabel("复制\(game.displayName)传分链接")
+                .accessibilityValue(isCopied ? "已复制" : "")
 
                 Button {
-                    qrInitialMode = game.qrCodeMode
-                    isShowingQRCode = true
+                    qrSheetGame = game
                 } label: {
                     HStack(spacing: 5) {
                         Image(systemName: "qrcode")
@@ -523,6 +564,7 @@ struct UpdaterView: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel("显示\(game.displayName)传分二维码")
                 #if DEBUG
                 .accessibilityIdentifier(game == .maimai ? "updater.qrCode" : "updater.qrCode.chunithm")
                 #endif
@@ -698,27 +740,24 @@ struct UpdaterView: View {
             }
             .buttonStyle(.plain)
         } else {
-            HStack(spacing: 12) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("上传到水鱼网")
-                        .font(.body)
-                        .foregroundStyle(.primary)
-                    Text(isLoadingForwardFish ? "正在同步设置…" : "传分时自动同步至 Diving-Fish")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+            Toggle(isOn: forwardToFishBinding) {
+                HStack(spacing: 8) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("上传到水鱼网")
+                            .font(.body)
+                            .foregroundStyle(.primary)
+                        Text(isLoadingForwardFish ? "正在同步设置…" : "传分时自动同步至 Diving-Fish")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+
+                    if isLoadingForwardFish {
+                        ProgressView()
+                            .controlSize(.small)
+                    }
                 }
-
-                Spacer(minLength: 8)
-
-                if isLoadingForwardFish {
-                    ProgressView()
-                        .controlSize(.small)
-                }
-
-                Toggle("", isOn: forwardToFishBinding)
-                    .labelsHidden()
-                    .disabled(isLoadingForwardFish)
             }
+            .disabled(isLoadingForwardFish)
             .padding(.horizontal, 15)
             .padding(.vertical, 11)
             .frame(minHeight: 48)
@@ -726,7 +765,7 @@ struct UpdaterView: View {
     }
 
     private func toggleSettingRow(title: String, subtitle: String, isOn: Binding<Bool>) -> some View {
-        HStack(spacing: 12) {
+        Toggle(isOn: isOn) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
                     .font(.body)
@@ -735,11 +774,6 @@ struct UpdaterView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
-
-            Spacer(minLength: 8)
-
-            Toggle("", isOn: isOn)
-                .labelsHidden()
         }
         .padding(.horizontal, 15)
         .padding(.vertical, 11)
@@ -969,28 +1003,103 @@ struct UpdaterView: View {
         }
     }
 
-    static func shouldAutoJump(previous: NEVPNStatus?, current: NEVPNStatus, autoJump: Bool) -> Bool {
-        autoJump && current == .connected && previous != .connected
+    static func shouldAutoJump(
+        previous: NEVPNStatus?,
+        current: NEVPNStatus,
+        autoJump: Bool,
+        awaitingUserConnect: Bool,
+        isScreenVisible: Bool,
+        isSceneActive: Bool
+    ) -> Bool {
+        autoJump
+            && awaitingUserConnect
+            && isScreenVisible
+            && isSceneActive
+            && current == .connected
+            && previous != .connected
+            && previous != .reasserting
+    }
+
+    private static let submitTimeout: Duration = .seconds(15)
+
+    private func beginSubmit(starting: Bool) {
+        lastIntentStart = starting
+        isSubmittingProxy = true
+        proxyError = nil
+        proxyNotice = nil
+        submitTimeoutTask?.cancel()
+        submitTimeoutTask = Task {
+            try? await Task.sleep(for: Self.submitTimeout)
+            guard !Task.isCancelled else { return }
+            await MainActor.run {
+                guard isSubmittingProxy else { return }
+                isSubmittingProxy = false
+                awaitingUserConnect = false
+                if let status = service.manager?.connection.status,
+                   !UpdaterProxyPhase.isSubmissionSettled(starting: lastIntentStart, status: status) {
+                    proxyError = lastIntentStart ? "代理启动超时，请重试" : "代理关闭超时，请重试"
+                }
+            }
+        }
+    }
+
+    private func finishSubmit(error: Error? = nil) {
+        submitTimeoutTask?.cancel()
+        isSubmittingProxy = false
+        if let error {
+            awaitingUserConnect = false
+            proxyError = TunnelErrorText.message(for: error)
+            print("[Updater] Proxy action failed:", error)
+        }
+    }
+
+    private func retryProxyAction() {
+        if lastIntentStart {
+            startProxyByUser()
+        } else {
+            stopProxyByUser()
+        }
     }
 
     func startProxyByUser() {
+        guard !isSubmittingProxy, let manager = service.manager else { return }
         print("[Updater] Starting proxy...")
-        service.manager?.loadFromPreferences { _ in
-            service.manager?.isEnabled = true
-            service.manager?.saveToPreferences { _ in
-                do {
-                    try service.manager?.connection.startVPNTunnel()
-                } catch {
-                    print("[Updater] Failed to start proxy.")
-                    print(error)
+        beginSubmit(starting: true)
+        awaitingUserConnect = true
+        manager.loadFromPreferences { error in
+            DispatchQueue.main.async {
+                if let error {
+                    finishSubmit(error: error)
+                    return
+                }
+                manager.isEnabled = true
+                manager.saveToPreferences { error in
+                    DispatchQueue.main.async {
+                        if let error {
+                            finishSubmit(error: error)
+                            return
+                        }
+                        do {
+                            try manager.connection.startVPNTunnel()
+                        } catch {
+                            finishSubmit(error: error)
+                        }
+                    }
                 }
             }
         }
     }
 
     func stopProxyByUser() {
+        guard !isSubmittingProxy, let manager = service.manager else { return }
         print("[Updater] Stopping proxy...")
-        service.manager?.connection.stopVPNTunnel()
+        if UpdaterProxyPhase.isSubmissionSettled(starting: false, status: manager.connection.status) {
+            proxyError = nil
+            return
+        }
+        beginSubmit(starting: false)
+        awaitingUserConnect = false
+        manager.connection.stopVPNTunnel()
         withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) {
             uploadProgress.reset()
         }
@@ -1005,22 +1114,42 @@ struct UpdaterView: View {
            let previous,
            Self.isProxyDisplayedOn(previous),
            !Self.isProxyDisplayedOn(status) {
+            awaitingUserConnect = false
             withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) {
                 uploadProgress.reset()
             }
         }
 
-        if let status, Self.shouldAutoJump(previous: previous, current: status, autoJump: user.proxyAutoJump) {
+        if let status, isSubmittingProxy,
+           UpdaterProxyPhase.isSubmissionSettled(starting: lastIntentStart, status: status) {
+            finishSubmit()
+        }
+
+        if let status, Self.shouldAutoJump(
+            previous: previous,
+            current: status,
+            autoJump: user.proxyAutoJump,
+            awaitingUserConnect: awaitingUserConnect,
+            isScreenVisible: isScreenVisible,
+            isSceneActive: scenePhase == .active
+        ) {
+            awaitingUserConnect = false
             if let url = URL(string: "weixin://scanqrcode") {
-                openURL.callAsFunction(url)
+                openURL(url) { accepted in
+                    if !accepted {
+                        proxyNotice = UpdaterCopy.wechatOpenFailed
+                    }
+                }
             }
         }
     }
 
     func removeProxyProfile() {
-        service.removeProfile { _ in
-            DispatchQueue.main.async {
-                uploadProgress.reset()
+        service.removeProfile { result in
+            uploadProgress.reset()
+            awaitingUserConnect = false
+            if case .failure(let error) = result {
+                proxyNotice = "卸载描述文件失败：" + TunnelErrorText.message(for: error)
             }
         }
     }
@@ -1033,7 +1162,6 @@ struct UpdaterView: View {
         withAnimation(reduceMotion ? nil : .easeOut(duration: 0.18)) {
             copiedGame = game
         }
-        copyFeedbackTrigger += 1
         copyResetTask?.cancel()
         copyResetTask = Task {
             try? await Task.sleep(for: .seconds(1.6))
@@ -1048,7 +1176,6 @@ struct UpdaterView: View {
         }
 
         print("[Updater] Url copied.")
-        alertToast.toast = AlertToast(displayMode: .hud, type: .complete(.green), title: "已复制到剪贴板")
     }
 
     func makeUrl(mode: Int) -> String {
