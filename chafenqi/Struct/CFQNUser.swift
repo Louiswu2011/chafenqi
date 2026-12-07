@@ -249,6 +249,11 @@ class CFQNUser: ObservableObject {
             var versionList: [String] = []
             var levelList: [String] = []
 
+            /// SSS+ / SSS / SS+ / SS / S+ / S / other, see `ChunithmScoreBuckets`.
+            var rankCounter = [0, 0, 0, 0, 0, 0, 0]
+            /// AJC / AJ / FC / Clear.
+            var statusCounter = [0, 0, 0, 0]
+
             var levelRecords = CFQChunithmLevelRecords()
             var dayRecords: CFQChunithmDayRecords = .init()
 
@@ -258,6 +263,32 @@ class CFQNUser: ObservableObject {
             var firstRank = ChunithmFirstRank()
 
             init() {}
+
+            private enum CodingKeys: String, CodingKey {
+                case b30, n20, recommended, genreList, versionList, levelList
+                case rankCounter, statusCounter
+                case levelRecords, dayRecords
+                case ratingRank, totalScoreRank, totalPlayedRank, firstRank
+            }
+
+            /// Lenient: caches written before `rankCounter`/`statusCounter` existed must still decode.
+            init(from decoder: Decoder) throws {
+                let c = try decoder.container(keyedBy: CodingKeys.self)
+                b30 = try c.decodeIfPresent(Double.self, forKey: .b30) ?? 0
+                n20 = try c.decodeIfPresent(Double.self, forKey: .n20) ?? 0
+                recommended = try c.decodeIfPresent([UserChunithmRecentScoreEntry: String].self, forKey: .recommended) ?? [:]
+                genreList = try c.decodeIfPresent([String].self, forKey: .genreList) ?? []
+                versionList = try c.decodeIfPresent([String].self, forKey: .versionList) ?? []
+                levelList = try c.decodeIfPresent([String].self, forKey: .levelList) ?? []
+                rankCounter = try c.decodeIfPresent([Int].self, forKey: .rankCounter) ?? [0, 0, 0, 0, 0, 0, 0]
+                statusCounter = try c.decodeIfPresent([Int].self, forKey: .statusCounter) ?? [0, 0, 0, 0]
+                levelRecords = try c.decodeIfPresent(CFQChunithmLevelRecords.self, forKey: .levelRecords) ?? CFQChunithmLevelRecords()
+                dayRecords = try c.decodeIfPresent(CFQChunithmDayRecords.self, forKey: .dayRecords) ?? .init()
+                ratingRank = try c.decodeIfPresent(ChunithmRatingRank.self, forKey: .ratingRank) ?? ChunithmRatingRank()
+                totalScoreRank = try c.decodeIfPresent(ChunithmTotalScoreRank.self, forKey: .totalScoreRank) ?? ChunithmTotalScoreRank()
+                totalPlayedRank = try c.decodeIfPresent(ChunithmTotalPlayedRank.self, forKey: .totalPlayedRank) ?? ChunithmTotalPlayedRank()
+                firstRank = try c.decodeIfPresent(ChunithmFirstRank.self, forKey: .firstRank) ?? ChunithmFirstRank()
+            }
 
             /// Picks the "recommended" recent entries (MAX/AJ/FC/HS/RO/NR) out of the latest 30 plays.
             static func recommendations(from recent: UserChunithmRecentScores) -> [UserChunithmRecentScoreEntry: String] {
@@ -310,6 +341,10 @@ class CFQNUser: ObservableObject {
                 }.first!
 
                 self.recommended = Self.recommendations(from: recent)
+
+                let counters = ChunithmScoreBuckets.counters(for: best)
+                self.rankCounter = counters.rank
+                self.statusCounter = counters.status
 
                 levelRecords = CFQChunithmLevelRecords(songs: list, best: best)
                 dayRecords = CFQChunithmDayRecords(recents: recent, deltas: delta)

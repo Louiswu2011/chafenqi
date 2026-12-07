@@ -1,0 +1,453 @@
+//
+//  PlayerProfileLogic.swift
+//  chafenqi
+//
+//  Pure logic behind the redesigned player profile pages (no SwiftUI views).
+//
+
+import Foundation
+
+enum ProfileGame {
+    case maimai
+    case chunithm
+}
+
+// MARK: - Formatting
+
+enum ProfileFormat {
+    /// `4820` -> `4,820`
+    static func grouped(_ value: Int) -> String {
+        let digits = String(value.magnitude)
+        var result = ""
+        for (offset, character) in digits.reversed().enumerated() {
+            if offset > 0 && offset % 3 == 0 { result.append(",") }
+            result.append(character)
+        }
+        return (value < 0 ? "-" : "") + String(result.reversed())
+    }
+
+    /// `0.2555` -> `25.5%` (one decimal, locale independent)
+    static func percent(_ fraction: Double) -> String {
+        String(format: "%.1f%%", fraction * 100)
+    }
+}
+
+// MARK: - A1 Chunithm score buckets
+
+enum ChunithmScoreBuckets {
+    static let rankNames = ["SSS+", "SSS", "SS+", "SS", "S+", "S", "其他"]
+    static let statusNames = ["AJC", "AJ", "FC", "Clear"]
+
+    /// Lower bounds of the first six rank buckets; everything below falls into "其他".
+    private static let rankThresholds = [1_009_000, 1_007_500, 1_005_000, 1_000_000, 990_000, 975_000]
+
+    static func rankIndex(score: Int) -> Int {
+        rankThresholds.firstIndex { score >= $0 } ?? rankThresholds.count
+    }
+
+    /// `judgeStatus` from the server is `""`, `"fullcombo"` or `"alljustice"`; AJC is derived from a perfect score.
+    static func statusIndex(score: Int, judgeStatus: String) -> Int {
+        if score == 1_010_000 { return 0 }
+        switch judgeStatus.trimmingCharacters(in: .whitespaces).lowercased() {
+        case "alljustice": return 1
+        case "fullcombo": return 2
+        default: return 3
+        }
+    }
+
+    static func counters(for best: UserChunithmBestScores) -> (rank: [Int], status: [Int]) {
+        var rank = Array(repeating: 0, count: rankNames.count)
+        var status = Array(repeating: 0, count: statusNames.count)
+        for entry in best {
+            rank[rankIndex(score: entry.score)] += 1
+            status[statusIndex(score: entry.score, judgeStatus: entry.judgeStatus)] += 1
+        }
+        return (rank, status)
+    }
+}
+
+// MARK: - A3 Distribution ring
+
+enum ProfileDistributionScope {
+    case played
+    case all
+}
+
+enum ProfileDistributionDimension {
+    case rank
+    case status
+}
+
+struct ProfileDistributionSlice: Equatable, Identifiable {
+    let name: String
+    let count: Int
+    let colorKey: String
+    let fraction: Double
+    var id: String { colorKey }
+}
+
+struct ProfileDistributionCenter: Equatable {
+    let primary: String
+    let secondary: String
+}
+
+enum ProfileDistribution {
+    static let unplayedName = "未游玩"
+    static let unplayedColorKey = "unplayed"
+
+    private static let maimaiStatusNames = ["AP+", "AP", "FC+", "FC", "Clear"]
+
+    static func names(game: ProfileGame, dimension: ProfileDistributionDimension) -> [String] {
+        switch (game, dimension) {
+        case (_, .rank): return ChunithmScoreBuckets.rankNames
+        case (.maimai, .status): return maimaiStatusNames
+        case (.chunithm, .status): return ChunithmScoreBuckets.statusNames
+        }
+    }
+
+    static func slices(
+        game: ProfileGame,
+        dimension: ProfileDistributionDimension,
+        counts: [Int],
+        scope: ProfileDistributionScope,
+        totalCharts: Int
+    ) -> [ProfileDistributionSlice] {
+        let names = names(game: game, dimension: dimension)
+        let prefix = dimension == .rank ? "rank" : "status"
+        var entries: [(name: String, count: Int, key: String)] = names.enumerated().map { index, name in
+            (name, index < counts.count ? max(0, counts[index]) : 0, "\(prefix)-\(index)")
+        }
+        if scope == .all {
+            let played = entries.reduce(0) { $0 + $1.count }
+            entries.append((unplayedName, max(0, totalCharts - played), unplayedColorKey))
+        }
+        let denominator = entries.reduce(0) { $0 + $1.count }
+        return entries.map {
+            ProfileDistributionSlice(
+                name: $0.name,
+                count: $0.count,
+                colorKey: $0.key,
+                fraction: denominator > 0 ? Double($0.count) / Double(denominator) : 0
+            )
+        }
+    }
+
+    static func center(
+        slices: [ProfileDistributionSlice],
+        selected: String?,
+        scope: ProfileDistributionScope
+    ) -> ProfileDistributionCenter {
+        let selectedSlice = selected.flatMap { name in slices.first { $0.name == name } }
+        switch scope {
+        case .played:
+            let total = slices.filter { $0.colorKey != unplayedColorKey }.reduce(0) { $0 + $1.count }
+            guard let slice = selectedSlice else {
+                return ProfileDistributionCenter(primary: ProfileFormat.grouped(total), secondary: "已游玩谱面")
+            }
+            return ProfileDistributionCenter(
+                primary: ProfileFormat.grouped(slice.count),
+                secondary: "\(slice.name) · \(ProfileFormat.percent(slice.fraction))"
+            )
+        case .all:
+            let total = slices.reduce(0) { $0 + $1.count }
+            let count: Int
+            let fraction: Double
+            if let slice = selectedSlice {
+                count = slice.count
+                fraction = slice.fraction
+            } else {
+                count = slices.filter { $0.colorKey != unplayedColorKey }.reduce(0) { $0 + $1.count }
+                fraction = total > 0 ? Double(count) / Double(total) : 0
+            }
+            return ProfileDistributionCenter(
+                primary: ProfileFormat.percent(fraction),
+                secondary: "\(ProfileFormat.grouped(count)) / \(ProfileFormat.grouped(total))"
+            )
+        }
+    }
+
+    /// Every chart of every song (levels that are empty strings do not exist).
+    static func maimaiTotalCharts(songs: [MaimaiSongData]) -> Int {
+        songs.reduce(0) { $0 + $1.level.filter { !$0.isEmpty }.count }
+    }
+
+    /// Enabled BASIC...ULTIMA charts; WORLD'S END is excluded.
+    static func chunithmTotalCharts(songs: [ChunithmMusicData]) -> Int {
+        songs.reduce(0) { total, song in total + song.charts.enumerated.filter(\.enabled).count }
+    }
+}
+
+// MARK: - A4 Trophies
+
+enum ProfileTrophyRarity: Int, CaseIterable, Comparable {
+    case normal = 0
+    case bronze
+    case silver
+    case gold
+    case rainbow
+
+    static func < (lhs: ProfileTrophyRarity, rhs: ProfileTrophyRarity) -> Bool {
+        lhs.rawValue < rhs.rawValue
+    }
+
+    /// Accepts maimai (`RAINBOW`...) and chunithm (`platinum`, `copper`...) raw types, case-insensitive.
+    /// Unknown values fall back to `.normal`.
+    init(rawType: String) {
+        switch rawType.trimmingCharacters(in: .whitespaces).lowercased() {
+        case "rainbow", "platinum": self = .rainbow
+        case "gold": self = .gold
+        case "silver": self = .silver
+        case "bronze", "copper": self = .bronze
+        default: self = .normal
+        }
+    }
+
+    func displayName(for game: ProfileGame) -> String {
+        switch self {
+        case .rainbow: return game == .maimai ? "虹" : "白金"
+        case .gold: return "金"
+        case .silver: return "银"
+        case .bronze: return "铜"
+        case .normal: return "普通"
+        }
+    }
+
+    /// Chip order (excluding "all"): highest rarity first.
+    static let filterOrder: [ProfileTrophyRarity] = [.rainbow, .gold, .silver, .bronze, .normal]
+}
+
+struct ProfileTrophyItem: Identifiable, Equatable {
+    let id: String
+    let name: String
+    let description: String
+    let rarity: ProfileTrophyRarity
+    let isCurrent: Bool
+}
+
+enum ProfileTrophyLogic {
+    static func items(maimai trophies: [UserMaimaiTrophyEntry]) -> [ProfileTrophyItem] {
+        trophies.enumerated().map { index, trophy in
+            ProfileTrophyItem(
+                id: ProfileCollectionLogic.stableID(name: trophy.name, url: trophy.type, index: index),
+                name: trophy.name,
+                description: trophy.description,
+                rarity: ProfileTrophyRarity(rawType: trophy.type),
+                isCurrent: trophy.current
+            )
+        }
+    }
+
+    /// The chunithm trophy model has no `current` flag: the first trophy whose name equals `currentName` is current.
+    static func items(chunithm trophies: [UserChunithmTrophyEntry], currentName: String?) -> [ProfileTrophyItem] {
+        let currentIndex = currentName.flatMap { name in trophies.firstIndex { $0.name == name } }
+        return trophies.enumerated().map { index, trophy in
+            ProfileTrophyItem(
+                id: ProfileCollectionLogic.stableID(name: trophy.name, url: trophy.type, index: index),
+                name: trophy.name,
+                description: trophy.description,
+                rarity: ProfileTrophyRarity(rawType: trophy.type),
+                isCurrent: index == currentIndex
+            )
+        }
+    }
+
+    /// Stable sort by rarity; equal rarities keep their original order in both directions.
+    static func sorted(_ items: [ProfileTrophyItem], descending: Bool) -> [ProfileTrophyItem] {
+        items.enumerated()
+            .sorted { lhs, rhs in
+                if lhs.element.rarity != rhs.element.rarity {
+                    return descending ? lhs.element.rarity > rhs.element.rarity : lhs.element.rarity < rhs.element.rarity
+                }
+                return lhs.offset < rhs.offset
+            }
+            .map(\.element)
+    }
+
+    static func filtered(_ items: [ProfileTrophyItem], rarity: ProfileTrophyRarity?, query: String) -> [ProfileTrophyItem] {
+        let byRarity = rarity.map { r in items.filter { $0.rarity == r } } ?? items
+        return ProfileCollectionLogic.search(byRarity, query: query) { [$0.name, $0.description] }
+    }
+
+    static func counts(_ items: [ProfileTrophyItem]) -> (all: Int, byRarity: [ProfileTrophyRarity: Int]) {
+        var byRarity: [ProfileTrophyRarity: Int] = [:]
+        for item in items { byRarity[item.rarity, default: 0] += 1 }
+        return (items.count, byRarity)
+    }
+}
+
+// MARK: - A5 Collections
+
+enum ProfileCollectionLogic {
+    struct AreaGroup<T> {
+        let area: String
+        let items: [T]
+    }
+
+    /// Names and URLs repeat in the data; the index makes the id unique inside one list.
+    static func stableID(name: String, url: String, index: Int) -> String {
+        "\(name)|\(url)|\(index)"
+    }
+
+    /// Empty (or whitespace-only) queries match everything.
+    static func search<T>(_ items: [T], query: String, fields: (T) -> [String]) -> [T] {
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return items }
+        return items.filter { item in
+            fields(item).contains { $0.range(of: trimmed, options: [.caseInsensitive, .diacriticInsensitive]) != nil }
+        }
+    }
+
+    /// Digits of the string as a number (`"Lv.45"` -> 45, `"1,024"` -> 1024); no digits -> 0.
+    static func levelValue(_ raw: String) -> Int {
+        Int(raw.filter(\.isASCIIDigit)) ?? 0
+    }
+
+    static func sortedByLevel<T>(_ items: [T], descending: Bool = true, level: (T) -> Int) -> [T] {
+        items.enumerated()
+            .sorted { lhs, rhs in
+                let l = level(lhs.element), r = level(rhs.element)
+                if l != r { return descending ? l > r : l < r }
+                return lhs.offset < rhs.offset
+            }
+            .map(\.element)
+    }
+
+    /// Unique areas in order of first appearance.
+    static func areas<T>(_ items: [T], area: (T) -> String) -> [String] {
+        var seen = Set<String>()
+        return items.map(area).filter { seen.insert($0).inserted }
+    }
+
+    /// Groups in order of first appearance; each group's items are sorted by level descending.
+    static func groupedByArea<T>(_ items: [T], area: (T) -> String, level: (T) -> Int) -> [AreaGroup<T>] {
+        areas(items, area: area).map { name in
+            AreaGroup(area: name, items: sortedByLevel(items.filter { area($0) == name }, level: level))
+        }
+    }
+
+    /// Total number of tickets held and the number of distinct kinds with a positive count.
+    static func ticketSummary(_ tickets: [UserChunithmTicketEntry]) -> (total: Int, kinds: Int) {
+        let held = tickets.filter { $0.count > 0 }
+        return (held.reduce(0) { $0 + $1.count }, held.count)
+    }
+}
+
+// MARK: - A6 Misc
+
+enum ProfileMisc {
+    /// Groups pure digit codes by four with `-`; anything else is returned unchanged.
+    static func formatFriendCode(_ raw: String) -> String {
+        guard !raw.isEmpty, raw.allSatisfy(\.isASCIIDigit) else { return raw }
+        var groups: [String] = []
+        var current = ""
+        for character in raw {
+            if current.count == 4 {
+                groups.append(current)
+                current = ""
+            }
+            current.append(character)
+        }
+        groups.append(current)
+        return groups.joined(separator: "-")
+    }
+
+    /// Values above 1 are percentages (0...100) and get divided by 100; the result is clamped to 0...1.
+    static func clampedExp(_ raw: Double) -> Double {
+        guard !raw.isNaN else { return 0 }
+        let fraction = raw > 1 ? raw / 100 : raw
+        return min(max(fraction, 0), 1)
+    }
+
+    static func showsStatues(ghost: Int, silver: Int, gold: Int, rainbow: Int) -> Bool {
+        ghost + silver + gold + rainbow > 0
+    }
+}
+
+enum ProfileLookup {
+    static func currentNameplate(_ list: [UserMaimaiNameplateEntry]) -> UserMaimaiNameplateEntry? {
+        list.first(where: \.current)
+    }
+
+    static func currentFrame(_ list: [UserMaimaiFrameEntry]) -> UserMaimaiFrameEntry? {
+        list.first(where: \.current)
+    }
+
+    static func currentTrophy(_ list: [UserMaimaiTrophyEntry]) -> UserMaimaiTrophyEntry? {
+        list.first(where: \.current)
+    }
+
+    /// Current party members; the one whose `url` equals `captainURL` goes first (otherwise the order is kept).
+    static func party(characters: [UserMaimaiCharacterEntry], captainURL: String) -> [UserMaimaiCharacterEntry] {
+        var members = characters.filter(\.current)
+        if let index = members.firstIndex(where: { $0.url == captainURL }), index != 0 {
+            members.insert(members.remove(at: index), at: 0)
+        }
+        return members
+    }
+
+    static func captain(characters: [UserMaimaiCharacterEntry], captainURL: String) -> UserMaimaiCharacterEntry? {
+        party(characters: characters, captainURL: captainURL).first
+    }
+}
+
+// MARK: - A7 Clear list state
+
+struct ProfileClearListState: Equatable {
+    enum Group: Hashable {
+        case grade(Int)
+        case unplayed
+    }
+
+    private(set) var levelIndex: Int
+    private(set) var rankFilter: Group?
+    private(set) var collapsed: Set<Group>
+
+    init(levelIndex: Int = 0) {
+        self.levelIndex = levelIndex
+        self.rankFilter = nil
+        self.collapsed = [.unplayed]
+    }
+
+    /// Switching to another level clears the rank filter and restores the default folds.
+    mutating func selectLevel(_ index: Int) {
+        guard index != levelIndex else { return }
+        levelIndex = index
+        rankFilter = nil
+        collapsed = [.unplayed]
+    }
+
+    /// Tapping the active chip again clears the filter.
+    mutating func toggleFilter(_ group: Group) {
+        rankFilter = rankFilter == group ? nil : group
+    }
+
+    mutating func toggleCollapse(_ group: Group) {
+        if collapsed.contains(group) {
+            collapsed.remove(group)
+        } else {
+            collapsed.insert(group)
+        }
+    }
+
+    /// A group the user filtered on is always shown expanded.
+    func isCollapsed(_ group: Group) -> Bool {
+        rankFilter != group && collapsed.contains(group)
+    }
+
+    func visibleGroups(gradeCounts: [Int], unplayedCount: Int) -> [Group] {
+        var groups: [Group] = gradeCounts.enumerated().filter { $0.element > 0 }.map { .grade($0.offset) }
+        if unplayedCount > 0 { groups.append(.unplayed) }
+        if let rankFilter { groups = groups.filter { $0 == rankFilter } }
+        return groups
+    }
+
+    /// Highest level that has any played chart; otherwise the first level that has charts; otherwise 0.
+    static func defaultLevelIndex(playedCounts: [Int], totalCounts: [Int]) -> Int {
+        if let played = playedCounts.lastIndex(where: { $0 > 0 }) { return played }
+        return totalCounts.firstIndex { $0 > 0 } ?? 0
+    }
+}
+
+private extension Character {
+    var isASCIIDigit: Bool { isASCII && isNumber }
+}

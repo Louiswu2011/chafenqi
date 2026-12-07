@@ -10,6 +10,7 @@ final class MaimaiCustomPerformanceTests: XCTestCase {
 
     // MARK: - Reference (Legacy) Implementations
 
+    /// Naive per-chart reference: one chart = (song, levelIndex). count, grades and unplayed share that unit.
     private enum ReferenceLevelRecords {
         struct MaimaiGradeSnapshot {
             let count: Int
@@ -20,14 +21,20 @@ final class MaimaiCustomPerformanceTests: XCTestCase {
             let count: Int
             let levelString: String
             let grades: [MaimaiGradeSnapshot]
-            let noRecordSongs: [MaimaiSongData]
+            let noRecordCharts: [String]   // "musicId-levelIndex"
             let ratios: [Double]
+        }
+
+        struct ChunithmGradeSnapshot {
+            let count: Int
+            let songs: UserChunithmBestScores
         }
 
         struct ChunithmLevelSnapshot {
             let count: Int
             let levelString: String
-            let noRecordSongs: [ChunithmMusicData]
+            let grades: [ChunithmGradeSnapshot]
+            let noRecordCharts: [String]   // "musicID-levelIndex"
             let ratios: [Double]
         }
 
@@ -42,75 +49,79 @@ final class MaimaiCustomPerformanceTests: XCTestCase {
             return strings
         }
 
-        static var chuLevelStrings: [String] {
-            var strings = [String]()
-            for i in 1...15 {
-                strings.append("\(i)")
-                if (7...14).contains(i) {
-                    strings.append("\(i)+")
-                }
-            }
-            return strings
-        }
+        static var chuLevelStrings: [String] { maiLevelStrings + ["15+"] }
 
         static func maimai(songs songData: [MaimaiSongData], best: UserMaimaiBestScores) -> [MaimaiLevelSnapshot] {
-            var levels: [MaimaiLevelSnapshot] = []
-            for index in maiLevelStrings.indices {
-                let songs = best.filter {
-                    guard let song = $0.associatedSong else {
-                        return false
+            maiLevelStrings.map { levelString in
+                var charts: [String] = []
+                for song in songData {
+                    for (index, level) in song.level.enumerated() where level == levelString {
+                        charts.append("\(song.musicId)-\(index)")
                     }
-                    guard let level = song.level[orNil: $0.levelIndex] else {
-                        return false
-                    }
-                    return level == maiLevelStrings[index]
                 }
-                let levelString = maiLevelStrings[index]
-                let playedIdList = songs.compactMap { $0.associatedSong?.coverId ?? 0 }
-                let filteredData = songData.filter {
-                    $0.level.contains(levelString)
+                let universe = Set(charts)
+                var seen = Set<String>()
+                var played: UserMaimaiBestScores = []
+                for entry in best {
+                    guard let song = entry.associatedSong,
+                          song.level[orNil: entry.levelIndex] == levelString else { continue }
+                    let key = "\(song.musicId)-\(entry.levelIndex)"
+                    guard universe.contains(key), seen.insert(key).inserted else { continue }
+                    played.append(entry)
                 }
-                let noRecordSongs = filteredData.filter {
-                    !playedIdList.contains($0.coverId)
+                let ranges = CFQMaimaiLevelRecords.clearAchievements
+                var buckets: [UserMaimaiBestScores] = Array(repeating: [], count: ranges.count)
+                for entry in played {
+                    let index = ranges.firstIndex { entry.achievements >= $0.lowerBound } ?? ranges.count - 1
+                    buckets[index].append(entry)
                 }
-                let grades = CFQMaimaiLevelRecords.clearAchievements.map { range in
-                    let gradeSongs = songs.filter { range.contains($0.achievements) }
-                    return MaimaiGradeSnapshot(count: gradeSongs.count, songs: gradeSongs)
-                }
-                let count = filteredData.count
-                let ratios = grades.compactMap { Double($0.count) / Double(count) }
-                levels.append(MaimaiLevelSnapshot(
+                let grades = buckets.map { MaimaiGradeSnapshot(count: $0.count, songs: $0) }
+                let count = charts.count
+                return MaimaiLevelSnapshot(
                     count: count,
                     levelString: levelString,
                     grades: grades,
-                    noRecordSongs: noRecordSongs,
-                    ratios: ratios
-                ))
+                    noRecordCharts: charts.filter { !seen.contains($0) },
+                    ratios: grades.map { count > 0 ? Double($0.count) / Double(count) : 0 }
+                )
             }
-            return levels
         }
 
         static func chunithm(songs songData: [ChunithmMusicData], best: UserChunithmBestScores) -> [ChunithmLevelSnapshot] {
-            var levels: [ChunithmLevelSnapshot] = []
-            for level in chuLevelStrings {
-                let songs = best.filter {
-                    ($0.associatedSong?.charts.getChartFromIndex($0.levelIndex).level ?? "") == level
+            let thresholds = [1_009_000, 1_007_500, 1_005_000, 1_000_000, 990_000, 975_000]
+            return chuLevelStrings.map { levelString in
+                var charts: [String] = []
+                for song in songData {
+                    for index in 0...4 where song.charts.getChartFromIndex(index).level == levelString {
+                        charts.append("\(song.musicID)-\(index)")
+                    }
                 }
-                let playedIdList = songs.compactMap { $0.associatedSong?.musicID ?? 0 }
-                let filteredData = songData.filter {
-                    $0.charts.levels.contains(level)
+                let universe = Set(charts)
+                var seen = Set<String>()
+                var played: UserChunithmBestScores = []
+                for entry in best {
+                    guard let song = entry.associatedSong,
+                          (0...4).contains(entry.levelIndex),
+                          song.charts.getChartFromIndex(entry.levelIndex).level == levelString else { continue }
+                    let key = "\(song.musicID)-\(entry.levelIndex)"
+                    guard universe.contains(key), seen.insert(key).inserted else { continue }
+                    played.append(entry)
                 }
-                let noRecordSongs = filteredData.filter {
-                    !playedIdList.contains($0.musicID)
+                var buckets: [UserChunithmBestScores] = Array(repeating: [], count: 7)
+                for entry in played {
+                    let index = thresholds.firstIndex { entry.score >= $0 } ?? 6
+                    buckets[index].append(entry)
                 }
-                levels.append(ChunithmLevelSnapshot(
-                    count: 0,
-                    levelString: level,
-                    noRecordSongs: noRecordSongs,
-                    ratios: []
-                ))
+                let grades = buckets.map { ChunithmGradeSnapshot(count: $0.count, songs: $0) }
+                let count = charts.count
+                return ChunithmLevelSnapshot(
+                    count: count,
+                    levelString: levelString,
+                    grades: grades,
+                    noRecordCharts: charts.filter { !seen.contains($0) },
+                    ratios: grades.map { count > 0 ? Double($0.count) / Double(count) : 0 }
+                )
             }
-            return levels
         }
     }
 
@@ -267,16 +278,9 @@ final class MaimaiCustomPerformanceTests: XCTestCase {
             XCTAssertEqual(act.levelString, exp.levelString, "levelString mismatch at \(i)", file: file, line: line)
             XCTAssertEqual(act.count, exp.count, "count mismatch at level \(exp.levelString)", file: file, line: line)
             XCTAssertEqual(
-                act.noRecordSongs.map(\.musicId),
-                exp.noRecordSongs.map(\.musicId),
-                "noRecordSongs musicId order mismatch at level \(exp.levelString)",
-                file: file,
-                line: line
-            )
-            XCTAssertEqual(
-                act.noRecordSongs.map(\.coverId),
-                exp.noRecordSongs.map(\.coverId),
-                "noRecordSongs coverId mismatch at level \(exp.levelString)",
+                act.noRecordCharts.map { "\($0.song.musicId)-\($0.levelIndex)" },
+                exp.noRecordCharts,
+                "noRecordCharts mismatch at level \(exp.levelString)",
                 file: file,
                 line: line
             )
@@ -293,11 +297,7 @@ final class MaimaiCustomPerformanceTests: XCTestCase {
             }
             XCTAssertEqual(act.ratios.count, exp.ratios.count, "ratios count mismatch at level \(exp.levelString)", file: file, line: line)
             for (r, (actRatio, expRatio)) in zip(act.ratios, exp.ratios).enumerated() {
-                if expRatio.isNaN {
-                    XCTAssertTrue(actRatio.isNaN, "expected NaN ratio[\(r)] at level \(exp.levelString), got \(actRatio)", file: file, line: line)
-                } else {
-                    XCTAssertEqual(actRatio, expRatio, "ratio[\(r)] mismatch at level \(exp.levelString)", file: file, line: line)
-                }
+                XCTAssertEqual(actRatio, expRatio, "ratio[\(r)] mismatch at level \(exp.levelString)", file: file, line: line)
             }
         }
     }
@@ -314,12 +314,22 @@ final class MaimaiCustomPerformanceTests: XCTestCase {
             XCTAssertEqual(act.count, exp.count, "count mismatch at level \(exp.levelString)", file: file, line: line)
             XCTAssertEqual(act.ratios, exp.ratios, "ratios mismatch at level \(exp.levelString)", file: file, line: line)
             XCTAssertEqual(
-                act.noRecordSongs.map(\.musicID),
-                exp.noRecordSongs.map(\.musicID),
-                "noRecordSongs musicID order mismatch at level \(exp.levelString)",
+                act.noRecordCharts.map { "\($0.song.musicID)-\($0.levelIndex)" },
+                exp.noRecordCharts,
+                "noRecordCharts mismatch at level \(exp.levelString)",
                 file: file,
                 line: line
             )
+            XCTAssertEqual(act.grades.map(\.count), exp.grades.map(\.count), "grades mismatch at level \(exp.levelString)", file: file, line: line)
+            for (g, (actGrade, expGrade)) in zip(act.grades, exp.grades).enumerated() {
+                XCTAssertEqual(
+                    actGrade.songs.map { "\($0.musicId)-\($0.levelIndex)-\($0.score)" },
+                    expGrade.songs.map { "\($0.musicId)-\($0.levelIndex)-\($0.score)" },
+                    "grade[\(g)].songs mismatch at level \(exp.levelString)",
+                    file: file,
+                    line: line
+                )
+            }
         }
     }
 
@@ -539,7 +549,7 @@ final class MaimaiCustomPerformanceTests: XCTestCase {
         best.append(maiBest(multiSameLevel.musicId, levelIndex: -1, achievements: 100.5, song: multiSameLevel))
         best.append(maiBest(multiSameLevel.musicId, levelIndex: 5, achievements: 100.5, song: multiSameLevel))
         best.append(maiBest(multiSameLevel.musicId, levelIndex: 99, achievements: 100.5, song: multiSameLevel))
-        // Orphan in empty song bucket "15"
+        // Orphan outside the song list: ignored, so "15" stays at count 0 with zero ratios
         best.append(maiBest(orphanLevel15.musicId, levelIndex: 3, achievements: 100.7, song: orphanLevel15))
 
         let actual = CFQMaimaiLevelRecords(songs: songs, best: best)
@@ -553,8 +563,7 @@ final class MaimaiCustomPerformanceTests: XCTestCase {
         let level15 = actual.levels[22]
         XCTAssertEqual(level15.levelString, "15")
         XCTAssertEqual(level15.count, 0)
-        XCTAssertEqual(level15.ratios[0], .infinity)
-        XCTAssertTrue(level15.ratios[1].isNaN)
+        XCTAssertEqual(level15.ratios[0], 0)
 
         // Also check direct CFQMaimaiLevelRecord(index:best:songData:) consistency
         for index in CFQMaimaiLevelRecords.maiLevelStrings.indices {
@@ -562,7 +571,7 @@ final class MaimaiCustomPerformanceTests: XCTestCase {
             let bucketed = actual.levels[index]
             XCTAssertEqual(direct.levelString, bucketed.levelString)
             XCTAssertEqual(direct.count, bucketed.count)
-            XCTAssertEqual(direct.noRecordSongs.map(\.musicId), bucketed.noRecordSongs.map(\.musicId))
+            XCTAssertEqual(direct.noRecordCharts.map { "\($0.song.musicId)-\($0.levelIndex)" }, bucketed.noRecordCharts.map { "\($0.song.musicId)-\($0.levelIndex)" })
             XCTAssertEqual(direct.grades.map(\.count), bucketed.grades.map(\.count))
         }
     }
@@ -712,7 +721,7 @@ final class MaimaiCustomPerformanceTests: XCTestCase {
         let chuMs = (CFAbsoluteTimeGetCurrent() - chuStart) * 1000.0
 
         XCTAssertEqual(maiRecords.levels.count, 23)
-        XCTAssertEqual(chuRecords.levels.count, 23)
+        XCTAssertEqual(chuRecords.levels.count, 24)
         XCTAssertLessThan(maiMs, 200.0, String(format: "MaimaiLevelRecords took %.2f ms (budget < 200 ms)", maiMs))
         XCTAssertLessThan(chuMs, 150.0, String(format: "ChunithmLevelRecords took %.2f ms (budget < 150 ms)", chuMs))
     }

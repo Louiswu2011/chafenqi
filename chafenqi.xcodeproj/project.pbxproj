@@ -7,6 +7,10 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		CF1A00000000000000000002 /* PlayerProfileLogic.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF1A00000000000000000001 /* PlayerProfileLogic.swift */; };
+		CF1A00000000000000000004 /* PlayerProfileRedesignTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF1A00000000000000000003 /* PlayerProfileRedesignTests.swift */; };
+		CF1A00000000000000000006 /* PlayerProfileDataTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF1A00000000000000000005 /* PlayerProfileDataTests.swift */; };
+		CF1A00000000000000000008 /* PlayerProfileFixtures.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF1A00000000000000000007 /* PlayerProfileFixtures.swift */; };
 		CF0A0001B2AD054EC15C4F97 /* MaimaiSkinTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF0A000164AF1CB59C804437 /* MaimaiSkinTests.swift */; };
 		CF0A00015FF8EF9CE0F94207 /* MaimaiSkinZip.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF0A0001E0512AA85C15403D /* MaimaiSkinZip.swift */; };
 		CF7BA1000000000000000003 /* CFQNUserServices.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF7AA1000000000000000003 /* CFQNUserServices.swift */; };
@@ -381,6 +385,10 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		CF1A00000000000000000001 /* PlayerProfileLogic.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayerProfileLogic.swift; sourceTree = "<group>"; };
+		CF1A00000000000000000003 /* PlayerProfileRedesignTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayerProfileRedesignTests.swift; sourceTree = "<group>"; };
+		CF1A00000000000000000005 /* PlayerProfileDataTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayerProfileDataTests.swift; sourceTree = "<group>"; };
+		CF1A00000000000000000007 /* PlayerProfileFixtures.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayerProfileFixtures.swift; sourceTree = "<group>"; };
 		CF0A000164AF1CB59C804437 /* MaimaiSkinTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MaimaiSkinTests.swift; sourceTree = "<group>"; };
 		CF0A0001E0512AA85C15403D /* MaimaiSkinZip.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MaimaiSkinZip.swift; sourceTree = "<group>"; };
 		CF7AA1000000000000000003 /* CFQNUserServices.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CFQNUserServices.swift; sourceTree = "<group>"; };
@@ -722,6 +730,14 @@
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
+		CF1A00000000000000000010 /* Redesign */ = {
+			isa = PBXGroup;
+			children = (
+				CF1A00000000000000000001 /* PlayerProfileLogic.swift */,
+			);
+			path = Redesign;
+			sourceTree = "<group>";
+		};
 		670269AE2A57DB0800F4BA4A /* Premium */ = {
 			isa = PBXGroup;
 			children = (
@@ -930,6 +946,7 @@
 			children = (
 				6757B2072A39B5D7005701A5 /* ChunithmList */,
 				6757B2042A39B532005701A5 /* MaimaiList */,
+				CF1A00000000000000000010 /* Redesign */,
 				BF45B1CB2A0960A50076E437 /* PlayerChunithmInfoView.swift */,
 				670EBC1E2A30541900D32723 /* PlayerMaimaiInfoView.swift */,
 			);
@@ -1374,6 +1391,9 @@
 				CF00F0000000000000000003 /* SongListRedesignTests.swift */,
 				CF0100000000000000000001 /* UpdaterRedesignTests.swift */,
 				CF0100000000000000000011 /* UpdaterAuxTests.swift */,
+				CF1A00000000000000000003 /* PlayerProfileRedesignTests.swift */,
+				CF1A00000000000000000005 /* PlayerProfileDataTests.swift */,
+				CF1A00000000000000000007 /* PlayerProfileFixtures.swift */,
 			);
 			path = chafenqiTests;
 			sourceTree = "<group>";
@@ -1875,6 +1895,7 @@
 				BFE0759D2A0781E9005248A6 /* HomeView.swift in Sources */,
 				BF426D302A08DE5400606799 /* SongDetailView.swift in Sources */,
 				CF00D0000000000000000004 /* SongDetailLogic.swift in Sources */,
+				CF1A00000000000000000002 /* PlayerProfileLogic.swift in Sources */,
 				CF00E0000000000000000004 /* RecentPlayLogic.swift in Sources */,
 				CF00E0000000000000000006 /* RecentJudgeCards.swift in Sources */,
 				CF00E0000000000000000008 /* RecentShareCardView.swift in Sources */,
@@ -2093,6 +2114,9 @@
 				CF00F0000000000000000004 /* SongListRedesignTests.swift in Sources */,
 				CF0100000000000000000002 /* UpdaterRedesignTests.swift in Sources */,
 				CF0100000000000000000012 /* UpdaterAuxTests.swift in Sources */,
+				CF1A00000000000000000004 /* PlayerProfileRedesignTests.swift in Sources */,
+				CF1A00000000000000000006 /* PlayerProfileDataTests.swift in Sources */,
+				CF1A00000000000000000008 /* PlayerProfileFixtures.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
