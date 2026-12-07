@@ -32,8 +32,8 @@ struct HomeTeam: View {
                 } label: {
                     HomeTeamPrimaryLabel(
                         title: "加入或创建团队",
-                        subtitle: "与好友共享组队排名与每月活动",
-                        badgeColor: SettingsBadgeColor.slate
+                        subtitle: "与同好组队挑战每周组曲",
+                        badgeColor: theme.primaryColor(for: colorScheme)
                     )
                 }
                 .buttonStyle(.plain)

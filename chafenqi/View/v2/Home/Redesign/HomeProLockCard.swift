@@ -12,8 +12,13 @@ struct HomeProLockCard<Destination: View>: View {
 
     let title: String
     let subtitle: String
+    let isMaimai: Bool
     var actionTitle: String = "了解 PRO"
     @ViewBuilder let destination: () -> Destination
+
+    private var theme: SongGameTheme {
+        SongGameTheme(isMaimai: isMaimai)
+    }
 
     private var proForeground: Color {
         colorScheme == .dark
@@ -60,10 +65,10 @@ struct HomeProLockCard<Destination: View>: View {
                         .font(.caption2.weight(.bold))
                 }
                 .font(.caption.weight(.bold))
-                .foregroundStyle(proForeground)
+                .foregroundStyle(theme.primaryColor(for: colorScheme))
                 .padding(.horizontal, 11)
                 .padding(.vertical, 6)
-                .background(proBackground, in: Capsule())
+                .background(theme.softTintColor(for: colorScheme), in: Capsule())
                 .fixedSize()
             }
             .padding(.horizontal, 16)
@@ -83,7 +88,8 @@ struct HomeProLockCard<Destination: View>: View {
     NavigationStack {
         HomeProLockCard(
             title: "出勤与趋势追踪",
-            subtitle: "会员可查看单日出勤、消费与 Rating 趋势"
+            subtitle: "会员可查看单日出勤、消费与 Rating 趋势",
+            isMaimai: true
         ) {
             Text("PRO")
         }

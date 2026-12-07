@@ -121,13 +121,12 @@ private struct HomeNameplateHeroBand: View {
                 }
 
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(metrics.isMaimai ? "DX RATING" : "RATING")
-                        .font(.caption2.weight(.semibold))
+                    Text("Rating")
+                        .font(.caption.weight(.medium))
                         .foregroundStyle(.secondary)
-                        .tracking(0.4)
 
                     Text(metrics.totalRatingText)
-                        .font(.system(size: 36, weight: .bold, design: .rounded).monospacedDigit())
+                        .font(.system(size: 38, weight: .bold, design: .rounded).monospacedDigit())
                         .foregroundStyle(.primary)
                         .contentTransition(.numericText())
                         .lineLimit(1)
@@ -161,22 +160,22 @@ private struct HomeNameplateKPIBar: View {
     var body: some View {
         HStack(spacing: 0) {
             ForEach(Array(kpis.enumerated()), id: \.element.id) { index, kpi in
-                VStack(alignment: .leading, spacing: 3) {
+                VStack(alignment: .center, spacing: 2) {
                     Text(kpi.title)
                         .font(.caption2.weight(.medium))
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
 
                     Text(kpi.value)
-                        .font(.subheadline.weight(.bold).monospacedDigit())
+                        .font(.system(size: 16, weight: .bold, design: .rounded).monospacedDigit())
                         .foregroundStyle(.primary)
                         .contentTransition(.numericText())
                         .lineLimit(1)
                         .minimumScaleFactor(0.75)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 14)
-                .padding(.vertical, 11)
+                .frame(maxWidth: .infinity, alignment: .center)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 10)
 
                 if index == 1 {
                     Color(.separator)

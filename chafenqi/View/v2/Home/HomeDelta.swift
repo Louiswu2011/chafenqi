@@ -35,12 +35,12 @@ struct HomeDelta: View {
             if !user.isPremium {
                 HomeSectionHeader(
                     title: "出勤记录",
-                    isMaimai: isMaimai,
-                    showsProBadge: true
+                    isMaimai: isMaimai
                 )
                 HomeProLockCard(
                     title: "出勤与趋势追踪",
-                    subtitle: "会员可查看单日出勤、消费与 Rating 趋势"
+                    subtitle: "会员可查看单日出勤、消费与 Rating 趋势",
+                    isMaimai: isMaimai
                 ) {
                     NotPremiumView(user: user)
                 }

@@ -45,7 +45,7 @@ struct RatingShortLook: View {
         let minVal = items.map(\.ratingValue).min() ?? 0
         let maxVal = items.map(\.ratingValue).max() ?? 0
 
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 0) {
             RatingSpectrumHeader(
                 selectedSlice: selected.slice,
                 selectedRank: selected.rank,
@@ -63,6 +63,7 @@ struct RatingShortLook: View {
                     }
                 }
             )
+            .padding(EdgeInsets(top: 13, leading: 14, bottom: 8, trailing: 14))
 
             VStack(spacing: 6) {
                 RatingSpectrumBarTrack(
@@ -91,6 +92,7 @@ struct RatingShortLook: View {
                 .font(.caption2.monospacedDigit())
                 .foregroundStyle(.tertiary)
             }
+            .padding(EdgeInsets(top: 6, leading: 14, bottom: 10, trailing: 14))
 
             Color(.separator)
                 .frame(height: 0.5)
@@ -101,6 +103,8 @@ struct RatingShortLook: View {
                 theme: theme,
                 accentColor: sliceColor(for: selected.slice)
             )
+            .padding(.vertical, 11)
+            .padding(.horizontal, 14)
 
             Color(.separator)
                 .frame(height: 0.5)
@@ -110,13 +114,14 @@ struct RatingShortLook: View {
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
+                .padding(.vertical, 8)
+                .padding(.horizontal, 14)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Color(.tertiarySystemFill).opacity(0.42))
         }
-        .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            Color(.secondarySystemGroupedBackground),
-            in: .rect(cornerRadius: 20, style: .continuous)
-        )
+        .background(Color(.secondarySystemGroupedBackground))
+        .clipShape(.rect(cornerRadius: 20, style: .continuous))
         .onChange(of: isMaimai) { _, _ in
             selectedIndex = 0
         }
@@ -129,16 +134,16 @@ struct RatingShortLook: View {
 
     private func leftAxisLabel(oldCount: Int) -> String {
         if oldCount > 0 {
-            return isMaimai ? "旧曲 #1" : "Best #1"
+            return isMaimai ? "旧曲 B35 #1" : "Best 30 #1"
         }
-        return isMaimai ? "新曲 #1" : "New #1"
+        return isMaimai ? "新曲 B15 #1" : "New 20 #1"
     }
 
     private func rightAxisLabel(oldCount: Int, newCount: Int) -> String {
         if newCount > 0 {
-            return isMaimai ? "新曲 #\(newCount)" : "New #\(newCount)"
+            return isMaimai ? "新曲 B15 #\(newCount)" : "New 20 #\(newCount)"
         }
-        return isMaimai ? "旧曲 #\(oldCount)" : "Best #\(oldCount)"
+        return isMaimai ? "旧曲 B35 #\(oldCount)" : "Best 30 #\(oldCount)"
     }
 }
 
@@ -350,7 +355,7 @@ private struct RatingFocusedSongRow: View {
                         .contentTransition(.numericText())
                         .lineLimit(1)
 
-                    Text("单曲 Rating")
+                    Text("Rating")
                         .font(.caption2)
                         .foregroundStyle(.tertiary)
                 }

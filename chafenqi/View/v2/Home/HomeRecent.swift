@@ -218,9 +218,12 @@ private struct HomeRecentEmptyCard: View {
                     Text("前往传分")
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(theme.primaryButtonForegroundColor(for: colorScheme))
-                        .padding(.horizontal, 18)
-                        .padding(.vertical, 8)
-                        .background(theme.primaryColor(for: colorScheme), in: Capsule())
+                        .padding(.horizontal, 20)
+                        .frame(height: 44)
+                        .background(
+                            theme.primaryColor(for: colorScheme),
+                            in: .rect(cornerRadius: 14, style: .continuous)
+                        )
                 }
                 .buttonStyle(.plain)
                 .padding(.top, 2)

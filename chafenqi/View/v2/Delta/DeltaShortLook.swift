@@ -35,12 +35,16 @@ struct DeltaShortLook: View {
         let selected = items[currentIdx]
         let maxPlayCount = items.map(\.playCount).max() ?? 0
 
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 0) {
             DeltaShortLookHeader(
                 user: user,
                 item: selected,
                 theme: theme
             )
+            .padding(EdgeInsets(top: 13, leading: 14, bottom: 11, trailing: 14))
+
+            Color(.separator)
+                .frame(height: 0.5)
 
             DeltaMetricsGrid(
                 item: selected,
@@ -61,10 +65,10 @@ struct DeltaShortLook: View {
                     selectedIndex = index
                 }
             )
+            .padding(EdgeInsets(top: 10, leading: 14, bottom: 12, trailing: 14))
             .sensoryFeedback(.selection, trigger: currentIdx)
             .animation(reduceMotion ? nil : .snappy(duration: 0.16), value: currentIdx)
         }
-        .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
             Color(.secondarySystemGroupedBackground),
@@ -211,15 +215,15 @@ private struct DeltaMetricCell: View {
                 .lineLimit(1)
 
             Text(value)
-                .font(.headline.weight(.bold).monospacedDigit())
+                .font(.system(size: 18, weight: .bold, design: .rounded).monospacedDigit())
                 .foregroundStyle(.primary)
                 .contentTransition(.numericText())
                 .lineLimit(1)
                 .minimumScaleFactor(0.75)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 12)
-        .padding(.vertical, 10)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 11)
     }
 }
 

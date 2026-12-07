@@ -45,12 +45,12 @@ struct HomeLeaderboard: View {
             if !user.isPremium {
                 HomeSectionHeader(
                     title: "排行榜",
-                    isMaimai: isMaimai,
-                    showsProBadge: true
+                    isMaimai: isMaimai
                 )
                 HomeProLockCard(
                     title: "国服排名速览",
-                    subtitle: "会员可查看国服实时排名"
+                    subtitle: "会员可查看国服实时排名",
+                    isMaimai: isMaimai
                 ) {
                     NotPremiumView(user: user)
                 }
@@ -126,30 +126,32 @@ private struct HomeLeaderboardGridCard: View {
     let items: [HomeLeaderboardItem]
 
     var body: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 0) {
-                HomeLeaderboardQuadrant(user: user, item: items[0])
-                Color(.separator)
-                    .frame(width: 0.5)
-                HomeLeaderboardQuadrant(user: user, item: items[1])
-            }
-            .fixedSize(horizontal: false, vertical: true)
+        if items.count >= 4 {
+            VStack(spacing: 0) {
+                HStack(spacing: 0) {
+                    HomeLeaderboardQuadrant(user: user, item: items[0])
+                    Color(.separator)
+                        .frame(width: 0.5)
+                    HomeLeaderboardQuadrant(user: user, item: items[1])
+                }
+                .fixedSize(horizontal: false, vertical: true)
 
-            Color(.separator)
-                .frame(height: 0.5)
-
-            HStack(spacing: 0) {
-                HomeLeaderboardQuadrant(user: user, item: items[2])
                 Color(.separator)
-                    .frame(width: 0.5)
-                HomeLeaderboardQuadrant(user: user, item: items[3])
+                    .frame(height: 0.5)
+
+                HStack(spacing: 0) {
+                    HomeLeaderboardQuadrant(user: user, item: items[2])
+                    Color(.separator)
+                        .frame(width: 0.5)
+                    HomeLeaderboardQuadrant(user: user, item: items[3])
+                }
+                .fixedSize(horizontal: false, vertical: true)
             }
-            .fixedSize(horizontal: false, vertical: true)
+            .background(
+                Color(.secondarySystemGroupedBackground),
+                in: .rect(cornerRadius: 20, style: .continuous)
+            )
         }
-        .background(
-            Color(.secondarySystemGroupedBackground),
-            in: .rect(cornerRadius: 20, style: .continuous)
-        )
     }
 }
 
@@ -189,8 +191,8 @@ private struct HomeLeaderboardQuadrant: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 14)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 13)
             .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(.rect)
         }
@@ -229,8 +231,8 @@ private struct HomeLeaderboardSkeletonCard: View {
             HomeShimmerBlock(width: 64, height: 24, cornerRadius: 8)
             HomeShimmerBlock(width: 84, height: 12, cornerRadius: 6)
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 14)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 13)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
