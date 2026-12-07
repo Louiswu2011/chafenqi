@@ -7,6 +7,17 @@
 
 import SwiftUI
 
+// MARK: - List style
+
+extension View {
+    /// Shared list look for every settings page: inset grouped with 48pt minimum rows.
+    func settingsListStyle() -> some View {
+        self
+            .listStyle(.insetGrouped)
+            .environment(\.defaultMinListRowHeight, 48)
+    }
+}
+
 // MARK: - Icon badge
 
 enum SettingsBadgeColor {

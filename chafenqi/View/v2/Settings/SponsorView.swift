@@ -35,6 +35,7 @@ struct SponsorView: View {
 
             sponsorSection
         }
+        .settingsListStyle()
         .navigationTitle("鸣谢")
         .navigationBarTitleDisplayMode(.inline)
         .task(id: reloadToken) { await load() }

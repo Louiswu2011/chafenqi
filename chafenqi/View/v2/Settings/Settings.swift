@@ -20,6 +20,7 @@ struct Settings: View {
     @State private var logCount = 0
     @State private var latestBuild: Int?
     @State private var widgetData = WidgetData.Customization()
+    @State private var didLoadWidgetData = false
 
     @State private var showingLogoutAlert = false
     @State private var showingClearCacheAlert = false
@@ -88,8 +89,7 @@ struct Settings: View {
                 #endif
             }
         }
-        .listStyle(.insetGrouped)
-        .environment(\.defaultMinListRowHeight, 48)
+        .settingsListStyle()
         .navigationTitle("设置")
         .navigationBarTitleDisplayMode(.large)
         .toolbar {
@@ -139,17 +139,22 @@ struct Settings: View {
             ClickGameView()
         }
         .onAppear {
-            if user.remoteOptions.fishToken.isEmpty {
+            // Writing a @Published struct re-renders the whole stack even when the value is unchanged, so
+            // only write when something actually has to change.
+            if user.remoteOptions.fishToken.isEmpty && user.remoteOptions.forwardToFish {
                 user.remoteOptions.forwardToFish = false
             }
-            if let decoded = try? JSONDecoder().decode(WidgetData.Customization.self, from: user.widgetCustom) {
-                widgetData = decoded
+            if !didLoadWidgetData {
+                didLoadWidgetData = true
+                if let decoded = try? JSONDecoder().decode(WidgetData.Customization.self, from: user.widgetCustom) {
+                    widgetData = decoded
+                }
             }
         }
         .task { await loadSummaries() }
         .task {
             let build = await CFQServer.Stats.latestIOSBuild()
-            if !Task.isCancelled { latestBuild = build }
+            if !Task.isCancelled, latestBuild != build { latestBuild = build }
         }
         .analyticsScreen(name: "settings_screen")
     }
@@ -169,10 +174,13 @@ struct Settings: View {
         // One cheap stat call, so it stays on the main actor.
         let date = CFQPersistentData.songListUpdatedAt(defaults: defaults, file: file)
         guard !Task.isCancelled else { return }
-        qqSummary = qqValue.isEmpty ? "未绑定" : SettingsLogic.maskQQ(qqValue)
-        songListSubtitle = SettingsLogic.songListSubtitle(updatedAt: date)
-        logCount = count
-        cacheSize = sizeValue
+        // Only write back values that changed: returning to this page must not re-layout the list.
+        let qqText = qqValue.isEmpty ? "未绑定" : SettingsLogic.maskQQ(qqValue)
+        let subtitle = SettingsLogic.songListSubtitle(updatedAt: date)
+        if qqSummary != qqText { qqSummary = qqText }
+        if songListSubtitle != subtitle { songListSubtitle = subtitle }
+        if logCount != count { logCount = count }
+        if cacheSize != sizeValue { cacheSize = sizeValue }
     }
 
     private func checkVersion() async {

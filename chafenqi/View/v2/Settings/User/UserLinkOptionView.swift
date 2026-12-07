@@ -57,8 +57,7 @@ struct UserLinkOptionView: View {
                 Text("绑定 QQ 号即视为同意查分器NEW共享以上信息，不包含登录凭证。")
             }
         }
-        .listStyle(.insetGrouped)
-        .environment(\.defaultMinListRowHeight, 48)
+        .settingsListStyle()
         .navigationTitle("账号关联")
         .navigationBarTitleDisplayMode(.inline)
         .toast(isPresenting: $alertToast.show) {

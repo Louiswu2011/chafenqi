@@ -172,6 +172,7 @@ struct SettingsWidgetConfig: View {
                 .disabled(!isDirty || isApplying)
             }
         }
+        .settingsListStyle()
         .navigationTitle("小组件")
         .navigationBarTitleDisplayMode(.inline)
         .toast(isPresenting: $toastModel.show, duration: 1, tapToDismiss: true) {

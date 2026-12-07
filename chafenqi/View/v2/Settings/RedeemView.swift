@@ -52,8 +52,7 @@ struct RedeemView: View {
                 }
             }
         }
-        .listStyle(.insetGrouped)
-        .environment(\.defaultMinListRowHeight, 48)
+        .settingsListStyle()
         .navigationTitle(user.isPremium ? "续费会员" : "兑换会员")
         .navigationBarTitleDisplayMode(.inline)
         .toast(isPresenting: $toastModel.show, duration: 1, tapToDismiss: true) {

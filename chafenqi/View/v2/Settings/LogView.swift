@@ -41,6 +41,7 @@ struct LogView: View {
                 }
             }
         }
+        .settingsListStyle()
         .navigationTitle("调试输出")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {

@@ -27,7 +27,7 @@ struct NotPremiumView: View {
                 }
             }
         }
-        .listStyle(.insetGrouped)
+        .settingsListStyle()
         .navigationTitle("查分器 PRO")
         .navigationBarTitleDisplayMode(.inline)
         .safeAreaInset(edge: .bottom) {
@@ -134,13 +134,16 @@ private struct PremiumBottomBar: View {
     let theme: SongGameTheme
     let afdianURL: URL?
 
+    @Environment(\.colorScheme) private var colorScheme
+
     var body: some View {
-        VStack(spacing: 10) {
+        VStack(spacing: 12) {
             if let afdianURL {
                 Link(destination: afdianURL) {
                     Text("前往爱发电订阅")
                 }
                 .buttonStyle(SettingsPrimaryButtonStyle(theme: theme))
+                .shadow(color: theme.primaryColor(for: colorScheme).opacity(0.25), radius: 12, y: 6)
             }
             if let user {
                 NavigationLink {
@@ -152,9 +155,18 @@ private struct PremiumBottomBar: View {
             }
         }
         .padding(.horizontal, 16)
-        .padding(.vertical, 12)
+        .padding(.top, 8)
+        .padding(.bottom, 12)
         .frame(maxWidth: .infinity)
-        .background(.regularMaterial)
+        .background(alignment: .bottom) {
+            // Fade only, no opaque block: content scrolls underneath without clashing with the buttons.
+            LinearGradient(
+                colors: [Color(.systemGroupedBackground).opacity(0), Color(.systemGroupedBackground)],
+                startPoint: .top, endPoint: .bottom)
+                .padding(.top, -24)
+                .ignoresSafeArea(edges: .horizontal)
+                .allowsHitTesting(false)
+        }
     }
 }
 

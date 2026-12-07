@@ -45,6 +45,7 @@ struct WidgetBgCustomSelectionView: View {
                 }
             }
         }
+        .settingsListStyle()
         .navigationTitle("选择背景板")
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -89,6 +90,7 @@ struct WidgetCharCustomSelectionView: View {
                 }
             }
         }
+        .settingsListStyle()
         .navigationTitle("选择角色立绘")
         .navigationBarTitleDisplayMode(.inline)
     }

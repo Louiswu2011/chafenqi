@@ -88,8 +88,7 @@ struct TokenUploderView: View {
                 """)
             }
         }
-        .listStyle(.insetGrouped)
-        .environment(\.defaultMinListRowHeight, 48)
+        .settingsListStyle()
         .navigationTitle("水鱼网账号")
         .navigationBarTitleDisplayMode(.inline)
         .toast(isPresenting: $alertToast.show, duration: 1, tapToDismiss: true) {
