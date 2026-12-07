@@ -301,21 +301,40 @@ struct ProfileTrophyPill: View {
     let trophy: ProfileHomeLogic.CurrentTrophy
     let game: ProfileGame
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         let color = ProfileRarityStyle.color(for: trophy.rarity, scheme: colorScheme)
-        HStack(spacing: 6) {
-            TrophyRarityCapsule(rarity: trophy.rarity, game: game)
-            Text(trophy.name)
-                .font(.footnote.weight(.medium))
-                .foregroundStyle(.primary)
-                .lineLimit(1)
-        }
-        .padding(.leading, 4)
-        .padding(.trailing, 10)
-        .padding(.vertical, 3)
-        .overlay {
-            Capsule().strokeBorder(trophy.rarity == .normal ? Color.secondary.opacity(0.3) : color.opacity(0.45), lineWidth: 0.8)
+        Group {
+            if dynamicTypeSize.isAccessibilitySize {
+                HStack(alignment: .top, spacing: 6) {
+                    TrophyRarityCapsule(rarity: trophy.rarity, game: game)
+                    Text(trophy.name)
+                        .font(.footnote.weight(.medium))
+                        .foregroundStyle(.primary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(.horizontal, 8)
+                .padding(.vertical, 6)
+                .overlay {
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .strokeBorder(trophy.rarity == .normal ? Color.secondary.opacity(0.3) : color.opacity(0.45), lineWidth: 0.8)
+                }
+            } else {
+                HStack(spacing: 6) {
+                    TrophyRarityCapsule(rarity: trophy.rarity, game: game)
+                    Text(trophy.name)
+                        .font(.footnote.weight(.medium))
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                }
+                .padding(.leading, 4)
+                .padding(.trailing, 10)
+                .padding(.vertical, 3)
+                .overlay {
+                    Capsule().strokeBorder(trophy.rarity == .normal ? Color.secondary.opacity(0.3) : color.opacity(0.45), lineWidth: 0.8)
+                }
+            }
         }
         .accessibilityElement(children: .combine)
     }
@@ -350,6 +369,7 @@ struct ProfileHeroCard: View {
     var onAvatarTap: (() -> Void)? = nil
 
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     private var theme: SongGameTheme { game == .maimai ? .maimai : .chunithm }
 
@@ -375,8 +395,12 @@ struct ProfileHeroCard: View {
     }
 
     private var nameplateContent: some View {
-        ProfileRemoteImage(url: nameplateURL, contentMode: .fill, loadedImage: $nameplateImage)
+        Color(.tertiarySystemFill)
+            .opacity(0.55)
             .aspectRatio(3.85, contentMode: .fit)
+            .overlay {
+                ProfileRemoteImage(url: nameplateURL, contentMode: .fit, loadedImage: $nameplateImage)
+            }
             .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             .overlay {
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
@@ -405,86 +429,154 @@ struct ProfileHeroCard: View {
             .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 
-    private var identityRow: some View {
-        HStack(spacing: 12) {
-            if let onAvatarTap {
-                Button(action: onAvatarTap) {
-                    avatarContent
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("角色头像")
-                .accessibilityHint("轻点查看大图")
-            } else {
+    @ViewBuilder
+    private var avatarView: some View {
+        if let onAvatarTap {
+            Button(action: onAvatarTap) {
                 avatarContent
+                    .contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
+            .accessibilityLabel("角色头像")
+            .accessibilityHint("轻点查看大图")
+        } else {
+            avatarContent
+        }
+    }
 
-            VStack(alignment: .leading, spacing: 6) {
-                HStack(spacing: 8) {
+    @ViewBuilder
+    private var identityRow: some View {
+        if dynamicTypeSize.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: 10) {
+                avatarView
+                VStack(alignment: .leading, spacing: 6) {
                     Text(nickname)
                         .font(.title3.bold())
-                        .lineLimit(1)
+                        .fixedSize(horizontal: false, vertical: true)
                     if let levelChip, !levelChip.isEmpty {
-                        Text(levelChip)
-                            .font(.caption.weight(.bold))
-                            .foregroundStyle(theme.primaryColor(for: colorScheme))
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 2)
-                            .background(theme.softTintColor(for: colorScheme), in: Capsule())
+                        ProfileLevelChip(text: levelChip, theme: theme)
+                    }
+                    if let trophy {
+                        ProfileTrophyPill(trophy: trophy, game: game)
                     }
                 }
-                if let trophy {
-                    ProfileTrophyPill(trophy: trophy, game: game)
-                }
             }
-            Spacer(minLength: 0)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        } else {
+            HStack(spacing: 12) {
+                avatarView
+
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(spacing: 8) {
+                        Text(nickname)
+                            .font(.title3.bold())
+                            .lineLimit(1)
+                        if let levelChip, !levelChip.isEmpty {
+                            ProfileLevelChip(text: levelChip, theme: theme)
+                                .fixedSize()
+                        }
+                    }
+                    if let trophy {
+                        ProfileTrophyPill(trophy: trophy, game: game)
+                    }
+                }
+                Spacer(minLength: 0)
+            }
         }
     }
 
+    @ViewBuilder
     private var kpiStrip: some View {
-        HStack(spacing: 0) {
-            ForEach(Array(kpis.enumerated()), id: \.offset) { index, kpi in
-                if index > 0 { Divider() }
-                VStack(spacing: 2) {
-                    Text(kpi.label)
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                    Text(kpi.value)
-                        .font(.system(.title, design: .rounded).weight(.bold))
-                        .monospacedDigit()
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.6)
-                    Text(kpi.subtitle ?? " ")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
+        if dynamicTypeSize.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(Array(kpis.enumerated()), id: \.offset) { index, kpi in
+                    if index > 0 { Divider() }
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(kpi.label)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                        Text(kpi.value)
+                            .font(.system(.title, design: .rounded).weight(.bold))
+                            .monospacedDigit()
+                            .fixedSize(horizontal: false, vertical: true)
+                        if let subtitle = kpi.subtitle, !subtitle.isEmpty {
+                            Text(subtitle)
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 12)
+                    .accessibilityElement(children: .combine)
                 }
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 12)
-                .accessibilityElement(children: .combine)
             }
+        } else {
+            HStack(spacing: 0) {
+                ForEach(Array(kpis.enumerated()), id: \.offset) { index, kpi in
+                    if index > 0 { Divider() }
+                    VStack(spacing: 2) {
+                        Text(kpi.label)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                        Text(kpi.value)
+                            .font(.system(.title, design: .rounded).weight(.bold))
+                            .monospacedDigit()
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.6)
+                        Text(kpi.subtitle ?? " ")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 12)
+                    .accessibilityElement(children: .combine)
+                }
+            }
+            .fixedSize(horizontal: false, vertical: true)
         }
-        .fixedSize(horizontal: false, vertical: true)
     }
 
+    @ViewBuilder
     private var metaBar: some View {
-        HStack {
-            ForEach(Array(meta.enumerated()), id: \.offset) { index, item in
-                if index > 0 { Spacer() }
-                HStack(spacing: 6) {
-                    Text(item.label)
-                        .foregroundStyle(.secondary)
-                    Text(item.value)
-                        .fontWeight(.semibold)
-                        .monospacedDigit()
+        if dynamicTypeSize.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: 8) {
+                ForEach(Array(meta.enumerated()), id: \.offset) { _, item in
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(item.label)
+                            .foregroundStyle(.secondary)
+                        Text(item.value)
+                            .fontWeight(.semibold)
+                            .monospacedDigit()
+                    }
+                    .font(.footnote)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityElement(children: .combine)
                 }
-                .font(.footnote)
-                .accessibilityElement(children: .combine)
             }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+        } else {
+            HStack {
+                ForEach(Array(meta.enumerated()), id: \.offset) { index, item in
+                    if index > 0 { Spacer() }
+                    HStack(spacing: 6) {
+                        Text(item.label)
+                            .foregroundStyle(.secondary)
+                        Text(item.value)
+                            .fontWeight(.semibold)
+                            .monospacedDigit()
+                    }
+                    .font(.footnote)
+                    .accessibilityElement(children: .combine)
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 11)
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 11)
     }
 }
 
@@ -585,9 +677,28 @@ struct ProfileLevelChip: View {
     var body: some View {
         Text(text)
             .font(.caption.weight(.bold))
-            .foregroundStyle(theme.primaryColor(for: colorScheme))
+            .foregroundStyle(theme.accessibleTextColor(for: colorScheme))
             .padding(.horizontal, 8)
             .padding(.vertical, 2)
             .background(theme.softTintColor(for: colorScheme), in: Capsule())
+    }
+}
+
+// MARK: - Readable width for iPad / regular width
+
+struct ProfileReadableWidthModifier: ViewModifier {
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    var maxWidth: CGFloat = ProfileHomeLogic.readableContentMaxWidth
+
+    func body(content: Content) -> some View {
+        content
+            .frame(maxWidth: horizontalSizeClass == .regular ? maxWidth : .infinity)
+            .frame(maxWidth: .infinity)
+    }
+}
+
+extension View {
+    func profileReadableWidth(maxWidth: CGFloat = ProfileHomeLogic.readableContentMaxWidth) -> some View {
+        modifier(ProfileReadableWidthModifier(maxWidth: maxWidth))
     }
 }

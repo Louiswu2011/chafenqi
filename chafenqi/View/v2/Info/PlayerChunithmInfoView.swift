@@ -16,6 +16,7 @@ struct PlayerChunithmInfoView: View {
     @State private var copyTick = 0
     @StateObject private var saver = ProfileImageSaver()
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     private let theme = SongGameTheme.chunithm
 
@@ -139,28 +140,29 @@ struct PlayerChunithmInfoView: View {
                 .listRowBackground(Color.clear)
             }
 
+            if showStats {
+                ProfileDistributionSection(
+                    game: .chunithm,
+                    rankCounts: counts.rank,
+                    statusCounts: counts.status,
+                    totalCharts: catalogTotal
+                )
+            }
+
             let hasCharacterInfo = info.map {
                 !$0.charName.trimmingCharacters(in: .whitespaces).isEmpty || !charLevel.isEmpty
             } ?? false
             if hasCharacterInfo || currentSkill != nil {
                 Section {
                     if let info, hasCharacterInfo {
-                        NavigationLink {
-                            ProfileChunithmCharacterListView(characters: extra.characters)
-                        } label: {
-                            characterRow(
-                                info: info,
-                                level: charLevel,
-                                avatarString: ProfileHomeLogic.chunithmAvatarURL(info.charUrl)
-                            )
-                        }
+                        characterRow(
+                            info: info,
+                            level: charLevel,
+                            avatarString: ProfileHomeLogic.chunithmAvatarURL(info.charUrl)
+                        )
                     }
                     if let currentSkill {
-                        NavigationLink {
-                            ProfileChunithmSkillListView(skills: extra.skills)
-                        } label: {
-                            skillRow(currentSkill)
-                        }
+                        skillRow(currentSkill)
                     }
                 } header: {
                     Text("当前配置")
@@ -169,21 +171,7 @@ struct PlayerChunithmInfoView: View {
 
             if let info {
                 Section {
-                    HStack(spacing: 12) {
-                        SettingsIconBadge(systemName: "dollarsign.circle.fill", color: SettingsBadgeColor.amber)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("金币")
-                            Text("累计获得 \(ProfileFormat.grouped(info.totalGold))")
-                                .font(.footnote)
-                                .foregroundStyle(.secondary)
-                        }
-                        Spacer(minLength: 8)
-                        Text(ProfileFormat.grouped(info.currentGold))
-                            .font(.body.weight(.bold))
-                            .monospacedDigit()
-                    }
-                    .padding(.vertical, 2)
-                    .accessibilityElement(children: .combine)
+                    coinsRow(info: info)
 
                     if ProfileMisc.showsStatues(
                         ghost: info.ghostStatue, silver: info.silverStatue, gold: info.goldStatue, rainbow: info.rainbowStatue
@@ -192,13 +180,14 @@ struct PlayerChunithmInfoView: View {
                             SettingsIconBadge(systemName: "trophy.fill", color: SettingsBadgeColor.indigo)
                             VStack(alignment: .leading, spacing: 6) {
                                 Text("企鹅像")
-                                HStack(spacing: 6) {
+                                RecentFlowLayout(spacing: 6, lineSpacing: 6) {
                                     statueChip("幽灵", count: info.ghostStatue, rarity: .normal)
                                     statueChip("银", count: info.silverStatue, rarity: .silver)
                                     statueChip("金", count: info.goldStatue, rarity: .gold)
                                     statueChip("虹", count: info.rainbowStatue, rarity: .rainbow)
                                 }
                             }
+                            .frame(maxWidth: .infinity, alignment: .leading)
                         }
                         .padding(.vertical, 2)
                         .accessibilityElement(children: .combine)
@@ -210,30 +199,7 @@ struct PlayerChunithmInfoView: View {
 
             if !friendCode.isEmpty {
                 Section {
-                    HStack(spacing: 12) {
-                        SettingsIconBadge(systemName: "person.text.rectangle.fill", color: SettingsBadgeColor.teal)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("好友代码")
-                            Text(ProfileMisc.formatFriendCode(friendCode))
-                                .font(.system(.footnote, design: .monospaced))
-                                .foregroundStyle(.secondary)
-                        }
-                        Spacer(minLength: 8)
-                        Button {
-                            copyFriendCode(friendCode)
-                        } label: {
-                            Text("复制")
-                                .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(theme.primaryButtonForegroundColor(for: colorScheme))
-                                .padding(.horizontal, 14)
-                                .frame(minHeight: 32)
-                                .background(theme.primaryColor(for: colorScheme), in: Capsule())
-                                .frame(minHeight: 44)
-                                .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.borderless)
-                    }
-                    .padding(.vertical, 2)
+                    friendCodeRow(friendCode)
                 }
             }
 
@@ -308,18 +274,10 @@ struct PlayerChunithmInfoView: View {
                     Text("收藏品与统计")
                 }
             }
-
-            if showStats {
-                ProfileDistributionSection(
-                    game: .chunithm,
-                    rankCounts: counts.rank,
-                    statusCounts: counts.status,
-                    totalCharts: catalogTotal
-                )
-            }
         }
         .settingsListStyle()
         .scrollContentBackground(.hidden)
+        .profileReadableWidth()
         .background(alignment: .top) {
             ProfileAmbientBackground(theme: theme, url: currentPlate.flatMap { URL(string: $0.url) })
         }
@@ -332,21 +290,112 @@ struct PlayerChunithmInfoView: View {
 
     // MARK: Rows
 
+    @ViewBuilder
+    private func coinsRow(info: UserChunithmPlayerInfo) -> some View {
+        if dynamicTypeSize.isAccessibilitySize {
+            HStack(alignment: .top, spacing: 12) {
+                SettingsIconBadge(systemName: "dollarsign.circle.fill", color: SettingsBadgeColor.amber)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("金币")
+                    Text(ProfileFormat.grouped(info.currentGold))
+                        .font(.body.weight(.bold))
+                        .monospacedDigit()
+                    Text("累计获得 \(ProfileFormat.grouped(info.totalGold))")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .padding(.vertical, 2)
+            .accessibilityElement(children: .combine)
+        } else {
+            HStack(spacing: 12) {
+                SettingsIconBadge(systemName: "dollarsign.circle.fill", color: SettingsBadgeColor.amber)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("金币")
+                    Text("累计获得 \(ProfileFormat.grouped(info.totalGold))")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 8)
+                Text(ProfileFormat.grouped(info.currentGold))
+                    .font(.body.weight(.bold))
+                    .monospacedDigit()
+            }
+            .padding(.vertical, 2)
+            .accessibilityElement(children: .combine)
+        }
+    }
+
+    @ViewBuilder
+    private func friendCodeRow(_ friendCode: String) -> some View {
+        let copyButton = Button {
+            copyFriendCode(friendCode)
+        } label: {
+            Text("复制")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(theme.primaryButtonForegroundColor(for: colorScheme))
+                .padding(.horizontal, 14)
+                .padding(.vertical, 6)
+                .frame(minHeight: 32)
+                .background(theme.primaryColor(for: colorScheme), in: Capsule())
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.borderless)
+
+        if dynamicTypeSize.isAccessibilitySize {
+            HStack(alignment: .top, spacing: 12) {
+                SettingsIconBadge(systemName: "person.text.rectangle.fill", color: SettingsBadgeColor.teal)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("好友代码")
+                    Text(ProfileMisc.formatFriendCode(friendCode))
+                        .font(.system(.footnote, design: .monospaced))
+                        .foregroundStyle(.secondary)
+                    copyButton
+                }
+            }
+            .padding(.vertical, 2)
+        } else {
+            HStack(spacing: 12) {
+                SettingsIconBadge(systemName: "person.text.rectangle.fill", color: SettingsBadgeColor.teal)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("好友代码")
+                    Text(ProfileMisc.formatFriendCode(friendCode))
+                        .font(.system(.footnote, design: .monospaced))
+                        .foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 8)
+                copyButton
+            }
+            .padding(.vertical, 2)
+        }
+    }
+
     private func characterRow(info: UserChunithmPlayerInfo, level: String, avatarString: String) -> some View {
         let exp = ProfileMisc.clampedExp(info.charExp)
         let title = info.charName.isEmpty ? "当前角色" : info.charName
-        return HStack(spacing: 12) {
+        return HStack(alignment: dynamicTypeSize.isAccessibilitySize ? .top : .center, spacing: 12) {
             ProfileRemoteImage(url: URL(string: avatarString), contentMode: .fill)
                 .frame(width: 52, height: 52)
                 .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-            VStack(alignment: .leading, spacing: 4) {
-                HStack {
+            VStack(alignment: .leading, spacing: 6) {
+                if dynamicTypeSize.isAccessibilitySize {
                     Text(title)
                         .fontWeight(.semibold)
-                        .lineLimit(1)
-                    Spacer(minLength: 8)
+                        .fixedSize(horizontal: false, vertical: true)
                     if !level.isEmpty {
                         ProfileLevelChip(text: level, theme: theme)
+                    }
+                } else {
+                    HStack {
+                        Text(title)
+                            .fontWeight(.semibold)
+                            .lineLimit(1)
+                        Spacer(minLength: 8)
+                        if !level.isEmpty {
+                            ProfileLevelChip(text: level, theme: theme)
+                                .fixedSize()
+                        }
                     }
                 }
                 ProgressView(value: exp)
@@ -361,22 +410,31 @@ struct PlayerChunithmInfoView: View {
     }
 
     private func skillRow(_ skill: UserChunithmSkillEntry) -> some View {
-        HStack(spacing: 12) {
+        HStack(alignment: dynamicTypeSize.isAccessibilitySize ? .top : .center, spacing: 12) {
             ProfileRemoteImage(url: URL(string: skill.url), contentMode: .fill)
                 .frame(width: 46, height: 46)
                 .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-            VStack(alignment: .leading, spacing: 4) {
-                HStack {
+            VStack(alignment: .leading, spacing: 6) {
+                if dynamicTypeSize.isAccessibilitySize {
                     Text(skill.name)
                         .fontWeight(.semibold)
-                        .lineLimit(1)
-                    Spacer(minLength: 8)
+                        .fixedSize(horizontal: false, vertical: true)
                     ProfileLevelChip(text: "Lv.\(skill.level)", theme: theme)
+                } else {
+                    HStack {
+                        Text(skill.name)
+                            .fontWeight(.semibold)
+                            .lineLimit(1)
+                        Spacer(minLength: 8)
+                        ProfileLevelChip(text: "Lv.\(skill.level)", theme: theme)
+                            .fixedSize()
+                    }
                 }
                 Text(skill.description)
                     .font(.footnote)
                     .foregroundStyle(.secondary)
-                    .lineLimit(3)
+                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 3)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
         .padding(.vertical, 4)

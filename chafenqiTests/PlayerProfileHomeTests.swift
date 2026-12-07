@@ -215,8 +215,99 @@ struct ProfileDistributionSelectionTests {
         #expect(withNotClear.last?.name == "未通关")
         #expect(ProfileDistribution.slice(atAngleValue: 85, in: withNotClear)?.name == "未通关")
         let notClearColor = ProfileDistributionPalette.color(colorKey: "status-4", game: .chunithm)
-        #expect(notClearColor != ProfileDistributionPalette.color(colorKey: ProfileDistribution.unplayedColorKey, game: .chunithm))
+        let otherRankColor = ProfileDistributionPalette.color(colorKey: "rank-6", game: .maimai)
+        let unplayedColor = ProfileDistributionPalette.color(colorKey: ProfileDistribution.unplayedColorKey, game: .chunithm)
+        #expect(notClearColor != unplayedColor)
+        #expect(otherRankColor != unplayedColor)
         #expect(notClearColor != Color(.systemGray3))
+    }
+
+    @Test func sectorTapTogglesSelectionAndZeroSlicesAreNotInteractive() {
+        let withZero = ProfileDistribution.slices(
+            game: .chunithm, dimension: .status, counts: [10, 0, 30, 60, 0], scope: .played, totalCharts: 0
+        )
+        let ajc = withZero[0]
+        let ajZero = withZero[1]
+        #expect(ProfileDistribution.isLegendInteractive(ajc))
+        #expect(ProfileDistribution.isLegendInteractive(ajZero) == false)
+
+        // Tapping a zero-count slice does not select it.
+        #expect(ProfileDistribution.toggledSelection(current: nil, tappedSlice: ajZero) == nil)
+        #expect(ProfileDistribution.toggledSelection(current: "AJC", tappedSlice: ajZero) == "AJC")
+
+        // Ring angle tap selects on first tap and clears when tapped again.
+        let afterFirstTap = ProfileDistribution.selectionAfterAngleTap(5.0, current: nil, in: withZero)
+        #expect(afterFirstTap == "AJC")
+        let afterSecondTap = ProfileDistribution.selectionAfterAngleTap(5.0, current: afterFirstTap, in: withZero)
+        #expect(afterSecondTap == nil)
+        let switchedTap = ProfileDistribution.selectionAfterAngleTap(25.0, current: afterFirstTap, in: withZero)
+        #expect(switchedTap == "FC")
+        #expect(ProfileDistribution.selectionAfterAngleTap(200.0, current: "FC", in: withZero) == "FC")
+
+        // Accessibility label contains name, grouped count, and percent.
+        let largeSlices = ProfileDistribution.slices(
+            game: .maimai, dimension: .rank, counts: [1_234, 0, 0, 0, 0, 0, 0], scope: .played, totalCharts: 0
+        )
+        let label = ProfileDistribution.legendAccessibilityLabel(for: largeSlices[0])
+        #expect(label.contains("SSS+"))
+        #expect(label.contains("1,234"))
+        #expect(label.contains("100.0%"))
+    }
+
+    @Test func distributionLayoutStacksOnNarrowOrAccessibilitySize() {
+        #expect(ProfileDistribution.stacksVertically(availableWidth: 320, isAccessibilitySize: false) == false)
+        #expect(ProfileDistribution.stacksVertically(availableWidth: 260, isAccessibilitySize: false))
+        #expect(ProfileDistribution.stacksVertically(availableWidth: 500, isAccessibilitySize: true))
+    }
+
+    @Test func mapIconGridMinWidthAdaptsToAccessibilityAndRegularWidth() {
+        let compactWidth = ProfileChunithmListLogic.mapIconMinTileWidth(isAccessibilitySize: false, isRegularWidth: false)
+        let regularWidth = ProfileChunithmListLogic.mapIconMinTileWidth(isAccessibilitySize: false, isRegularWidth: true)
+        let accessibilityWidth = ProfileChunithmListLogic.mapIconMinTileWidth(isAccessibilitySize: true, isRegularWidth: false)
+        #expect(compactWidth < regularWidth)
+        #expect(accessibilityWidth > compactWidth)
+    }
+}
+
+@Suite("Accessible text color contrast (PP18)")
+struct ProfileAccessibleContrastTests {
+    private static func blendedOverWhite(_ fg: SongRGBColor, alpha: Double) -> SongRGBColor {
+        SongRGBColor(
+            r: 1.0 * (1.0 - alpha) + fg.r * alpha,
+            g: 1.0 * (1.0 - alpha) + fg.g * alpha,
+            b: 1.0 * (1.0 - alpha) + fg.b * alpha
+        )
+    }
+
+    @Test func lightModeThemeAndPillTextColorsMeetWCAGAA() {
+        let maimaiText = SongGameTheme.maimai.accessibleTextRGB(for: .light)
+        #expect(maimaiText == SongRGBColor(hex: 0x175CD3))
+        #expect(maimaiText.contrastRatio(with: .white) >= 4.5)
+        let maimaiSoftBg = Self.blendedOverWhite(SongGameTheme.maimai.primaryRGB(for: .light), alpha: 0.14)
+        #expect(maimaiText.contrastRatio(with: maimaiSoftBg) >= 4.5)
+
+        let chuText = SongGameTheme.chunithm.accessibleTextRGB(for: .light)
+        #expect(chuText == SongRGBColor(hex: 0x8A5600))
+        #expect(chuText.contrastRatio(with: .white) >= 4.5)
+        let chuSoftBg = Self.blendedOverWhite(SongGameTheme.chunithm.primaryRGB(for: .light), alpha: 0.14)
+        #expect(chuText.contrastRatio(with: chuSoftBg) >= 4.5)
+
+        let countPillLight = ProfileCountPill.foregroundRGB(for: .light)
+        #expect(countPillLight == SongRGBColor(hex: 0x166534))
+        #expect(countPillLight.contrastRatio(with: .white) >= 4.5)
+        let greenTintBg = Self.blendedOverWhite(SongRGBColor(hex: 0x34C759), alpha: 0.14)
+        #expect(countPillLight.contrastRatio(with: greenTintBg) >= 4.5)
+    }
+
+    @Test func darkModeThemeTextColorsKeepHighContrast() {
+        let darkSurface = SongRGBColor(hex: 0x1C1C1E)
+        let maimaiDark = SongGameTheme.maimai.accessibleTextRGB(for: .dark)
+        #expect(maimaiDark == SongGameTheme.maimai.primaryRGB(for: .dark))
+        #expect(maimaiDark.contrastRatio(with: darkSurface) >= 4.5)
+
+        let chuDark = SongGameTheme.chunithm.accessibleTextRGB(for: .dark)
+        #expect(chuDark == SongGameTheme.chunithm.primaryRGB(for: .dark))
+        #expect(chuDark.contrastRatio(with: darkSurface) >= 4.5)
     }
 }
 

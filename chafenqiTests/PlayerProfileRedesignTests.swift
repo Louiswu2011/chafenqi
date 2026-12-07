@@ -463,12 +463,28 @@ struct ProfileClearListStateTests {
         #expect(state.rankFilter == nil)
     }
 
-    @Test func filteredGroupIsShownExpandedEvenIfCollapsed() {
+    @Test func filteredGroupStartsExpandedEvenIfPreviouslyCollapsed() {
+        var state = ProfileClearListState()
+        #expect(state.isCollapsed(.unplayed))
+        state.toggleFilter(.unplayed)
+        #expect(state.rankFilter == .unplayed)
+        #expect(!state.isCollapsed(.unplayed))
+        // Clearing filter keeps the expanded state; selectLevel resets defaults.
+        state.toggleFilter(.unplayed)
+        #expect(state.rankFilter == nil)
+        #expect(!state.isCollapsed(.unplayed))
+    }
+
+    @Test func filteredGroupCanBeCollapsedAndExpandedWhileFiltered() {
         var state = ProfileClearListState()
         state.toggleFilter(.unplayed)
         #expect(!state.isCollapsed(.unplayed))
-        state.toggleFilter(.unplayed)
+
+        state.toggleCollapse(.unplayed)
         #expect(state.isCollapsed(.unplayed))
+
+        state.toggleCollapse(.unplayed)
+        #expect(!state.isCollapsed(.unplayed))
     }
 
     @Test func switchingLevelResetsFilterAndFolds() {

@@ -17,22 +17,50 @@ private struct ProfileMediaRow<Accessory: View, Trailing: View>: View {
     @ViewBuilder let detail: () -> Accessory
     @ViewBuilder let trailing: () -> Trailing
 
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
     var body: some View {
-        HStack(alignment: .center, spacing: 12) {
-            ProfileThumbnail(url: url)
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 6) {
-                    Text(title)
-                        .font(.subheadline.weight(.semibold))
-                        .lineLimit(1)
-                    if let badge {
-                        ProfileLevelChip(text: badge, theme: theme)
+        Group {
+            if dynamicTypeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(alignment: .top, spacing: 12) {
+                        ProfileThumbnail(url: url)
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(title)
+                                .font(.subheadline.weight(.semibold))
+                                .lineLimit(2)
+                                .fixedSize(horizontal: false, vertical: true)
+                            detail()
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     }
+                    RecentFlowLayout(spacing: 8, lineSpacing: 6) {
+                        if let badge {
+                            ProfileLevelChip(text: badge, theme: theme)
+                        }
+                        trailing()
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                detail()
+            } else {
+                HStack(alignment: .center, spacing: 12) {
+                    ProfileThumbnail(url: url)
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack(spacing: 6) {
+                            Text(title)
+                                .font(.subheadline.weight(.semibold))
+                                .lineLimit(1)
+                            if let badge {
+                                ProfileLevelChip(text: badge, theme: theme)
+                                    .fixedSize()
+                            }
+                        }
+                        detail()
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    trailing()
+                }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            trailing()
         }
         .padding(.vertical, 4)
     }
@@ -47,6 +75,7 @@ struct ProfileMaimaiPartnerListView: View {
     @State private var filter = ProfileListFilter()
     @State private var sort = ProfileMaimaiPartnerLogic.Sort.area
     @State private var preview: ProfilePreviewItem?
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     private let theme = SongGameTheme.maimai
 
@@ -96,6 +125,9 @@ struct ProfileMaimaiPartnerListView: View {
             }
         }
         .settingsListStyle()
+        .scrollContentBackground(.hidden)
+        .profileReadableWidth()
+        .background(Color(.systemGroupedBackground))
         .overlay {
             if visible.isEmpty {
                 ProfileFilterEmptyView(filter: $filter, theme: theme, emptyTitle: "暂无旅行伙伴")
@@ -135,7 +167,7 @@ struct ProfileMaimaiPartnerListView: View {
                 Text(text)
                     .font(.footnote)
                     .foregroundStyle(.secondary)
-                    .lineLimit(2)
+                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
             }
         } trailing: {
             HStack(spacing: 8) {
@@ -201,6 +233,9 @@ struct ProfileChunithmCharacterListView: View {
             }
         }
         .settingsListStyle()
+        .scrollContentBackground(.hidden)
+        .profileReadableWidth()
+        .background(Color(.systemGroupedBackground))
         .overlay {
             if visible.isEmpty {
                 ProfileQueryEmptyView(query: query, emptyTitle: "暂无角色")
@@ -275,6 +310,7 @@ struct ProfileChunithmSkillListView: View {
     @State private var query = ""
     @State private var sort = ProfileChunithmListLogic.Sort.defaultOrder
     @State private var expanded: String?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private let theme = SongGameTheme.chunithm
 
@@ -295,7 +331,7 @@ struct ProfileChunithmSkillListView: View {
                             theme: theme,
                             isExpanded: expanded == item.id
                         ) {
-                            withAnimation(.easeInOut(duration: 0.2)) {
+                            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) {
                                 expanded = ProfileChunithmListLogic.toggledExpansion(current: expanded, tapped: item.id)
                             }
                         }
@@ -306,6 +342,9 @@ struct ProfileChunithmSkillListView: View {
             }
         }
         .settingsListStyle()
+        .scrollContentBackground(.hidden)
+        .profileReadableWidth()
+        .background(Color(.systemGroupedBackground))
         .overlay {
             if visible.isEmpty {
                 ProfileQueryEmptyView(query: query, emptyTitle: "暂无技能")
@@ -477,6 +516,9 @@ struct ProfileChunithmTicketListView: View {
             }
         }
         .settingsListStyle()
+        .scrollContentBackground(.hidden)
+        .profileReadableWidth()
+        .background(Color(.systemGroupedBackground))
         .overlay {
             if visible.isEmpty {
                 ProfileQueryEmptyView(query: query, emptyTitle: "暂无功能票")

@@ -16,6 +16,7 @@ struct PlayerMaimaiInfoView: View {
     @State private var preview: ProfilePreviewItem?
     @StateObject private var saver = ProfileImageSaver()
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     private let theme = SongGameTheme.maimai
 
@@ -139,6 +140,15 @@ struct PlayerMaimaiInfoView: View {
                 .listRowBackground(Color.clear)
             }
 
+            if showStats {
+                ProfileDistributionSection(
+                    game: .maimai,
+                    rankCounts: counts.rank,
+                    statusCounts: counts.status,
+                    totalCharts: catalogTotal
+                )
+            }
+
             if !extra.characters.isEmpty {
                 loadoutSection(party: party, captainIndex: captain.confirmedIndex)
             }
@@ -201,18 +211,10 @@ struct PlayerMaimaiInfoView: View {
                     Text("收藏品与统计")
                 }
             }
-
-            if showStats {
-                ProfileDistributionSection(
-                    game: .maimai,
-                    rankCounts: counts.rank,
-                    statusCounts: counts.status,
-                    totalCharts: catalogTotal
-                )
-            }
         }
         .settingsListStyle()
         .scrollContentBackground(.hidden)
+        .profileReadableWidth()
         .background(alignment: .top) {
             ProfileAmbientBackground(
                 theme: theme,
@@ -229,7 +231,8 @@ struct PlayerMaimaiInfoView: View {
     // MARK: Loadout
 
     private func loadoutSection(party: [UserMaimaiCharacterEntry], captainIndex: Int?) -> some View {
-        Section {
+        let columnCount = dynamicTypeSize.isAccessibilitySize ? 3 : 5
+        return Section {
             if party.isEmpty {
                 Text("暂无编队信息")
                     .font(.footnote)
@@ -237,7 +240,7 @@ struct PlayerMaimaiInfoView: View {
             } else {
                 let partyItems = ProfileMaimaiPartnerLogic.items(party)
                 let captainID = captainIndex.flatMap { partyItems.indices.contains($0) ? partyItems[$0].id : nil }
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8, alignment: .top), count: 5), spacing: 8) {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8, alignment: .top), count: columnCount), spacing: 8) {
                     ForEach(partyItems) { item in
                         loadoutSlot(item.member, isCaptain: item.id == captainID)
                     }
@@ -245,23 +248,7 @@ struct PlayerMaimaiInfoView: View {
                 .padding(.vertical, 4)
             }
         } header: {
-            HStack {
-                Text("当前旅行伙伴")
-                Spacer()
-                NavigationLink {
-                    ProfileMaimaiPartnerListView(characters: extra.characters)
-                } label: {
-                    HStack(spacing: 2) {
-                        Text("查看全部")
-                        Image(systemName: "chevron.right")
-                            .font(.caption2.weight(.semibold))
-                    }
-                    .font(.subheadline)
-                    .foregroundStyle(theme.primaryColor(for: colorScheme))
-                    .frame(minHeight: 44)
-                }
-            }
-            .textCase(nil)
+            Text("当前旅行伙伴")
         }
     }
 
@@ -282,7 +269,7 @@ struct PlayerMaimaiInfoView: View {
                     .overlay(alignment: .bottom) {
                         if isCaptain {
                             Text("队长")
-                                .font(.system(size: 10, weight: .bold))
+                                .font(.caption2.weight(.bold))
                                 .foregroundStyle(theme.primaryButtonForegroundColor(for: colorScheme))
                                 .padding(.horizontal, 6)
                                 .padding(.vertical, 1)

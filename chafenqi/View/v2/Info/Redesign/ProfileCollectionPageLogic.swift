@@ -268,6 +268,11 @@ enum ProfileChunithmListLogic {
     static func toggledExpansion(current: String?, tapped: String) -> String? {
         current == tapped ? nil : tapped
     }
+
+    static func mapIconMinTileWidth(isAccessibilitySize: Bool, isRegularWidth: Bool) -> CGFloat {
+        if isAccessibilitySize { return 148 }
+        return isRegularWidth ? 124 : 104
+    }
 }
 
 // MARK: - Template C galleries

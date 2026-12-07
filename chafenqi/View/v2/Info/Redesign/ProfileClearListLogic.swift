@@ -6,6 +6,8 @@
 //
 
 import Foundation
+import CoreGraphics
+import SwiftUI
 
 struct ProfileClearTypeTag: Equatable {
     let text: String
@@ -102,7 +104,80 @@ enum ProfileClearListLogic {
         RecentPlayLogic.maimaiChartTypeTag(for: maimaiType).map { ProfileClearTypeTag(text: $0.text, isDX: $0.isDX) }
     }
 
+    static func dxTagForegroundRGB(for colorScheme: ColorScheme) -> SongRGBColor {
+        colorScheme == .dark ? SongRGBColor(red255: 255, green255: 159, blue255: 10) : SongRGBColor(hex: 0xB45309)
+    }
+
     // MARK: Overview bar and chips
+
+    static func segmentWidths(
+        fractions: [Double],
+        totalWidth: CGFloat,
+        spacing: CGFloat,
+        minWidth: CGFloat
+    ) -> [CGFloat] {
+        guard !fractions.isEmpty, totalWidth.isFinite, totalWidth > 0 else {
+            return Array(repeating: 0, count: fractions.count)
+        }
+        let activeIndices = fractions.indices.filter { fractions[$0].isFinite && fractions[$0] > 0 }
+        guard !activeIndices.isEmpty else {
+            return Array(repeating: 0, count: fractions.count)
+        }
+
+        let n = activeIndices.count
+        let safeSpacing = max(0, spacing)
+        let totalSpacing = CGFloat(max(0, n - 1)) * safeSpacing
+        let available = totalWidth - totalSpacing
+        guard available > 0 else {
+            return Array(repeating: 0, count: fractions.count)
+        }
+
+        let effectiveMin = min(max(0, minWidth), available / CGFloat(n))
+        var widths = Array(repeating: CGFloat(0), count: fractions.count)
+        var unfixed = activeIndices
+        var remainingWidth = available
+
+        while !unfixed.isEmpty {
+            let remainingFraction = unfixed.reduce(0.0) { $0 + fractions[$1] }
+            var newlyFixed: [Int] = []
+
+            for index in unfixed {
+                let share = remainingFraction > 0
+                    ? fractions[index] / remainingFraction
+                    : 1.0 / Double(unfixed.count)
+                let tentative = remainingWidth * CGFloat(share)
+                if tentative < effectiveMin {
+                    newlyFixed.append(index)
+                } else {
+                    widths[index] = tentative
+                }
+            }
+
+            if newlyFixed.isEmpty {
+                break
+            }
+
+            for index in newlyFixed {
+                widths[index] = effectiveMin
+                remainingWidth -= effectiveMin
+            }
+            let fixedSet = Set(newlyFixed)
+            unfixed.removeAll { fixedSet.contains($0) }
+            remainingWidth = max(0, remainingWidth)
+        }
+
+        if let maxIndex = activeIndices.max(by: { widths[$0] < widths[$1] }) {
+            let excess = widths.reduce(0, +) + totalSpacing - totalWidth
+            if excess > 0 {
+                widths[maxIndex] = max(0, widths[maxIndex] - excess)
+            }
+            while widths.reduce(0, +) + totalSpacing > totalWidth && widths[maxIndex] > 0 {
+                widths[maxIndex] = widths[maxIndex].nextDown
+            }
+        }
+
+        return widths
+    }
 
     /// The seven grade ratios followed by the unplayed share; sums to 1 for a non-empty level.
     static func segments(ratios: [Double], unplayedRatio: Double) -> [ProfileClearSegment] {

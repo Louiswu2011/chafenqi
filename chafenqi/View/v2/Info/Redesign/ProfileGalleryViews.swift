@@ -98,6 +98,9 @@ struct ProfileGalleryView: View {
             }
         }
         .settingsListStyle()
+        .scrollContentBackground(.hidden)
+        .profileReadableWidth()
+        .background(Color(.systemGroupedBackground))
         .listSectionSpacing(12)
         .overlay {
             if visible.isEmpty {
@@ -117,23 +120,18 @@ private struct ProfileGalleryCard: View {
     @ObservedObject var saver: ProfileImageSaver
 
     @State private var loadedImage: ProfileLoadedImage?
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     private var imageURL: URL? { URL(string: entry.url) }
     private var validImage: UIImage? { loadedImage?.image(matching: imageURL) }
 
     var body: some View {
         VStack(spacing: 0) {
-            ProfileRemoteImage(url: imageURL, contentMode: .fill, loadedImage: $loadedImage)
+            Color(.tertiarySystemFill)
+                .opacity(0.55)
                 .aspectRatio(aspectRatio, contentMode: .fit)
-                .overlay(alignment: .topTrailing) {
-                    if entry.current {
-                        Text(ProfileGalleryLogic.currentBadge)
-                            .font(.caption.weight(.semibold))
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 4)
-                            .background(.regularMaterial, in: Capsule())
-                            .padding(10)
-                    }
+                .overlay {
+                    ProfileRemoteImage(url: imageURL, contentMode: .fit, loadedImage: $loadedImage)
                 }
                 .clipped()
                 .contextMenu {
@@ -146,9 +144,24 @@ private struct ProfileGalleryCard: View {
                 }
 
             HStack(alignment: .center, spacing: 8) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(entry.name)
-                        .font(.subheadline.weight(.semibold))
+                VStack(alignment: .leading, spacing: 4) {
+                    if dynamicTypeSize.isAccessibilitySize {
+                        Text(entry.name)
+                            .font(.subheadline.weight(.semibold))
+                            .fixedSize(horizontal: false, vertical: true)
+                        if entry.current {
+                            ProfileLevelChip(text: ProfileGalleryLogic.currentBadge, theme: theme)
+                        }
+                    } else {
+                        HStack(alignment: .center, spacing: 6) {
+                            Text(entry.name)
+                                .font(.subheadline.weight(.semibold))
+                            if entry.current {
+                                ProfileLevelChip(text: ProfileGalleryLogic.currentBadge, theme: theme)
+                                    .fixedSize()
+                            }
+                        }
+                    }
                     if let caption = ProfileGalleryLogic.caption(description: entry.description, area: entry.area) {
                         Text(caption)
                             .font(.footnote)
@@ -170,7 +183,7 @@ private struct ProfileGalleryCard: View {
             }
             .padding(.leading, 14)
             .padding(.trailing, 4)
-            .padding(.vertical, 4)
+            .padding(.vertical, 6)
         }
         .onChange(of: entry.url) { _, newURL in
             loadedImage = ProfileLoadedImage.reconciled(loadedImage, for: URL(string: newURL))
@@ -186,9 +199,18 @@ struct ProfileMapIconGridView: View {
     @State private var query = ""
     @State private var preview: ProfilePreviewItem?
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
     private let theme = SongGameTheme.chunithm
-    private let columns = Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .top), count: 3)
+
+    private var columns: [GridItem] {
+        let minWidth = ProfileChunithmListLogic.mapIconMinTileWidth(
+            isAccessibilitySize: dynamicTypeSize.isAccessibilitySize,
+            isRegularWidth: horizontalSizeClass == .regular
+        )
+        return [GridItem(.adaptive(minimum: minWidth), spacing: 12, alignment: .top)]
+    }
 
     init(mapIcons: [UserChunithmMapIconEntry]) {
         self.items = ProfileChunithmListLogic.mapIconItems(mapIcons)
@@ -201,6 +223,7 @@ struct ProfileMapIconGridView: View {
             if visible.isEmpty {
                 ProfileQueryEmptyView(query: query, emptyTitle: "暂无地图头像")
                     .padding(.top, 60)
+                    .profileReadableWidth()
             } else {
                 VStack(alignment: .leading, spacing: 12) {
                     Text(ProfileChunithmListLogic.mapIconHeader(count: visible.count))
@@ -214,6 +237,7 @@ struct ProfileMapIconGridView: View {
                     }
                 }
                 .padding(16)
+                .profileReadableWidth()
             }
         }
         .background(Color(.systemGroupedBackground))
@@ -255,7 +279,7 @@ struct ProfileMapIconGridView: View {
                 Text(icon.name)
                     .font(.caption)
                     .foregroundStyle(.primary)
-                    .lineLimit(2)
+                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? 3 : 2)
                     .multilineTextAlignment(.center)
             }
             .contentShape(Rectangle())

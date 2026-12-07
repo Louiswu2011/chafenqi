@@ -14,6 +14,7 @@ struct ProfileTrophyListView: View {
     @State private var filter = ProfileListFilter()
     @State private var descending = true
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     private var theme: SongGameTheme { game == .maimai ? .maimai : .chunithm }
 
@@ -68,6 +69,9 @@ struct ProfileTrophyListView: View {
             }
         }
         .settingsListStyle()
+        .scrollContentBackground(.hidden)
+        .profileReadableWidth()
+        .background(Color(.systemGroupedBackground))
         .overlay {
             if visible.isEmpty {
                 ProfileFilterEmptyView(filter: $filter, theme: theme, emptyTitle: "暂无称号")
@@ -97,13 +101,23 @@ struct ProfileTrophyListView: View {
         } label: {
             HStack(alignment: .center, spacing: 12) {
                 VStack(alignment: .leading, spacing: 4) {
-                    HStack(spacing: 6) {
-                        TrophyRarityCapsule(rarity: item.rarity, game: game)
+                    if dynamicTypeSize.isAccessibilitySize {
                         Text(item.name)
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(.primary)
+                            .fixedSize(horizontal: false, vertical: true)
                         if item.isCurrent {
                             ProfileLevelChip(text: ProfileGalleryLogic.currentBadge, theme: theme)
+                        }
+                    } else {
+                        HStack(spacing: 6) {
+                            Text(item.name)
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(.primary)
+                            if item.isCurrent {
+                                ProfileLevelChip(text: ProfileGalleryLogic.currentBadge, theme: theme)
+                                    .fixedSize()
+                            }
                         }
                     }
                     if !item.description.isEmpty {

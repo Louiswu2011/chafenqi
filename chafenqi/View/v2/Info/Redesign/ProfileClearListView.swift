@@ -69,6 +69,8 @@ struct ProfileClearListView: View {
     @State private var state: ProfileClearListState
 
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var theme: SongGameTheme { game == .maimai ? .maimai : .chunithm }
 
@@ -129,7 +131,10 @@ struct ProfileClearListView: View {
                 }
             }
             .settingsListStyle()
+            .scrollContentBackground(.hidden)
         }
+        .profileReadableWidth()
+        .background(Color(.systemGroupedBackground))
     }
 
     // MARK: Level strip
@@ -144,13 +149,13 @@ struct ProfileClearListView: View {
                     }
                 }
                 .padding(.horizontal, 16)
+                .padding(.vertical, 4)
             }
-            .frame(height: 52)
             .onAppear {
                 proxy.scrollTo(state.levelIndex, anchor: .center)
             }
             .onChange(of: state.levelIndex) { _, index in
-                withAnimation(.easeInOut(duration: 0.25)) {
+                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.25)) {
                     proxy.scrollTo(index, anchor: .center)
                 }
             }
@@ -161,7 +166,7 @@ struct ProfileClearListView: View {
     private func levelPill(index: Int, title: String, isEmpty: Bool) -> some View {
         let selected = state.levelIndex == index
         return Button {
-            withAnimation(.easeInOut(duration: 0.2)) {
+            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) {
                 state.selectLevel(index)
             }
         } label: {
@@ -173,6 +178,7 @@ struct ProfileClearListView: View {
                         : (isEmpty ? Color.secondary : Color.primary)
                 )
                 .padding(.horizontal, 11)
+                .padding(.vertical, 6)
                 .frame(minWidth: 44, minHeight: 36)
                 .background(
                     selected ? theme.primaryColor(for: colorScheme) : Color(.secondarySystemGroupedBackground),
@@ -192,20 +198,34 @@ struct ProfileClearListView: View {
         let segments = ProfileClearListLogic.segments(ratios: level.ratios, unplayedRatio: level.unplayedRatio)
         let chips = ProfileClearListLogic.chips(gradeCounts: level.gradeCounts, unplayedCount: level.unplayedCount)
         return VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(ProfileClearListLogic.levelTitle(level.levelString))
-                    .font(.system(.title, design: .rounded).weight(.bold))
-                    .contentTransition(.numericText())
-                Spacer(minLength: 8)
-                Text(ProfileClearListLogic.overviewText(played: level.playedCount, total: level.total))
-                    .font(.footnote.weight(.semibold).monospacedDigit())
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
+            Group {
+                if dynamicTypeSize.isAccessibilitySize {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(ProfileClearListLogic.levelTitle(level.levelString))
+                            .font(.system(.title, design: .rounded).weight(.bold))
+                            .contentTransition(reduceMotion ? .identity : .numericText())
+                        Text(ProfileClearListLogic.overviewText(played: level.playedCount, total: level.total))
+                            .font(.footnote.weight(.semibold).monospacedDigit())
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                } else {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text(ProfileClearListLogic.levelTitle(level.levelString))
+                            .font(.system(.title, design: .rounded).weight(.bold))
+                            .contentTransition(reduceMotion ? .identity : .numericText())
+                        Spacer(minLength: 8)
+                        Text(ProfileClearListLogic.overviewText(played: level.playedCount, total: level.total))
+                            .font(.footnote.weight(.semibold).monospacedDigit())
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                    }
+                }
             }
             segmentedBar(segments)
             if !chips.isEmpty {
-                RecentFlowLayout(spacing: 6, lineSpacing: 8) {
+                RecentFlowLayout(spacing: 6, lineSpacing: 2) {
                     ForEach(chips) { chip in
                         filterChip(chip)
                     }
@@ -213,16 +233,23 @@ struct ProfileClearListView: View {
             }
         }
         .padding(.vertical, 6)
-        .animation(.easeInOut(duration: 0.25), value: state.levelIndex)
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: state.levelIndex)
     }
 
     private func segmentedBar(_ segments: [ProfileClearSegment]) -> some View {
-        GeometryReader { proxy in
+        let visible = segments.filter { $0.fraction > 0 }
+        return GeometryReader { proxy in
+            let widths = ProfileClearListLogic.segmentWidths(
+                fractions: visible.map(\.fraction),
+                totalWidth: proxy.size.width,
+                spacing: 1.5,
+                minWidth: 2
+            )
             HStack(spacing: 1.5) {
-                ForEach(segments.filter { $0.fraction > 0 }) { segment in
+                ForEach(Array(visible.enumerated()), id: \.element.id) { index, segment in
                     Rectangle()
                         .fill(color(for: segment.colorKey))
-                        .frame(width: max(2, proxy.size.width * segment.fraction))
+                        .frame(width: widths[index])
                 }
             }
             .frame(width: proxy.size.width, alignment: .leading)
@@ -236,7 +263,7 @@ struct ProfileClearListView: View {
     private func filterChip(_ chip: ProfileClearChip) -> some View {
         let active = state.rankFilter == chip.group
         return Button {
-            withAnimation(.easeInOut(duration: 0.2)) {
+            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) {
                 state.toggleFilter(chip.group)
             }
         } label: {
@@ -250,7 +277,7 @@ struct ProfileClearListView: View {
                     .foregroundStyle(.secondary)
             }
             .font(.caption.weight(.semibold))
-            .foregroundStyle(active ? theme.primaryColor(for: colorScheme) : Color.primary)
+            .foregroundStyle(active ? theme.accessibleTextColor(for: colorScheme) : Color.primary)
             .padding(.horizontal, 10)
             .padding(.vertical, 6)
             .background(
@@ -262,7 +289,8 @@ struct ProfileClearListView: View {
                     Capsule().strokeBorder(theme.primaryColor(for: colorScheme), lineWidth: 0.75)
                 }
             }
-            .contentShape(Capsule())
+            .frame(minWidth: 44, minHeight: 44)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel("\(chip.name) \(chip.count)")
@@ -288,7 +316,7 @@ struct ProfileClearListView: View {
             }
         } header: {
             Button {
-                withAnimation(.easeInOut(duration: 0.2)) {
+                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) {
                     state.toggleCollapse(group)
                 }
             } label: {
@@ -318,37 +346,78 @@ struct ProfileClearListView: View {
         }
     }
 
+    @ViewBuilder
     private func songRow(_ row: ProfileClearRow) -> some View {
-        HStack(spacing: 10) {
-            SongCoverView(coverURL: row.coverURL, size: 48, cornerRadius: 10, withShadow: false)
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 5) {
-                    if let tag = row.typeTag {
-                        typeTagView(tag)
+        Group {
+            if dynamicTypeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(alignment: .top, spacing: 10) {
+                        SongCoverView(coverURL: row.coverURL, size: 48, cornerRadius: 10, withShadow: false)
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(row.title)
+                                .font(.subheadline.weight(.semibold))
+                                .fixedSize(horizontal: false, vertical: true)
+                            RecentFlowLayout(spacing: 6, lineSpacing: 4) {
+                                if let tag = row.typeTag {
+                                    typeTagView(tag)
+                                }
+                                difficultyChip(row)
+                            }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    Text(row.title)
-                        .font(.subheadline.weight(.semibold))
-                        .lineLimit(1)
+                    Group {
+                        if let score = row.scoreText {
+                            RecentFlowLayout(spacing: 8, lineSpacing: 4) {
+                                Text(score)
+                                    .font(.subheadline.weight(.bold).monospacedDigit())
+                                if let rating = row.ratingText {
+                                    Text(rating)
+                                        .font(.caption.monospacedDigit())
+                                        .foregroundStyle(.secondary)
+                                }
+                            }
+                        } else {
+                            Text(ProfileClearListLogic.unplayedText)
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                difficultyChip(row)
-            }
-            Spacer(minLength: 6)
-            VStack(alignment: .trailing, spacing: 2) {
-                if let score = row.scoreText {
-                    Text(score)
-                        .font(.subheadline.weight(.bold).monospacedDigit())
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-                    if let rating = row.ratingText {
-                        Text(rating)
-                            .font(.caption.monospacedDigit())
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
+            } else {
+                HStack(spacing: 10) {
+                    SongCoverView(coverURL: row.coverURL, size: 48, cornerRadius: 10, withShadow: false)
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack(spacing: 5) {
+                            if let tag = row.typeTag {
+                                typeTagView(tag)
+                            }
+                            Text(row.title)
+                                .font(.subheadline.weight(.semibold))
+                                .lineLimit(1)
+                        }
+                        difficultyChip(row)
                     }
-                } else {
-                    Text(ProfileClearListLogic.unplayedText)
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
+                    Spacer(minLength: 6)
+                    VStack(alignment: .trailing, spacing: 2) {
+                        if let score = row.scoreText {
+                            Text(score)
+                                .font(.subheadline.weight(.bold).monospacedDigit())
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.8)
+                            if let rating = row.ratingText {
+                                Text(rating)
+                                    .font(.caption.monospacedDigit())
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                            }
+                        } else {
+                            Text(ProfileClearListLogic.unplayedText)
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
                 }
             }
         }
@@ -358,12 +427,14 @@ struct ProfileClearListView: View {
 
     private func typeTagView(_ tag: ProfileClearTypeTag) -> some View {
         Text(tag.text)
-            .font(.system(size: 10, weight: .bold))
-            .foregroundStyle(tag.isDX ? Color.orange : Color.secondary)
+            .font(.caption2.weight(.bold))
+            .foregroundStyle(tag.isDX ? ProfileClearListLogic.dxTagForegroundRGB(for: colorScheme).swiftUIColor : Color.secondary)
             .padding(.horizontal, 5)
             .padding(.vertical, 1)
             .background(
-                (tag.isDX ? Color.orange.opacity(0.16) : Color(.tertiarySystemFill)),
+                tag.isDX
+                    ? Color.orange.opacity(colorScheme == .dark ? 0.16 : 0.12)
+                    : Color(.tertiarySystemFill),
                 in: Capsule()
             )
     }

@@ -77,7 +77,7 @@ struct HomeNameplate: View {
                                 }
                             } label: {
                                 HStack {
-                                    Text("玩家信息")
+                                    Text("玩家档案")
                                     Image(systemName: "person.crop.square")
                                         .font(.system(size: 16))
                                 }

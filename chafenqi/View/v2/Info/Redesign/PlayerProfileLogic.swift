@@ -6,6 +6,7 @@
 //
 
 import Foundation
+import CoreGraphics
 
 enum ProfileGame {
     case maimai
@@ -217,6 +218,32 @@ enum ProfileDistribution {
     static func validSelection(_ name: String?, in slices: [ProfileDistributionSlice]) -> String? {
         guard let name, slices.contains(where: { $0.name == name }) else { return nil }
         return name
+    }
+
+    static func isLegendInteractive(_ slice: ProfileDistributionSlice) -> Bool {
+        slice.count > 0
+    }
+
+    static func toggledSelection(current: String?, tappedSlice slice: ProfileDistributionSlice) -> String? {
+        guard isLegendInteractive(slice) else { return current }
+        return toggledSelection(current: current, tapped: slice.name)
+    }
+
+    static func selectionAfterAngleTap(
+        _ value: Double,
+        current: String?,
+        in slices: [ProfileDistributionSlice]
+    ) -> String? {
+        guard let slice = slice(atAngleValue: value, in: slices) else { return current }
+        return toggledSelection(current: current, tappedSlice: slice)
+    }
+
+    static func legendAccessibilityLabel(for slice: ProfileDistributionSlice) -> String {
+        "\(slice.name)，\(ProfileFormat.grouped(slice.count)) 谱，占比 \(ProfileFormat.percent(slice.fraction))"
+    }
+
+    static func stacksVertically(availableWidth: CGFloat, isAccessibilitySize: Bool) -> Bool {
+        isAccessibilitySize || (availableWidth > 0 && availableWidth < 290)
     }
 
     /// Regular charts in the 23-level table (excludes empty levels, utage, and non-standard levels).
@@ -536,6 +563,7 @@ struct ProfileAvailability: Equatable {
 
 enum ProfileHomeLogic {
     static let chunithmDefaultAvatarURL = "https://chunithm.wahlap.com/mobile/img/71e1e250b22e2f4f.png"
+    static let readableContentMaxWidth: CGFloat = 720
 
     /// Only counts collections that have visible entries on the profile home page (excludes avatars and partners).
     static func isMaimaiExtraEmpty(_ extra: UserMaimaiExtra) -> Bool {
@@ -702,9 +730,14 @@ struct ProfileClearListState: Equatable {
         collapsed = [.unplayed]
     }
 
-    /// Tapping the active chip again clears the filter.
+    /// Tapping the active chip again clears the filter; selecting a group ensures it starts expanded.
     mutating func toggleFilter(_ group: Group) {
-        rankFilter = rankFilter == group ? nil : group
+        if rankFilter == group {
+            rankFilter = nil
+        } else {
+            rankFilter = group
+            collapsed.remove(group)
+        }
     }
 
     mutating func toggleCollapse(_ group: Group) {
@@ -715,9 +748,8 @@ struct ProfileClearListState: Equatable {
         }
     }
 
-    /// A group the user filtered on is always shown expanded.
     func isCollapsed(_ group: Group) -> Bool {
-        rankFilter != group && collapsed.contains(group)
+        collapsed.contains(group)
     }
 
     func visibleGroups(gradeCounts: [Int], unplayedCount: Int) -> [Group] {

@@ -178,12 +178,17 @@ struct ProfileThumbnail: View {
 /// Soft green `×N` count pill.
 struct ProfileCountPill: View {
     let text: String
+    @Environment(\.colorScheme) private var colorScheme
+
+    static func foregroundRGB(for colorScheme: ColorScheme) -> SongRGBColor {
+        colorScheme == .dark ? SongRGBColor(red255: 48, green255: 209, blue255: 88) : SongRGBColor(hex: 0x166534)
+    }
 
     var body: some View {
         Text(text)
             .font(.subheadline.weight(.bold))
             .monospacedDigit()
-            .foregroundStyle(Color(.systemGreen))
+            .foregroundStyle(Self.foregroundRGB(for: colorScheme).swiftUIColor)
             .padding(.horizontal, 10)
             .padding(.vertical, 3)
             .background(Color(.systemGreen).opacity(0.14), in: Capsule())

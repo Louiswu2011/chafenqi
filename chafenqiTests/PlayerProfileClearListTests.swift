@@ -6,6 +6,8 @@
 //
 
 import Foundation
+import CoreGraphics
+import SwiftUI
 import Testing
 @testable import chafenqi
 
@@ -76,6 +78,73 @@ struct ProfileClearListSegmentTests {
         #expect(chips.map(\.count) == [3, 2, 4])
         #expect(chips[0].group == .grade(0))
         #expect(chips[2].group == .unplayed)
+    }
+
+    @Test func segmentWidthsPreserveLastUnplayedSegmentWithoutOverflow() {
+        // 8 non-zero segments on 320pt width with 1.5pt spacing and 2pt minWidth:
+        // Previously 7 * 1.5 + minWidths overflowed and clipped the trailing "未游玩" segment.
+        let fractions = [0.002, 0.002, 0.002, 0.002, 0.002, 0.002, 0.002, 0.986]
+        let spacing: CGFloat = 1.5
+        let minWidth: CGFloat = 2
+        let totalWidth: CGFloat = 320
+        let widths = ProfileClearListLogic.segmentWidths(
+            fractions: fractions,
+            totalWidth: totalWidth,
+            spacing: spacing,
+            minWidth: minWidth
+        )
+        #expect(widths.count == 8)
+        #expect(widths.allSatisfy { $0 >= minWidth })
+        let trailingUnplayed = widths[7]
+        #expect(trailingUnplayed > 280)
+        let totalOccupied = widths.reduce(0, +) + CGFloat(widths.count - 1) * spacing
+        #expect(totalOccupied <= totalWidth)
+        #expect(ProfileFixtures.approx(Double(totalOccupied), Double(totalWidth), tolerance: 1e-6))
+    }
+
+    @Test func segmentWidthsNormalizeWhenMinWidthsExceedAvailableSpace() {
+        let fractions = Array(repeating: 1.0 / 8.0, count: 8)
+        let spacing: CGFloat = 1.5
+        let totalWidth: CGFloat = 20 // 7 * 1.5 = 10.5 spacing -> only 9.5 left (< 8 * 2)
+        let widths = ProfileClearListLogic.segmentWidths(
+            fractions: fractions,
+            totalWidth: totalWidth,
+            spacing: spacing,
+            minWidth: 2
+        )
+        #expect(widths.count == 8)
+        #expect(widths.allSatisfy { $0 > 0 })
+        let totalOccupied = widths.reduce(0, +) + CGFloat(widths.count - 1) * spacing
+        #expect(totalOccupied <= totalWidth)
+    }
+
+    @Test func segmentWidthsIgnoreZeroFractionsAndEmptyInputs() {
+        #expect(ProfileClearListLogic.segmentWidths(fractions: [], totalWidth: 320, spacing: 1.5, minWidth: 2).isEmpty)
+        #expect(ProfileClearListLogic.segmentWidths(fractions: [0.5, 0.5], totalWidth: 0, spacing: 1.5, minWidth: 2) == [0, 0])
+
+        let withZeros = ProfileClearListLogic.segmentWidths(
+            fractions: [0.4, 0, 0.6],
+            totalWidth: 101.5,
+            spacing: 1.5,
+            minWidth: 2
+        )
+        #expect(withZeros.count == 3)
+        #expect(withZeros[1] == 0)
+        #expect(ProfileFixtures.approx(Double(withZeros[0]), 40, tolerance: 1e-6))
+        #expect(ProfileFixtures.approx(Double(withZeros[2]), 60, tolerance: 1e-6))
+    }
+
+    @Test func dxTagLightForegroundMeetsWCAGAA() {
+        let lightDX = ProfileClearListLogic.dxTagForegroundRGB(for: .light)
+        #expect(lightDX == SongRGBColor(hex: 0xB45309))
+        #expect(lightDX.contrastRatio(with: .white) >= 4.5)
+        let orange = SongRGBColor(red255: 255, green255: 149, blue255: 0)
+        let tintBg = SongRGBColor(
+            r: 0.88 + 0.12 * orange.r,
+            g: 0.88 + 0.12 * orange.g,
+            b: 0.88 + 0.12 * orange.b
+        )
+        #expect(lightDX.contrastRatio(with: tintBg) >= 4.5)
     }
 }
 
