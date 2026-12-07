@@ -12,20 +12,26 @@ struct SongListFilterView: View {
     @Environment(\.dismiss) private var dismiss
 
     @ObservedObject var user: CFQNUser
-    @Binding var selection: SongListFilterOptions
-    @Binding var showFilterView: Bool
-    private let matchCountProvider: ((SongListFilterOptions) -> Int)?
+
+    /// Edits go to the draft only. The list behind the sheet changes when "显示 N 首" applies it;
+    /// cancelling or swiping the sheet away discards it.
+    @State private var draft: SongListFilterOptions
+    @State private var matchedCount: Int = 0
+    @State private var countMemo = SongListMatchCountMemo()
+
+    private let matchCountProvider: (SongListFilterOptions) -> Int
+    private let onApply: (SongListFilterOptions) -> Void
 
     init(
         user: CFQNUser,
-        selection: Binding<SongListFilterOptions>,
-        showFilterView: Binding<Bool>,
-        matchCountProvider: ((SongListFilterOptions) -> Int)? = nil
+        initialOptions: SongListFilterOptions,
+        matchCountProvider: @escaping (SongListFilterOptions) -> Int,
+        onApply: @escaping (SongListFilterOptions) -> Void
     ) {
         self.user = user
-        self._selection = selection
-        self._showFilterView = showFilterView
+        self._draft = State(initialValue: initialOptions)
         self.matchCountProvider = matchCountProvider
+        self.onApply = onApply
     }
 
     private var isMaimai: Bool {
@@ -82,47 +88,7 @@ struct SongListFilterView: View {
     }
 
     private var hasActiveFilters: Bool {
-        SongListLogic.activeFilterCount(option: selection, isMaimai: isMaimai) > 0
-    }
-
-    private var matchedCount: Int {
-        if let matchCountProvider {
-            return matchCountProvider(selection)
-        }
-        if isMaimai {
-            let played = user.maimai.best.compactMap { entry -> Int? in
-                let id = entry.associatedSong?.musicId ?? entry.musicId
-                return id > 0 ? id : nil
-            }
-            let ctx = SongListFilter.MaimaiContext(
-                option: selection,
-                favList: user.remoteOptions.maimaiFavList,
-                playedIds: played,
-                versionList: user.data.maimai.versionList,
-                genreList: user.data.maimai.genreList
-            )
-            return SongListFilter.maimai(
-                songs: user.data.maimai.songlist,
-                option: selection,
-                searchText: "",
-                context: ctx
-            ).count
-        } else {
-            let played = user.chunithm.best.compactMap { entry -> Int? in
-                let id = entry.associatedSong?.musicID ?? entry.musicId
-                return id > 0 ? id : nil
-            }
-            let ctx = SongListFilter.ChunithmContext(
-                favList: user.remoteOptions.chunithmFavList,
-                playedIds: played
-            )
-            return SongListFilter.chunithm(
-                songs: user.data.chunithm.musics,
-                option: selection,
-                searchText: "",
-                context: ctx
-            ).count
-        }
+        SongListLogic.activeFilterCount(option: draft, isMaimai: isMaimai) > 0
     }
 
     var body: some View {
@@ -131,19 +97,19 @@ struct SongListFilterView: View {
                 facetSection(
                     title: "等级",
                     options: levelOptions,
-                    selections: $selection.levelSelection
+                    selections: $draft.levelSelection
                 )
 
                 facetSection(
                     title: "分类",
                     options: genreOptions,
-                    selections: $selection.genreSelection
+                    selections: $draft.genreSelection
                 )
 
                 facetSection(
                     title: "收录版本",
                     options: versionOptions,
-                    selections: $selection.versionSelection
+                    selections: $draft.versionSelection
                 )
 
                 sortSection
@@ -156,26 +122,28 @@ struct SongListFilterView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
+                    Button("取消") {
+                        dismiss()
+                    }
+                }
+                ToolbarItem(placement: .topBarTrailing) {
                     Button("重置", role: .destructive) {
                         reset()
                     }
                     .foregroundStyle(hasActiveFilters ? Color.red : Color.secondary)
                     .disabled(!hasActiveFilters)
                 }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("完成") {
-                        closeSheet()
-                    }
-                    .fontWeight(.semibold)
-                }
             }
             .safeAreaInset(edge: .bottom) {
                 bottomApplyBar
             }
         }
+        .onChange(of: draft, initial: true) { _, newValue in
+            matchedCount = countMemo.count(for: newValue, compute: matchCountProvider)
+        }
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
-        .sensoryFeedback(.selection, trigger: selection)
+        .sensoryFeedback(.selection, trigger: draft)
     }
 
     // MARK: - Facet Chip Sections
@@ -238,29 +206,15 @@ struct SongListFilterView: View {
 
     private var sortSection: some View {
         Section {
-            Toggle("启用排序", isOn: $selection.sortEnabled)
+            Toggle("启用排序", isOn: $draft.sortEnabled)
 
-            if selection.sortEnabled {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("排序依据")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.secondary)
-
-                    Picker("排序依据", selection: $selection.sortBy) {
-                        ForEach(CFQSortKey.allCases) { key in
-                            Text(key.rawValue).tag(key)
-                        }
-                    }
-                    .pickerStyle(.segmented)
-                }
-                .padding(.vertical, 4)
-
+            if draft.sortEnabled {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("排序方向")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.secondary)
 
-                    Picker("排序方向", selection: $selection.sortOrientation) {
+                    Picker("排序方向", selection: $draft.sortOrientation) {
                         Text(CFQSortMethod.descent.rawValue).tag(CFQSortMethod.descent)
                         Text(CFQSortMethod.ascent.rawValue).tag(CFQSortMethod.ascent)
                         Text(CFQSortMethod.random.rawValue).tag(CFQSortMethod.random)
@@ -269,15 +223,32 @@ struct SongListFilterView: View {
                 }
                 .padding(.vertical, 4)
 
-                if selection.sortBy != .bpm {
+                // Shuffle ignores the key and target chart, so those controls collapse.
+                if draft.sortOrientation != .random {
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("目标难度")
+                        Text("排序依据")
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(.secondary)
 
-                        difficultyPickerRow
+                        Picker("排序依据", selection: $draft.sortBy) {
+                            ForEach(CFQSortKey.allCases) { key in
+                                Text(key.rawValue).tag(key)
+                            }
+                        }
+                        .pickerStyle(.segmented)
                     }
                     .padding(.vertical, 4)
+
+                    if draft.sortBy != .bpm {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("目标难度")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(.secondary)
+
+                            difficultyPickerRow
+                        }
+                        .padding(.vertical, 4)
+                    }
                 }
             }
         } header: {
@@ -290,12 +261,12 @@ struct SongListFilterView: View {
     private var difficultyPickerRow: some View {
         HStack(spacing: 6) {
             ForEach(Array(shortDifficultyNames.enumerated()), id: \.offset) { index, shortName in
-                let isSelected = selection.sortDifficulty == index
+                let isSelected = draft.sortDifficulty == index
                 let baseColor = theme.difficultyColor(for: index)
                 let shape = RoundedRectangle(cornerRadius: 9, style: .continuous)
 
                 Button {
-                    selection.sortDifficulty = index
+                    draft.sortDifficulty = index
                 } label: {
                     Text(shortName)
                         .font(.caption.weight(.bold))
@@ -329,19 +300,21 @@ struct SongListFilterView: View {
 
     private var displayOptionsSection: some View {
         Section {
-            Toggle("隐藏未游玩歌曲", isOn: $selection.hideNotPlayed)
+            Toggle("隐藏未游玩歌曲", isOn: $draft.hideNotPlayed)
 
             if isMaimai {
-                Toggle("隐藏宴会场谱面", isOn: $selection.hideUtage)
+                Toggle("隐藏宴会场谱面", isOn: $draft.hideUtage)
             } else {
-                Toggle("隐藏 World's End 谱面", isOn: $selection.hideWorldsEnd)
+                Toggle("隐藏 World's End 谱面", isOn: $draft.hideWorldsEnd)
             }
 
-            Toggle("仅显示喜爱歌曲", isOn: $selection.onlyShowLoved)
+            Toggle("仅显示喜爱歌曲", isOn: $draft.onlyShowLoved)
         } header: {
             Text("显示选项")
                 .font(.footnote.weight(.semibold))
                 .textCase(nil)
+        } footer: {
+            Text(isMaimai ? "宴会场谱面默认隐藏，可在此显示" : "World's End 谱面默认隐藏，可在此显示")
         }
     }
 
@@ -351,7 +324,7 @@ struct SongListFilterView: View {
         VStack(spacing: 0) {
             Divider()
             Button {
-                closeSheet()
+                applyAndClose()
             } label: {
                 Text("显示 \(matchedCount) 首匹配曲目")
                     .font(.subheadline.weight(.semibold).monospacedDigit())
@@ -388,13 +361,13 @@ struct SongListFilterView: View {
         return CFQChunithmSortDifficulty.allCases[orNil: index]?.rawValue ?? "Master"
     }
 
-    private func closeSheet() {
-        showFilterView = false
+    private func applyAndClose() {
+        onApply(draft)
         dismiss()
     }
 
     func reset() {
-        selection = SongListFilterOptions()
+        draft = SongListFilterOptions()
     }
 }
 

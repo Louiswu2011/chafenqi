@@ -153,46 +153,56 @@ final class SongListRedesignTests: XCTestCase {
         XCTAssertEqual(SongListLogic.activeFilterCount(option: chuOpt, isMaimai: false), 1)
     }
 
-    // MARK: - 3. Quick Sort Toggle & Sort Chip Labels
+    // MARK: - 3. Sort Presets & Sort Chip Labels
 
-    func testQuickMasterConstantSortToggleAndLabels() {
+    func testSortPresetsKeepTargetDifficultyAndLabels() {
         var opt = SongListFilterOptions()
+        XCTAssertEqual(opt.sortDifficulty, 3, "default target difficulty is Master")
         XCTAssertEqual(SongListLogic.sortChipLabel(option: opt, isMaimai: true), "排序")
+        XCTAssertNil(SongListLogic.currentPreset(of: opt))
 
-        // First tap when sort disabled: enables MAS constant descent and returns true
-        let toggled = SongListLogic.toggleQuickMasterConstantSort(option: &opt)
-        XCTAssertTrue(toggled)
+        // Presets enable sorting, descending, and never touch the target difficulty.
+        opt.sortDifficulty = 4
+        SongListLogic.apply(preset: .constant, to: &opt)
         XCTAssertTrue(opt.sortEnabled)
         XCTAssertEqual(opt.sortBy, .constant)
         XCTAssertEqual(opt.sortOrientation, .descent)
-        XCTAssertEqual(opt.sortDifficulty, 3)
-        XCTAssertEqual(SongListLogic.sortChipLabel(option: opt, isMaimai: true), "MAS 定数↓")
-        XCTAssertEqual(SongListLogic.sortChipLabel(option: opt, isMaimai: false), "MAS 定数↓")
+        XCTAssertEqual(opt.sortDifficulty, 4)
+        XCTAssertEqual(SongListLogic.currentPreset(of: opt), .constant)
+        XCTAssertEqual(SongListLogic.sortChipLabel(option: opt, isMaimai: true), "Re:M 定数↓")
+        XCTAssertEqual(SongListLogic.sortChipLabel(option: opt, isMaimai: false), "ULT 定数↓")
 
-        // Second tap when already enabled: keeps state and returns false (caller opens sheet)
-        let secondTap = SongListLogic.toggleQuickMasterConstantSort(option: &opt)
-        XCTAssertFalse(secondTap)
-        XCTAssertTrue(opt.sortEnabled)
+        SongListLogic.apply(preset: .score, to: &opt)
+        XCTAssertEqual(opt.sortBy, .score)
+        SongListLogic.apply(preset: .level, to: &opt)
+        XCTAssertEqual(opt.sortBy, .level)
+        SongListLogic.apply(preset: .bpm, to: &opt)
+        XCTAssertEqual(opt.sortBy, .bpm)
+        XCTAssertEqual(SongListLogic.sortChipLabel(option: opt, isMaimai: true), "BPM ↓")
+
+        SongListLogic.apply(preset: .shuffle, to: &opt)
+        XCTAssertEqual(opt.sortOrientation, .random)
+        XCTAssertTrue(SongListLogic.isShuffleActive(opt))
+        XCTAssertEqual(SongListLogic.currentPreset(of: opt), .shuffle)
+        XCTAssertEqual(SongListLogic.sortChipLabel(option: opt, isMaimai: true), "乱序")
+
+        SongListLogic.disableSort(&opt)
+        XCTAssertFalse(opt.sortEnabled)
+        XCTAssertFalse(SongListLogic.isShuffleActive(opt))
+        XCTAssertEqual(SongListLogic.sortChipLabel(option: opt, isMaimai: true), "排序")
 
         // Other sort configurations
+        opt.sortEnabled = true
         opt.sortDifficulty = 4
         opt.sortBy = .level
         opt.sortOrientation = .ascent
         XCTAssertEqual(SongListLogic.sortChipLabel(option: opt, isMaimai: true), "Re:M 等级↑")
         XCTAssertEqual(SongListLogic.sortChipLabel(option: opt, isMaimai: false), "ULT 等级↑")
+        XCTAssertNil(SongListLogic.currentPreset(of: opt), "ascending is not a menu preset")
 
         opt.sortBy = .score
         opt.sortOrientation = .descent
         XCTAssertEqual(SongListLogic.sortChipLabel(option: opt, isMaimai: false), "ULT 成绩↓")
-
-        opt.sortBy = .bpm
-        opt.sortOrientation = .descent
-        XCTAssertEqual(SongListLogic.sortChipLabel(option: opt, isMaimai: true), "BPM ↓")
-        opt.sortOrientation = .ascent
-        XCTAssertEqual(SongListLogic.sortChipLabel(option: opt, isMaimai: true), "BPM ↑")
-
-        opt.sortOrientation = .random
-        XCTAssertEqual(SongListLogic.sortChipLabel(option: opt, isMaimai: true), "乱序")
     }
 
     // MARK: - 4. Row Metrics, Grade Badges & Highlighted Difficulty
@@ -436,5 +446,150 @@ final class SongListRedesignTests: XCTestCase {
         XCTAssertTrue(SongListSourceChange.needsListRebuild([.scores], onlyShowLoved: false))
         XCTAssertFalse(SongListSourceChange.needsListRebuild([.favorites], onlyShowLoved: false))
         XCTAssertTrue(SongListSourceChange.needsListRebuild([.favorites], onlyShowLoved: true))
+    }
+
+    // MARK: - Batch 5: missing chart vs unplayed, shuffle, hidden special charts, search, count memo
+
+    func testRowMetricDistinguishesMissingChartFromUnplayed() {
+        var opt = SongListFilterOptions()
+        opt.sortEnabled = true
+        opt.sortDifficulty = 4
+        opt.sortBy = .score
+
+        // Chart exists, no score -> muted "未游玩"
+        XCTAssertEqual(
+            SongListLogic.rowMetric(option: opt, bestSummary: nil, constant: 14.5, bpm: 180, chartExists: true),
+            SongListRowMetric(text: "未游玩", isMuted: true)
+        )
+        // Chart missing -> muted "无此难度" instead, for score / constant / level
+        for key in [CFQSortKey.score, .constant, .level] {
+            opt.sortBy = key
+            XCTAssertEqual(
+                SongListLogic.rowMetric(option: opt, bestSummary: nil, constant: 0, bpm: 180, chartExists: false),
+                SongListRowMetric(text: "无此难度", isMuted: true),
+                "\(key)"
+            )
+        }
+        // BPM does not depend on the target chart
+        opt.sortBy = .bpm
+        XCTAssertEqual(
+            SongListLogic.rowMetric(option: opt, bestSummary: nil, constant: 0, bpm: 180, chartExists: false),
+            SongListRowMetric(text: "BPM 180", isMuted: false)
+        )
+    }
+
+    func testChartExistenceHelpers() {
+        let full = makeMaiSong(musicId: 1)
+        let noReMaster = makeMaiSong(musicId: 2, level: ["4", "7+", "11+", "13+"], constants: [4.0, 7.5, 11.8, 13.8])
+        let blankReMaster = makeMaiSong(musicId: 3, level: ["4", "7+", "11+", "13+", " "], constants: [4.0, 7.5, 11.8, 13.8, 0])
+        XCTAssertTrue(SongListFilter.maimaiChartExists(full, levelIndex: 4))
+        XCTAssertFalse(SongListFilter.maimaiChartExists(noReMaster, levelIndex: 4))
+        XCTAssertFalse(SongListFilter.maimaiChartExists(blankReMaster, levelIndex: 4))
+        XCTAssertTrue(SongListFilter.maimaiChartExists(noReMaster, levelIndex: 3))
+
+        let withUltima = makeChuSong(musicId: 1)
+        let noUltima = makeChuSong(musicId: 2, ultimaEnabled: false)
+        XCTAssertTrue(SongListFilter.chunithmChartExists(withUltima, levelIndex: 4))
+        XCTAssertFalse(SongListFilter.chunithmChartExists(noUltima, levelIndex: 4))
+        XCTAssertTrue(SongListFilter.chunithmChartExists(noUltima, levelIndex: 3))
+    }
+
+    func testShuffleDisablesHighlightMetricGradeAndDetailLevel() {
+        let best = SongListBestSummary.maimai(achievements: 100.29, grade: "SSS")
+        var opt = SongListFilterOptions()
+        opt.sortEnabled = true
+        opt.sortBy = .score
+        opt.sortDifficulty = 3
+        opt.sortOrientation = .descent
+        XCTAssertEqual(SongListLogic.highlightedDifficultyIndex(option: opt), 3)
+        XCTAssertEqual(SongListLogic.detailInitialLevelIndex(option: opt, chartExists: true), 3)
+        XCTAssertNil(SongListLogic.detailInitialLevelIndex(option: opt, chartExists: false))
+
+        opt.sortOrientation = .random
+        XCTAssertNil(SongListLogic.highlightedDifficultyIndex(option: opt))
+        XCTAssertNil(SongListLogic.detailInitialLevelIndex(option: opt, chartExists: true))
+        XCTAssertNil(SongListLogic.rowMetric(option: opt, bestSummary: best, constant: 14.1, bpm: 178))
+        XCTAssertNil(SongListLogic.rowGradeBadgeText(option: opt, bestSummary: best))
+    }
+
+    func testHiddenSpecialChartLogic() {
+        var opt = SongListFilterOptions()
+        // Hide switch on (default): 3 extra results would appear when shown.
+        XCTAssertEqual(SongListLogic.hiddenSpecialCount(option: opt, isMaimai: true, resultCount: 0, countWithSpecialShown: 3), 3)
+        XCTAssertEqual(SongListLogic.hiddenSpecialCount(option: opt, isMaimai: false, resultCount: 2, countWithSpecialShown: 5), 3)
+        XCTAssertEqual(SongListLogic.hiddenSpecialCount(option: opt, isMaimai: true, resultCount: 4, countWithSpecialShown: 4), 0)
+        // Hide switch off: nothing is hidden.
+        opt.hideUtage = false
+        XCTAssertEqual(SongListLogic.hiddenSpecialCount(option: opt, isMaimai: true, resultCount: 0, countWithSpecialShown: 3), 0)
+        // The chunithm switch is independent of the maimai one.
+        XCTAssertEqual(SongListLogic.hiddenSpecialCount(option: opt, isMaimai: false, resultCount: 0, countWithSpecialShown: 3), 3)
+
+        var facets = SongListFilterOptions()
+        XCTAssertFalse(SongListLogic.selectionTargetsSpecialCharts(option: facets, isMaimai: true))
+        facets.genreSelection = ["宴会場"]
+        XCTAssertTrue(SongListLogic.selectionTargetsSpecialCharts(option: facets, isMaimai: true))
+        facets.genreSelection = ["宴会场"]
+        XCTAssertTrue(SongListLogic.selectionTargetsSpecialCharts(option: facets, isMaimai: true, utageGenreTitle: nil))
+        facets.genreSelection = ["Utage Title"]
+        XCTAssertFalse(SongListLogic.selectionTargetsSpecialCharts(option: facets, isMaimai: true))
+        XCTAssertTrue(SongListLogic.selectionTargetsSpecialCharts(option: facets, isMaimai: true, utageGenreTitle: "Utage Title"))
+        facets.genreSelection = []
+        facets.levelSelection = ["14?"]
+        XCTAssertTrue(SongListLogic.selectionTargetsSpecialCharts(option: facets, isMaimai: true))
+        facets.levelSelection = ["14"]
+        XCTAssertFalse(SongListLogic.selectionTargetsSpecialCharts(option: facets, isMaimai: true))
+        facets.levelSelection = ["狂 ⭐️3"]
+        XCTAssertTrue(SongListLogic.selectionTargetsSpecialCharts(option: facets, isMaimai: false))
+
+        XCTAssertEqual(SongListLogic.showSpecialChartsActionTitle(isMaimai: true), "显示宴会场谱面")
+        XCTAssertEqual(SongListLogic.showSpecialChartsActionTitle(isMaimai: false), "显示 World's End 谱面")
+        XCTAssertEqual(SongListLogic.hiddenSpecialHeaderText(count: 5, isMaimai: true), "已隐藏 5 首宴会场谱面")
+    }
+
+    func testSearchDebounceHelpers() {
+        XCTAssertEqual(SongListLogic.searchDebounceDelay(for: ""), 0)
+        XCTAssertEqual(SongListLogic.searchDebounceDelay(for: "   "), 0)
+        XCTAssertGreaterThan(SongListLogic.searchDebounceDelay(for: "a"), 0)
+        XCTAssertLessThanOrEqual(SongListLogic.searchDebounceDelay(for: "a"), 250_000_000)
+        XCTAssertGreaterThanOrEqual(SongListLogic.searchDebounceDelay(for: "a"), 200_000_000)
+
+        // Trimmed-equal text must not trigger another full refresh (onSubmit after debounce).
+        XCTAssertFalse(SongListLogic.searchNeedsRefresh(applied: "alpha", new: "alpha"))
+        XCTAssertFalse(SongListLogic.searchNeedsRefresh(applied: "alpha", new: " alpha "))
+        XCTAssertTrue(SongListLogic.searchNeedsRefresh(applied: "alpha", new: "alph"))
+        XCTAssertTrue(SongListLogic.searchNeedsRefresh(applied: "alpha", new: ""))
+    }
+
+    func testMatchCountMemoIgnoresSortOnlyChanges() {
+        var memo = SongListMatchCountMemo()
+        var computeCalls = 0
+        let compute: (SongListFilterOptions) -> Int = { _ in
+            computeCalls += 1
+            return 42
+        }
+
+        var opt = SongListFilterOptions()
+        XCTAssertEqual(memo.count(for: opt, compute: compute), 42)
+        XCTAssertEqual(computeCalls, 1)
+
+        // sort-only changes hit the memo
+        opt.sortEnabled = true
+        opt.sortBy = .bpm
+        opt.sortOrientation = .random
+        opt.sortDifficulty = 1
+        XCTAssertEqual(memo.count(for: opt, compute: compute), 42)
+        XCTAssertEqual(computeCalls, 1)
+
+        // a filter-relevant change recomputes
+        opt.hideNotPlayed = true
+        _ = memo.count(for: opt, compute: compute)
+        XCTAssertEqual(computeCalls, 2)
+
+        memo.invalidate()
+        _ = memo.count(for: opt, compute: compute)
+        XCTAssertEqual(computeCalls, 3)
+
+        var a = SongListFilterOptions(); a.sortBy = .bpm; a.sortEnabled = true
+        XCTAssertEqual(SongListFilter.normalizedForCounting(a), SongListFilter.normalizedForCounting(SongListFilterOptions()))
     }
 }

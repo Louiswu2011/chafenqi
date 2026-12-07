@@ -61,7 +61,7 @@ struct SongListFilterOptions: Equatable, Hashable, Sendable {
     var sortEnabled: Bool = false
     var sortOrientation: CFQSortMethod = .descent
     var sortBy: CFQSortKey = .level
-    var sortDifficulty: Int = 0
+    var sortDifficulty: Int = 3
     
     var hideNotPlayed: Bool = false
     var hideUtage: Bool = true
