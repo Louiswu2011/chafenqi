@@ -43,6 +43,7 @@ struct SongListView: View {
     @State private var chuFavIds: Set<String> = []
     @State private var maiFavIds: Set<String> = []
     @State private var maiDuplicateTitles: Set<String> = []
+    @State private var maiVersionTitleByIndex: [Int: String] = [:]
     /// Filter contexts, rebuilt only when the underlying data version changes (not per keystroke).
     @State private var chuContext: SongListFilter.ChunithmContext?
     @State private var maiContext: SongListFilter.MaimaiContext?
@@ -281,7 +282,8 @@ struct SongListView: View {
                     duplicateTitles: maiDuplicateTitles,
                     filterOption: maiOption,
                     bestScoresByDiff: maiBestMap[entry.musicId] ?? [:],
-                    isLoved: maiFavIds.contains(String(entry.musicId))
+                    isLoved: maiFavIds.contains(String(entry.musicId)),
+                    versionTitle: maiVersionTitleByIndex[entry.basicInfo.version / 100]
                 )
             }
         }
@@ -375,6 +377,10 @@ struct SongListView: View {
         let sortActive = currentOption.sortEnabled
         let facetChips = SongListLogic.activeFacetChips(from: currentOption)
         let currentPreset = SongListLogic.currentPreset(of: currentOption)
+        let availablePresets = SongListLogic.availableSortPresets(
+            for: currentOption,
+            hasScores: isMaimai ? !maiBestMap.isEmpty : !chuBestMap.isEmpty
+        )
 
         return ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 7) {
@@ -438,7 +444,7 @@ struct SongListView: View {
                 .accessibilityAddTraits(playedActive ? [.isSelected] : [])
 
                 Menu {
-                    ForEach(SongListSortPreset.allCases) { preset in
+                    ForEach(availablePresets) { preset in
                         Button {
                             applySortPreset(preset)
                         } label: {
@@ -523,15 +529,7 @@ struct SongListView: View {
     }
 
     private func applySortPreset(_ preset: SongListSortPreset) {
-        let before = currentOption
-        if preset == .shuffle {
-            shuffleSeed = Self.newSeed()
-        }
         updateCurrentOption { SongListLogic.apply(preset: preset, to: &$0) }
-        // Re-picking shuffle changes only the seed, not the options, so refresh by hand.
-        if currentOption == before {
-            refresh()
-        }
     }
 
     private func disableSort() {
@@ -598,6 +596,10 @@ struct SongListView: View {
 
         if kinds.contains(.library) {
             maiDuplicateTitles = SongListFilter.duplicateTitles(in: current.maiSongs)
+            maiVersionTitleByIndex = Dictionary(
+                current.versionList.map { ($0.version / 100, $0.title) },
+                uniquingKeysWith: { first, _ in first }
+            )
         }
         if kinds.contains(.scores) {
             chuBestMap = SongListLogic.buildChunithmBestMap(best: current.chuBest)
@@ -626,7 +628,11 @@ struct SongListView: View {
         chuContext = SongListFilter.ChunithmContext(
             favIds: chuFavIds,
             playedIds: chuPlayed,
-            bestScores: chuBestMap
+            bestScores: chuBestMap,
+            versionList: SongListLogic.chunithmVersionOptions(
+                preferred: user.chunithm.custom.versionList,
+                musics: source.chuMusics
+            )
         )
         maiContext = SongListFilter.MaimaiContext(
             favIds: maiFavIds,

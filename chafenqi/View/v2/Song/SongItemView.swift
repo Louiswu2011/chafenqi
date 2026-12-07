@@ -38,7 +38,8 @@ struct SongItemView: View {
         duplicateTitles: Set<String>? = nil,
         filterOption: SongListFilterOptions = SongListFilterOptions(),
         bestScoresByDiff: [Int: SongListBestSummary]? = nil,
-        isLoved: Bool? = nil
+        isLoved: Bool? = nil,
+        versionTitle: String? = nil
     ) {
         self.user = user
         self.maiSong = maiSong
@@ -83,12 +84,23 @@ struct SongItemView: View {
             }
 
             let constant = song.constants[orNil: filterOption.sortDifficulty] ?? 0.0
+            let resolvedVersionTitle: String?
+            if let versionTitle {
+                resolvedVersionTitle = versionTitle
+            } else if filterOption.sortEnabled, filterOption.sortBy == .release {
+                resolvedVersionTitle = user.data.maimai.versionList.first {
+                    $0.version / 100 == song.basicInfo.version / 100
+                }?.title
+            } else {
+                resolvedVersionTitle = nil
+            }
             self.metric = isSpecial ? nil : SongListLogic.rowMetric(
                 option: filterOption,
                 bestSummary: resolvedBest,
                 constant: constant,
                 bpm: song.basicInfo.bpm,
-                chartExists: chartExists
+                chartExists: chartExists,
+                releaseVersionTitle: resolvedVersionTitle
             )
             self.gradeBadgeText = isSpecial || !chartExists
                 ? nil : SongListLogic.rowGradeBadgeText(option: filterOption, bestSummary: resolvedBest)
@@ -135,7 +147,8 @@ struct SongItemView: View {
                 bestSummary: resolvedBest,
                 constant: constant,
                 bpm: song.bpm,
-                chartExists: chartExists
+                chartExists: chartExists,
+                releaseVersionTitle: versionTitle ?? song.from
             )
             self.gradeBadgeText = isSpecial || !chartExists
                 ? nil : SongListLogic.rowGradeBadgeText(option: filterOption, bestSummary: resolvedBest)

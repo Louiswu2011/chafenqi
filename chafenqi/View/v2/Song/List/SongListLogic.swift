@@ -57,7 +57,7 @@ enum SongListSortPreset: CaseIterable, Identifiable, Sendable {
     case level
     case score
     case bpm
-    case shuffle
+    case release
 
     var id: Self { self }
 
@@ -68,17 +68,17 @@ enum SongListSortPreset: CaseIterable, Identifiable, Sendable {
         case .level: return "等级（高→低）"
         case .score: return "成绩（高→低）"
         case .bpm: return "BPM（高→低）"
-        case .shuffle: return "乱序"
+        case .release: return "发布时间（新→旧）"
         }
     }
 
-    var sortKey: CFQSortKey? {
+    var sortKey: CFQSortKey {
         switch self {
         case .constant: return .constant
         case .level: return .level
         case .score: return .score
         case .bpm: return .bpm
-        case .shuffle: return nil
+        case .release: return .release
         }
     }
 }
@@ -185,6 +185,9 @@ enum SongListLogic {
         if option.sortBy == .bpm {
             return "BPM \(arrow)"
         }
+        if option.sortBy == .release {
+            return "发布时间 \(arrow)"
+        }
         let diffShort = difficultyShortName(for: option.sortDifficulty, isMaimai: isMaimai)
         return "\(diffShort) \(option.sortBy.rawValue)\(arrow)"
     }
@@ -197,10 +200,8 @@ enum SongListLogic {
     /// Applies a quick sort preset. Keeps the currently chosen target difficulty (default Master).
     static func apply(preset: SongListSortPreset, to option: inout SongListFilterOptions) {
         option.sortEnabled = true
-        option.sortOrientation = preset == .shuffle ? .random : .descent
-        if let key = preset.sortKey {
-            option.sortBy = key
-        }
+        option.sortOrientation = .descent
+        option.sortBy = preset.sortKey
     }
 
     static func disableSort(_ option: inout SongListFilterOptions) {
@@ -209,10 +210,24 @@ enum SongListLogic {
 
     /// The preset that matches the current option exactly, if any (used for the menu checkmark).
     static func currentPreset(of option: SongListFilterOptions) -> SongListSortPreset? {
-        guard option.sortEnabled else { return nil }
-        if option.sortOrientation == .random { return .shuffle }
-        guard option.sortOrientation == .descent else { return nil }
+        guard option.sortEnabled, option.sortOrientation == .descent else { return nil }
         return SongListSortPreset.allCases.first { $0.sortKey == option.sortBy }
+    }
+
+    static func availableSortPresets(
+        for option: SongListFilterOptions,
+        hasScores: Bool = true
+    ) -> [SongListSortPreset] {
+        SongListSortPreset.allCases.filter { preset in
+            switch preset {
+            case .level:
+                return option.levelSelection.count != 1
+            case .score:
+                return hasScores
+            case .constant, .bpm, .release:
+                return true
+            }
+        }
     }
 
     static func activeFacetChips(from option: SongListFilterOptions) -> [SongListActiveFacetChip] {
@@ -254,9 +269,12 @@ enum SongListLogic {
 
     // MARK: - Row Display Helpers
 
-    /// Difficulty chip to highlight. Not shown for BPM (not chart-specific) or shuffle (no target chart).
+    /// Difficulty chip to highlight. Not shown for song-level sorts (BPM / release) or shuffle (no target chart).
     static func highlightedDifficultyIndex(option: SongListFilterOptions) -> Int? {
-        guard option.sortEnabled, option.sortBy != .bpm, option.sortOrientation != .random else { return nil }
+        guard option.sortEnabled,
+              option.sortBy != .bpm,
+              option.sortBy != .release,
+              option.sortOrientation != .random else { return nil }
         return option.sortDifficulty
     }
 
@@ -273,13 +291,20 @@ enum SongListLogic {
         bestSummary: SongListBestSummary?,
         constant: Double,
         bpm: Int,
-        chartExists: Bool = true
+        chartExists: Bool = true,
+        releaseVersionTitle: String? = nil
     ) -> SongListRowMetric? {
         guard option.sortEnabled, option.sortOrientation != .random else { return nil }
         switch option.sortBy {
         case .bpm:
             guard bpm > 0 else { return nil }
             return SongListRowMetric(text: "BPM \(bpm)", isMuted: false)
+        case .release:
+            guard let title = releaseVersionTitle,
+                  !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                return nil
+            }
+            return SongListRowMetric(text: title, isMuted: false)
         case .level, .constant, .score:
             guard chartExists else {
                 return SongListRowMetric(text: missingChartMetricText, isMuted: true)

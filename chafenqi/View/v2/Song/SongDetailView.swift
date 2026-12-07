@@ -356,10 +356,6 @@ private struct SongDetailScreen: View {
                         action: returnToOverview
                     )
                 }
-
-                ToolbarItem(placement: .topBarTrailing) {
-                    statsDifficultyMenu
-                }
             } else {
                 ToolbarItem(placement: .principal) {
                     inlineNavTitle
@@ -1204,7 +1200,7 @@ private struct SongDetailScreen: View {
         .accessibilityLabel(Text("更多操作"))
     }
 
-    /// Shared by the header pill and the toolbar button (stats state only).
+    /// Difficulty options menu for the compact header pill (stats state only).
     @ViewBuilder
     private var statsDifficultyMenuItems: some View {
         ForEach(cachedDifficultyOptions) { option in
@@ -1220,21 +1216,6 @@ private struct SongDetailScreen: View {
                 }
             }
         }
-    }
-
-    private var statsDifficultyMenu: some View {
-        Menu {
-            statsDifficultyMenuItems
-        } label: {
-            HeroToolbarCircleLabel(
-                systemName: "list.bullet",
-                tint: theme.primaryColor(for: colorScheme)
-            )
-        }
-        .accessibilityLabel(Text("切换难度"))
-        #if DEBUG
-        .accessibilityIdentifier("songDetail.chartDifficulty")
-        #endif
     }
 
     /// Left-edge swipe returns to Overview from any stats tab (tabs are tap-only, no horizontal paging).

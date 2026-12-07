@@ -180,10 +180,23 @@ final class SongListRedesignTests: XCTestCase {
         XCTAssertEqual(opt.sortBy, .bpm)
         XCTAssertEqual(SongListLogic.sortChipLabel(option: opt, isMaimai: true), "BPM ↓")
 
-        SongListLogic.apply(preset: .shuffle, to: &opt)
-        XCTAssertEqual(opt.sortOrientation, .random)
+        SongListLogic.apply(preset: .release, to: &opt)
+        XCTAssertTrue(opt.sortEnabled)
+        XCTAssertEqual(opt.sortBy, .release)
+        XCTAssertEqual(opt.sortOrientation, .descent)
+        XCTAssertEqual(opt.sortDifficulty, 4)
+        XCTAssertEqual(SongListLogic.currentPreset(of: opt), .release)
+        XCTAssertEqual(SongListLogic.sortChipLabel(option: opt, isMaimai: true), "发布时间 ↓")
+        XCTAssertEqual(SongListLogic.sortChipLabel(option: opt, isMaimai: false), "发布时间 ↓")
+
+        opt.sortOrientation = .ascent
+        XCTAssertEqual(SongListLogic.sortChipLabel(option: opt, isMaimai: true), "发布时间 ↑")
+        XCTAssertNil(SongListLogic.currentPreset(of: opt), "ascending release is not a menu preset")
+
+        // Random orientation configured via filter sheet keeps "乱序" label, nil preset, and reshuffle support.
+        opt.sortOrientation = .random
         XCTAssertTrue(SongListLogic.isShuffleActive(opt))
-        XCTAssertEqual(SongListLogic.currentPreset(of: opt), .shuffle)
+        XCTAssertNil(SongListLogic.currentPreset(of: opt))
         XCTAssertEqual(SongListLogic.sortChipLabel(option: opt, isMaimai: true), "乱序")
 
         SongListLogic.disableSort(&opt)
@@ -203,6 +216,56 @@ final class SongListRedesignTests: XCTestCase {
         opt.sortBy = .score
         opt.sortOrientation = .descent
         XCTAssertEqual(SongListLogic.sortChipLabel(option: opt, isMaimai: false), "ULT 成绩↓")
+    }
+
+    func testAvailableSortPresetsSmartHiding() {
+        XCTAssertFalse(SongListSortPreset.allCases.contains { $0.title == "乱序" })
+        XCTAssertEqual(
+            SongListSortPreset.allCases.map(\.title),
+            ["定数（高→低）", "等级（高→低）", "成绩（高→低）", "BPM（高→低）", "发布时间（新→旧）"]
+        )
+
+        var opt = SongListFilterOptions()
+        XCTAssertEqual(
+            SongListLogic.availableSortPresets(for: opt, hasScores: true),
+            [.constant, .level, .score, .bpm, .release]
+        )
+
+        // Single level hides .level
+        opt.levelSelection = ["14"]
+        XCTAssertEqual(
+            SongListLogic.availableSortPresets(for: opt, hasScores: true),
+            [.constant, .score, .bpm, .release]
+        )
+
+        // Multiple levels keep .level
+        opt.levelSelection = ["13+", "14"]
+        XCTAssertEqual(
+            SongListLogic.availableSortPresets(for: opt, hasScores: true),
+            [.constant, .level, .score, .bpm, .release]
+        )
+
+        // No scores hides .score
+        opt.levelSelection = []
+        XCTAssertEqual(
+            SongListLogic.availableSortPresets(for: opt, hasScores: false),
+            [.constant, .level, .bpm, .release]
+        )
+
+        // Both single level and no scores
+        opt.levelSelection = ["13+"]
+        XCTAssertEqual(
+            SongListLogic.availableSortPresets(for: opt, hasScores: false),
+            [.constant, .bpm, .release]
+        )
+
+        // Single version still keeps .release
+        opt.levelSelection = []
+        opt.versionSelection = ["maimai DX"]
+        XCTAssertEqual(
+            SongListLogic.availableSortPresets(for: opt, hasScores: true),
+            [.constant, .level, .score, .bpm, .release]
+        )
     }
 
     // MARK: - 4. Row Metrics, Grade Badges & Highlighted Difficulty
@@ -240,6 +303,39 @@ final class SongListRedesignTests: XCTestCase {
         XCTAssertEqual(
             SongListLogic.rowMetric(option: opt, bestSummary: best, constant: 14.1, bpm: 178),
             SongListRowMetric(text: "BPM 178", isMuted: false)
+        )
+        XCTAssertNil(SongListLogic.rowGradeBadgeText(option: opt, bestSummary: best))
+
+        // Sort by release -> no highlighted difficulty, shows version title when non-empty, nil otherwise
+        opt.sortBy = .release
+        XCTAssertNil(SongListLogic.highlightedDifficultyIndex(option: opt))
+        XCTAssertEqual(
+            SongListLogic.rowMetric(
+                option: opt,
+                bestSummary: best,
+                constant: 14.1,
+                bpm: 178,
+                releaseVersionTitle: "maimai DX"
+            ),
+            SongListRowMetric(text: "maimai DX", isMuted: false)
+        )
+        XCTAssertNil(
+            SongListLogic.rowMetric(
+                option: opt,
+                bestSummary: best,
+                constant: 14.1,
+                bpm: 178,
+                releaseVersionTitle: nil
+            )
+        )
+        XCTAssertNil(
+            SongListLogic.rowMetric(
+                option: opt,
+                bestSummary: best,
+                constant: 14.1,
+                bpm: 178,
+                releaseVersionTitle: ""
+            )
         )
         XCTAssertNil(SongListLogic.rowGradeBadgeText(option: opt, bestSummary: best))
 
@@ -470,11 +566,23 @@ final class SongListRedesignTests: XCTestCase {
                 "\(key)"
             )
         }
-        // BPM does not depend on the target chart
+        // BPM and release do not depend on the target chart
         opt.sortBy = .bpm
         XCTAssertEqual(
             SongListLogic.rowMetric(option: opt, bestSummary: nil, constant: 0, bpm: 180, chartExists: false),
             SongListRowMetric(text: "BPM 180", isMuted: false)
+        )
+        opt.sortBy = .release
+        XCTAssertEqual(
+            SongListLogic.rowMetric(
+                option: opt,
+                bestSummary: nil,
+                constant: 0,
+                bpm: 180,
+                chartExists: false,
+                releaseVersionTitle: "CHUNITHM NEW"
+            ),
+            SongListRowMetric(text: "CHUNITHM NEW", isMuted: false)
         )
     }
 

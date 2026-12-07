@@ -194,8 +194,10 @@ struct SongListFilterView: View {
             HStack {
                 Text(title)
                 Spacer()
-                Text(selections.wrappedValue.isEmpty ? "全部" : "已选 \(selections.wrappedValue.count) 项")
-                    .foregroundStyle(selections.wrappedValue.isEmpty ? Color.secondary : primaryColor)
+                if !selections.wrappedValue.isEmpty {
+                    Text("已选 \(selections.wrappedValue.count) 项")
+                        .foregroundStyle(primaryColor)
+                }
             }
             .font(.footnote.weight(.semibold))
             .textCase(nil)
@@ -225,21 +227,14 @@ struct SongListFilterView: View {
 
                 // Shuffle ignores the key and target chart, so those controls collapse.
                 if draft.sortOrientation != .random {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("排序依据")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(.secondary)
-
-                        Picker("排序依据", selection: $draft.sortBy) {
-                            ForEach(CFQSortKey.allCases) { key in
-                                Text(key.rawValue).tag(key)
-                            }
+                    Picker("排序依据", selection: $draft.sortBy) {
+                        ForEach(CFQSortKey.allCases) { key in
+                            Text(key.rawValue).tag(key)
                         }
-                        .pickerStyle(.segmented)
                     }
-                    .padding(.vertical, 4)
+                    .pickerStyle(.menu)
 
-                    if draft.sortBy != .bpm {
+                    if draft.sortBy != .bpm && draft.sortBy != .release {
                         VStack(alignment: .leading, spacing: 8) {
                             Text("目标难度")
                                 .font(.caption.weight(.semibold))
@@ -313,8 +308,6 @@ struct SongListFilterView: View {
             Text("显示选项")
                 .font(.footnote.weight(.semibold))
                 .textCase(nil)
-        } footer: {
-            Text(isMaimai ? "宴会场谱面默认隐藏，可在此显示" : "World's End 谱面默认隐藏，可在此显示")
         }
     }
 

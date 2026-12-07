@@ -165,6 +165,22 @@ final class SongListFilterTests: XCTestCase {
             filteredList = filteredList.sorted { a, b in
                 option.sortOrientation == .descent ? a.bpm > b.bpm : a.bpm < b.bpm
             }
+        case .release:
+            let versionOrder = Dictionary(
+                all.map(\.from).filter { !$0.isEmpty }.unique.enumerated().map { ($1, $0) },
+                uniquingKeysWith: { first, _ in first }
+            )
+            filteredList = filteredList.sorted { a, b in
+                guard let va = versionOrder[a.from], let vb = versionOrder[b.from] else {
+                    if versionOrder[a.from] != nil { return true }
+                    if versionOrder[b.from] != nil { return false }
+                    return false
+                }
+                let ka = Double(va) * 100_000 + Double(a.musicID < 8000 ? a.musicID : 0)
+                let kb = Double(vb) * 100_000 + Double(b.musicID < 8000 ? b.musicID : 0)
+                if ka == kb { return false }
+                return option.sortOrientation == .descent ? ka > kb : ka < kb
+            }
         }
         return filteredList
     }
@@ -248,6 +264,13 @@ final class SongListFilterTests: XCTestCase {
             filteredList = filteredList.sorted { a, b in
                 option.sortOrientation == .descent ? a.basicInfo.bpm > b.basicInfo.bpm : a.basicInfo.bpm < b.basicInfo.bpm
             }
+        case .release:
+            filteredList = filteredList.sorted { a, b in
+                if a.basicInfo.version == b.basicInfo.version { return false }
+                return option.sortOrientation == .descent
+                    ? a.basicInfo.version > b.basicInfo.version
+                    : a.basicInfo.version < b.basicInfo.version
+            }
         }
         return filteredList
     }
@@ -277,6 +300,8 @@ final class SongListFilterTests: XCTestCase {
         o { $0.versionSelection = ["not-exist"] }
         o { $0.sortEnabled = true; $0.sortBy = .bpm; $0.sortOrientation = .descent }
         o { $0.sortEnabled = true; $0.sortBy = .bpm; $0.sortOrientation = .ascent; $0.hideUtage = false; $0.hideWorldsEnd = false }
+        o { $0.sortEnabled = true; $0.sortBy = .release; $0.sortOrientation = .descent }
+        o { $0.sortEnabled = true; $0.sortBy = .release; $0.sortOrientation = .ascent; $0.hideUtage = false; $0.hideWorldsEnd = false }
         for d in 0..<5 {
             for orient in [CFQSortMethod.ascent, .descent] {
                 o { $0.sortEnabled = true; $0.sortBy = .level; $0.sortOrientation = orient; $0.sortDifficulty = d }
@@ -624,5 +649,73 @@ final class SongListFilterTests: XCTestCase {
         }
         XCTAssertEqual(chuOrder(3), chuOrder(3))
         XCTAssertNotEqual(chuOrder(3), chuOrder(4))
+    }
+
+    func testReleaseSortingMaimaiAndChunithm() {
+        // Maimai: version descending / ascending, preserving source order on equal version, including Utage when visible.
+        let maiReleaseSongs = [
+            mai(10, "Old A", version: 10000),
+            mai(20, "New A", version: 15000),
+            mai(11, "Old B", version: 10000),
+            mai(30, "Utage Mid", genre: "宴会場", version: 12000, level: ["15?", "", "", "", ""], constants: [0]),
+            mai(21, "New B", version: 15000),
+            mai(40, "Latest", version: 15100)
+        ]
+        let maiCtx = SongListFilter.MaimaiContext(
+            favList: "", playedIds: [],
+            versionList: versionList, genreList: genreList
+        )
+        var maiOpt = SongListFilterOptions()
+        maiOpt.sortEnabled = true
+        maiOpt.sortBy = .release
+        maiOpt.hideUtage = false
+
+        maiOpt.sortOrientation = .descent
+        let maiDesc = SongListFilter.maimai(songs: maiReleaseSongs, option: maiOpt, searchText: "", context: maiCtx).map(\.musicId)
+        XCTAssertEqual(maiDesc, [40, 20, 21, 30, 10, 11])
+
+        maiOpt.sortOrientation = .ascent
+        let maiAsc = SongListFilter.maimai(songs: maiReleaseSongs, option: maiOpt, searchText: "", context: maiCtx).map(\.musicId)
+        XCTAssertEqual(maiAsc, [10, 11, 30, 20, 21, 40])
+
+        // Chunithm: explicit versionList ordering overrides source encounter order; within version sorts by musicID (< 8000), WE = 0.
+        let chuScrambled = [
+            chu(201, "V3 A", from: "v3"),
+            chu(8001, "WE V2 A", from: "v2", levels: ["", "", "", "", ""]),
+            chu(102, "V2 High", from: "v2"),
+            chu(101, "V2 Low", from: "v2"),
+            chu(1, "V1 Low", from: "v1"),
+            chu(2, "V1 High", from: "v1"),
+            chu(8002, "WE V2 B", from: "v2", levels: ["", "", "", "", ""])
+        ]
+        let explicitCtx = SongListFilter.ChunithmContext(
+            favList: "", playedIds: [],
+            versionList: ["v1", "v2", "v3"]
+        )
+        var chuOpt = SongListFilterOptions()
+        chuOpt.sortEnabled = true
+        chuOpt.sortBy = .release
+        chuOpt.hideWorldsEnd = false
+
+        chuOpt.sortOrientation = .descent
+        let chuExplicitDesc = SongListFilter.chunithm(songs: chuScrambled, option: chuOpt, searchText: "", context: explicitCtx).map(\.musicID)
+        XCTAssertEqual(chuExplicitDesc, [201, 102, 101, 8001, 8002, 2, 1])
+
+        chuOpt.sortOrientation = .ascent
+        let chuExplicitAsc = SongListFilter.chunithm(songs: chuScrambled, option: chuOpt, searchText: "", context: explicitCtx).map(\.musicID)
+        XCTAssertEqual(chuExplicitAsc, [1, 2, 8001, 8002, 101, 102, 201])
+
+        // Chunithm: without explicit versionList, falls back to songs.map(\.from).unique order.
+        let defaultCtx = SongListFilter.ChunithmContext(favList: "", playedIds: [])
+        XCTAssertTrue(defaultCtx.versionOrder.isEmpty)
+
+        chuOpt.hideWorldsEnd = true
+        chuOpt.sortOrientation = .descent
+        let chuDefaultDesc = SongListFilter.chunithm(songs: chuSongs, option: chuOpt, searchText: "", context: defaultCtx).map(\.musicID)
+        XCTAssertEqual(chuDefaultDesc, [4, 3, 2, 5, 1])
+
+        chuOpt.sortOrientation = .ascent
+        let chuDefaultAsc = SongListFilter.chunithm(songs: chuSongs, option: chuOpt, searchText: "", context: defaultCtx).map(\.musicID)
+        XCTAssertEqual(chuDefaultAsc, [1, 5, 2, 3, 4])
     }
 }

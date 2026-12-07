@@ -17,6 +17,7 @@ enum CFQSortKey: String, CaseIterable, Identifiable, Hashable, Sendable {
     case constant = "定数"
     case score = "成绩"
     case bpm = "BPM"
+    case release = "发布时间"
 }
 
 enum CFQMaimaiSortDifficulty: String, CaseIterable, Identifiable, Hashable, Sendable {

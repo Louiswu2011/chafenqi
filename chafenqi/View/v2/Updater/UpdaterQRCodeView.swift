@@ -59,15 +59,11 @@ struct UpdaterQRCodeView: View {
                     )
                     .padding(.top, 4)
 
-                    HStack(spacing: 6) {
-                        Image(systemName: "lock.shield")
-                            .font(.caption)
-                        Text("保存到相册后，在微信「扫一扫」右上角从相册选取；也可用另一台设备扫码")
-                            .font(.caption)
-                            .multilineTextAlignment(.center)
-                    }
-                    .foregroundStyle(.secondary)
-                    .padding(.horizontal, 8)
+                    Text("保存到相册后，在微信「扫一扫」右上角从相册选取；也可用另一台设备扫码")
+                        .font(.caption)
+                        .multilineTextAlignment(.center)
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 8)
 
                     VStack(spacing: 10) {
                         Button {

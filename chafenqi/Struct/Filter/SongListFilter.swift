@@ -15,26 +15,39 @@ enum SongListFilter {
         var favIds: Set<String>
         var playedIds: Set<Int>
         var bestScores: [Int: [Int: SongListBestSummary]]
+        var versionOrder: [String: Int]
 
         init(
             favIds: Set<String>,
             playedIds: Set<Int>,
-            bestScores: [Int: [Int: SongListBestSummary]] = [:]
+            bestScores: [Int: [Int: SongListBestSummary]] = [:],
+            versionList: [String] = [],
+            versionOrder: [String: Int]? = nil
         ) {
             self.favIds = favIds
             self.playedIds = playedIds
             self.bestScores = bestScores
+            self.versionOrder = versionOrder ?? Self.buildVersionOrder(from: versionList)
         }
 
         init(
             favList: String,
             playedIds: [Int],
-            bestScores: [Int: [Int: SongListBestSummary]] = [:]
+            bestScores: [Int: [Int: SongListBestSummary]] = [:],
+            versionList: [String] = []
         ) {
             self.init(
                 favIds: SongListLogic.buildFavSet(favList: favList),
                 playedIds: Set(playedIds),
-                bestScores: bestScores
+                bestScores: bestScores,
+                versionList: versionList
+            )
+        }
+
+        static func buildVersionOrder(from versionList: [String]) -> [String: Int] {
+            Dictionary(
+                versionList.enumerated().map { ($1, $0) },
+                uniquingKeysWith: { first, _ in first }
             )
         }
     }
@@ -159,6 +172,15 @@ enum SongListFilter {
             return decorateSort(filteredList, descending: isDescending) { song in
                 (0, Double(song.bpm))
             }
+        case .release:
+            let order = context.versionOrder.isEmpty
+                ? ChunithmContext.buildVersionOrder(from: songs.map(\.from).filter { !$0.isEmpty }.unique)
+                : context.versionOrder
+            return decorateSort(filteredList, descending: isDescending) { song in
+                guard let versionIndex = order[song.from] else { return (0, nil) }
+                let idPart = song.musicID < 8000 ? song.musicID : 0
+                return (0, Double(versionIndex) * 100_000 + Double(idPart))
+            }
         }
     }
 
@@ -201,6 +223,10 @@ enum SongListFilter {
         case .bpm:
             return decorateSort(filteredList, descending: isDescending) { song in
                 (0, Double(song.basicInfo.bpm))
+            }
+        case .release:
+            return decorateSort(filteredList, descending: isDescending) { song in
+                (0, Double(song.basicInfo.version))
             }
         }
     }

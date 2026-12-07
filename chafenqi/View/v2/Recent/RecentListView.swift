@@ -99,74 +99,90 @@ struct RecentListView: View {
     }
 
     var body: some View {
-        Group {
+        List {
             if !hasBuilt {
-                ProgressView()
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else if viewData.totalSourceCount == 0 {
-                ContentUnavailableView(
-                    "暂无游玩记录",
-                    systemImage: "clock.arrow.circlepath",
-                    description: Text("传分后可在此查看你的最近动态")
-                )
-            } else if viewData.sections.isEmpty {
-                ContentUnavailableView {
-                    Label("无匹配记录", systemImage: "magnifyingglass")
-                } description: {
-                    Text("没有符合当前搜索或筛选条件的游玩记录")
-                } actions: {
-                    Button("清除筛选") {
-                        filter.resetAll()
+                Section {
+                    HStack {
+                        Spacer()
+                        ProgressView()
+                        Spacer()
                     }
-                    .buttonStyle(.borderedProminent)
+                    .frame(minHeight: 200)
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+                }
+            } else if viewData.totalSourceCount == 0 {
+                Section {
+                    ContentUnavailableView(
+                        "暂无游玩记录",
+                        systemImage: "clock.arrow.circlepath",
+                        description: Text("传分后可在此查看你的最近动态")
+                    )
+                    .frame(maxWidth: .infinity, minHeight: 320)
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+                }
+            } else if viewData.sections.isEmpty {
+                Section {
+                    ContentUnavailableView {
+                        Label("无匹配记录", systemImage: "magnifyingglass")
+                    } description: {
+                        Text("没有符合当前搜索或筛选条件的游玩记录")
+                    } actions: {
+                        Button("清除筛选") {
+                            filter.resetAll()
+                        }
+                        .buttonStyle(.borderedProminent)
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 320)
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
                 }
             } else {
-                List {
-                    ForEach(viewData.sections) { section in
-                        Section {
-                            ForEach(section.items) { item in
-                                NavigationLink {
-                                    destinationView(for: item.entry)
-                                } label: {
-                                    RecentPlayRowView(item: item, theme: theme)
-                                }
-                            }
-                        } header: {
-                            Text(section.headerText)
-                                .font(.footnote.weight(.semibold))
-                                .foregroundStyle(.secondary)
-                                .textCase(nil)
-                        }
-                    }
-
-                    if viewData.hasMore {
-                        Section {
-                            HStack {
-                                Spacer()
-                                ProgressView()
-                                Spacer()
-                            }
-                            .id(pageToken)
-                            .listRowBackground(Color.clear)
-                            .task(id: pageToken) {
-                                await Task.yield()
-                                guard !Task.isCancelled else { return }
-                                loadMoreIfNeeded()
+                ForEach(viewData.sections) { section in
+                    Section {
+                        ForEach(section.items) { item in
+                            NavigationLink {
+                                destinationView(for: item.entry)
+                            } label: {
+                                RecentPlayRowView(item: item, theme: theme)
                             }
                         }
+                    } header: {
+                        Text(section.headerText)
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                            .textCase(nil)
                     }
                 }
-                .listStyle(.insetGrouped)
-                .refreshable {
-                    await refreshRecords()
+
+                if viewData.hasMore {
+                    Section {
+                        HStack {
+                            Spacer()
+                            ProgressView()
+                            Spacer()
+                        }
+                        .id(pageToken)
+                        .listRowBackground(Color.clear)
+                        .task(id: pageToken) {
+                            await Task.yield()
+                            guard !Task.isCancelled else { return }
+                            loadMoreIfNeeded()
+                        }
+                    }
                 }
             }
+        }
+        .listStyle(.insetGrouped)
+        .refreshable {
+            await refreshRecords()
         }
         .navigationTitle("最近动态")
         .navigationBarTitleDisplayMode(.large)
         .searchable(
             text: $filter.query,
-            placement: .navigationBarDrawer(displayMode: .automatic),
+            placement: .navigationBarDrawer(displayMode: .always),
             prompt: "搜索曲名"
         )
         .toolbar {
