@@ -177,6 +177,13 @@ struct PlayerChunithmInfoView: View {
 
             Section {
                 ProfileEntryLink(
+                    title: "歌曲完成度",
+                    systemName: "chart.pie.fill",
+                    color: SettingsBadgeColor.pink
+                ) {
+                    ProfileClearListView(game: .chunithm, user: user)
+                }
+                ProfileEntryLink(
                     title: "角色",
                     subtitle: info.flatMap { ProfileHomeLogic.currentSubtitle("\($0.charName) · LV \($0.charRank)") },
                     systemName: "person.2.fill",

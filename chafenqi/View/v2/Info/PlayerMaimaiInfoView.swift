@@ -7,18 +7,6 @@
 
 import SwiftUI
 
-let maiRankHex = [
-    Color(hex: 0xf4d941),
-    Color(hex: 0xf6ca3a),
-    Color(hex: 0xf6bc35),
-    Color(hex: 0xf5ad33),
-    Color(hex: 0xf39f32),
-    Color(hex: 0xf09033),
-    Color(hex: 0xec8235),
-    Color(hex: 0xBF682A)
-]
-let maiRankDesc = ["SSS+", "SSS", "SS+", "SS", "S+", "S", "其他"]
-
 struct PlayerMaimaiInfoView: View {
     @ObservedObject var user: CFQNUser
 
@@ -112,7 +100,7 @@ struct PlayerMaimaiInfoView: View {
                     systemName: "chart.pie.fill",
                     color: SettingsBadgeColor.pink
                 ) {
-                    InfoMaimaiClearList(user: user)
+                    ProfileClearListView(game: .maimai, user: user)
                 }
                 ProfileEntryLink(
                     title: "称号",
@@ -285,17 +273,5 @@ struct PlayerMaimaiInfoView: View {
             Image(systemName: "ellipsis.circle")
         }
         .accessibilityLabel("更多操作")
-    }
-}
-
-extension Color {
-    init(hex: UInt, alpha: Double = 1) {
-        self.init(
-            .sRGB,
-            red: Double((hex >> 16) & 0xff) / 255,
-            green: Double((hex >> 08) & 0xff) / 255,
-            blue: Double((hex >> 00) & 0xff) / 255,
-            opacity: alpha
-        )
     }
 }
