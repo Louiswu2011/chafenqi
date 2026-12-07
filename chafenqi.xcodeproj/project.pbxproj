@@ -316,6 +316,8 @@
 		CF020000000000000000000B /* SettingsRedesignTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF020000000000000000000A /* SettingsRedesignTests.swift */; };
 		CF0B020000000000000000A2 /* MaimaiPreviewStorageTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF0B020000000000000000A1 /* MaimaiPreviewStorageTests.swift */; };
 		CF0B010000000000000000A2 /* SettingsBatchBTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF0B010000000000000000A1 /* SettingsBatchBTests.swift */; };
+		CF0300000000000000000002 /* HomeRedesignTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF0300000000000000000001 /* HomeRedesignTests.swift */; };
+		CF0300000000000000000004 /* HomeRedesignLogic.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF0300000000000000000003 /* HomeRedesignLogic.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -650,6 +652,8 @@
 		CF020000000000000000000A /* SettingsRedesignTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsRedesignTests.swift; sourceTree = "<group>"; };
 		CF0B020000000000000000A1 /* MaimaiPreviewStorageTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MaimaiPreviewStorageTests.swift; sourceTree = "<group>"; };
 		CF0B010000000000000000A1 /* SettingsBatchBTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsBatchBTests.swift; sourceTree = "<group>"; };
+		CF0300000000000000000001 /* HomeRedesignTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeRedesignTests.swift; sourceTree = "<group>"; };
+		CF0300000000000000000003 /* HomeRedesignLogic.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeRedesignLogic.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -1113,9 +1117,18 @@
 			path = v2;
 			sourceTree = "<group>";
 		};
+		CF0300000000000000000100 /* Redesign */ = {
+			isa = PBXGroup;
+			children = (
+				CF0300000000000000000003 /* HomeRedesignLogic.swift */,
+			);
+			path = Redesign;
+			sourceTree = "<group>";
+		};
 		BFC860342A06B3F600E3A7CF /* Home */ = {
 			isa = PBXGroup;
 			children = (
+				CF0300000000000000000100 /* Redesign */,
 				BFC860352A06B41000E3A7CF /* HomeNameplate.swift */,
 				BFE0759C2A0781E9005248A6 /* HomeView.swift */,
 				BFE0759E2A07845B005248A6 /* HomeRecent.swift */,
@@ -1337,6 +1350,7 @@
 		BFF353D029681F8E001392E5 /* chafenqiTests */ = {
 			isa = PBXGroup;
 			children = (
+				CF0300000000000000000001 /* HomeRedesignTests.swift */,
 				CF020000000000000000000A /* SettingsRedesignTests.swift */,
 				CF0B020000000000000000A1 /* MaimaiPreviewStorageTests.swift */,
 				CF0B010000000000000000A1 /* SettingsBatchBTests.swift */,
@@ -1861,6 +1875,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				CF0300000000000000000004 /* HomeRedesignLogic.swift in Sources */,
 				CF0200000000000000000009 /* CFQPersistentData+UpdateTime.swift in Sources */,
 				CF0200000000000000000007 /* SettingsChartPreviewView.swift in Sources */,
 				CF0200000000000000000005 /* SettingsLogic.swift in Sources */,
@@ -2056,6 +2071,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				CF0300000000000000000002 /* HomeRedesignTests.swift in Sources */,
 				CF020000000000000000000B /* SettingsRedesignTests.swift in Sources */,
 				CF0B020000000000000000A2 /* MaimaiPreviewStorageTests.swift in Sources */,
 				CF0B010000000000000000A2 /* SettingsBatchBTests.swift in Sources */,
