@@ -15,6 +15,29 @@ struct RecentPlayFilter: Equatable, Sendable {
     var onlyFullComboOrBetter: Bool = false
     var difficultyLevelIndex: Int? = nil
 
+    /// Filter value for World's End records. Their `levelIndex` is 4 (same as Ultima), so the
+    /// filter uses its own value and `matches(chunithm:)` maps WE records to it.
+    static let chunithmWorldsEndIndex = 5
+
+    static let searchPrompt = "搜索曲名、曲师或曲目编号"
+
+    enum EmptyResultAction: Equatable, Sendable {
+        case clearSearch
+        case resetFilters
+    }
+
+    /// Buttons offered when nothing matches: only the conditions that are actually set.
+    var emptyResultActions: [EmptyResultAction] {
+        var actions: [EmptyResultAction] = []
+        if !trimmedQuery.isEmpty { actions.append(.clearSearch) }
+        if isActive { actions.append(.resetFilters) }
+        return actions
+    }
+
+    mutating func clearSearch() {
+        query = ""
+    }
+
     var trimmedQuery: String {
         query.trimmingCharacters(in: .whitespacesAndNewlines)
     }
@@ -53,7 +76,8 @@ struct RecentPlayFilter: Equatable, Sendable {
         }
         return matchesText(
             title: entry.associatedSong?.title ?? "",
-            artist: entry.associatedSong?.basicInfo.artist ?? ""
+            artist: entry.associatedSong?.basicInfo.artist ?? "",
+            musicId: entry.musicId
         )
     }
 
@@ -67,19 +91,33 @@ struct RecentPlayFilter: Equatable, Sendable {
                 return false
             }
         }
-        if let difficultyLevelIndex, entry.levelIndex != difficultyLevelIndex {
-            return false
+        if let difficultyLevelIndex {
+            let entryIndex = CFQData.Chunithm.isWorldsEnd(difficulty: entry.difficulty)
+                ? Self.chunithmWorldsEndIndex
+                : entry.levelIndex
+            if entryIndex != difficultyLevelIndex { return false }
         }
         return matchesText(
             title: entry.associatedSong?.title ?? "",
-            artist: entry.associatedSong?.artist ?? ""
+            artist: entry.associatedSong?.artist ?? "",
+            musicId: entry.musicId
         )
     }
 
-    private func matchesText(title: String, artist: String) -> Bool {
+    private func matchesText(title: String, artist: String, musicId: Int) -> Bool {
         let q = trimmedQuery
         guard !q.isEmpty else { return true }
-        return title.localizedCaseInsensitiveContains(q) || artist.localizedCaseInsensitiveContains(q)
+        if title.localizedCaseInsensitiveContains(q) || artist.localizedCaseInsensitiveContains(q) {
+            return true
+        }
+        // "123" or "#123" matches the music id shown as "曲目 #123".
+        let digits = q.hasPrefix("#")
+            ? String(q.dropFirst()).trimmingCharacters(in: .whitespaces)
+            : q
+        if !digits.isEmpty, digits.allSatisfy(\.isASCII), digits.allSatisfy(\.isNumber), let id = Int(digits) {
+            return id == musicId
+        }
+        return false
     }
 }
 
@@ -95,7 +133,7 @@ struct RecentListRowItem<Entry>: Identifiable {
     let entry: Entry
     let title: String
     let artist: String
-    let coverURL: URL
+    let coverURL: URL?
     let levelIndex: Int
     let difficultyBadgeText: String
     let showDuplicateDXBadge: Bool
@@ -105,6 +143,22 @@ struct RecentListRowItem<Entry>: Identifiable {
     let gradeText: String
     let statusBadgeText: String?
     let statusBadgeStyle: RecentRowStatusStyle
+    /// Both are kept so VoiceOver can read judge and sync/chain even though the row shows one badge.
+    var judgeText: String? = nil
+    var syncText: String? = nil
+
+    var accessibilitySummary: String {
+        var parts = [title]
+        if !artist.isEmpty { parts.append(artist) }
+        parts.append(difficultyBadgeText)
+        if !timeText.isEmpty { parts.append(timeText) }
+        parts.append(scoreText)
+        if isNewRecord { parts.append("新纪录") }
+        if !gradeText.isEmpty { parts.append(gradeText) }
+        if let judgeText { parts.append(judgeText) }
+        if let syncText { parts.append(syncText) }
+        return parts.joined(separator: "，")
+    }
 }
 
 struct RecentSessionSection<Entry>: Identifiable {
@@ -113,8 +167,13 @@ struct RecentSessionSection<Entry>: Identifiable {
     let totalCountInDay: Int
     var items: [RecentListRowItem<Entry>]
 
+    /// Header as of build time. Views use `dynamicHeaderText` so "今天/昨天" follows the clock.
     var headerText: String {
-        "\(title) · \(totalCountInDay) 曲"
+        "\(title) · \(totalCountInDay) 局"
+    }
+
+    func dynamicHeaderText(now: Date, calendar: Calendar = .current) -> String {
+        "\(RecentPlayLogic.sessionDayTitle(for: id, now: now, calendar: calendar)) · \(totalCountInDay) 局"
     }
 }
 
@@ -461,6 +520,20 @@ struct ChunithmRecentJudgeSummary: Equatable, Sendable {
 
 // MARK: - RecentPlayLogic
 
+private final class TimeoutGate: @unchecked Sendable {
+    private let lock = NSLock()
+    private var finished = false
+
+    /// True for the first caller only.
+    func claim() -> Bool {
+        lock.withLock {
+            if finished { return false }
+            finished = true
+            return true
+        }
+    }
+}
+
 enum RecentPlayLogic {
     private static let formatterLock = NSLock()
     private static var timeFormattersByTimeZone: [String: DateFormatter] = [:]
@@ -509,6 +582,10 @@ enum RecentPlayLogic {
     ) -> ChunithmMusicData? {
         if let song = entry.associatedSong {
             return song
+        }
+        // Same rule as the association layer: World's End records never fall back to regular songs.
+        guard !CFQData.Chunithm.shouldSkipAssociation(difficulty: entry.difficulty, musicId: entry.musicId) else {
+            return nil
         }
         return musics.first(where: { $0.musicID == entry.musicId })
     }
@@ -642,6 +719,59 @@ enum RecentPlayLogic {
         }
     }
 
+    // MARK: - Cover Saving, Preview Availability, Timeouts
+
+    /// Toast content for saving a cover to Photos; success only when the system callback had no error.
+    static func coverSaveMessage(error: Error?) -> (isSuccess: Bool, title: String) {
+        error == nil ? (true, "已保存") : (false, "保存失败，请检查相册权限")
+    }
+
+    enum MaimaiPreviewAvailability: Equatable, Sendable {
+        case loading
+        case failed
+        case loaded([Int])
+    }
+
+    enum MaimaiPreviewAction: Equatable, Sendable {
+        /// Availability not known yet: the button shows a spinner and does nothing.
+        case wait
+        /// The availability query failed: tapping retries it.
+        case retry
+        /// The server confirmed there is no chart for this difficulty.
+        case noChart
+        case open
+    }
+
+    static func maimaiPreviewAction(availability: MaimaiPreviewAvailability, levelIndex: Int) -> MaimaiPreviewAction {
+        switch availability {
+        case .loading: return .wait
+        case .failed: return .retry
+        case .loaded(let levels): return levels.contains(levelIndex) ? .open : .noChart
+        }
+    }
+
+    /// Runs `operation` but gives up waiting after `seconds`. The operation is cancelled on timeout,
+    /// and the result is nil even if it ignores cancellation.
+    static func awaitWithTimeout<T: Sendable>(
+        seconds: TimeInterval,
+        operation: @escaping @Sendable () async -> T
+    ) async -> T? {
+        let gate = TimeoutGate()
+        return await withCheckedContinuation { (continuation: CheckedContinuation<T?, Never>) in
+            let work = Task {
+                let value = await operation()
+                if gate.claim() { continuation.resume(returning: value) }
+            }
+            Task {
+                try? await Task.sleep(nanoseconds: UInt64(max(0, seconds) * 1_000_000_000))
+                if gate.claim() {
+                    work.cancel()
+                    continuation.resume(returning: nil)
+                }
+            }
+        }
+    }
+
     static func shareFooterText(nickname: String?, username: String?) -> String {
         let trimmedNickname = nickname?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         if !trimmedNickname.isEmpty {
@@ -767,7 +897,7 @@ enum RecentPlayLogic {
         let option = maimaiDifficultyOption(for: entry)
         let title = entry.associatedSong?.title ?? ""
         let artist = entry.associatedSong?.basicInfo.artist ?? ""
-        let coverID = entry.associatedSong?.coverId ?? 0
+        let coverID = entry.associatedSong?.coverId
         let isDupDX = entry.type.trimmingCharacters(in: .whitespacesAndNewlines).uppercased() == "DX"
             && !title.isEmpty
             && duplicateTitles.contains(title)
@@ -779,7 +909,7 @@ enum RecentPlayLogic {
             entry: wrap(entry),
             title: title.isEmpty ? "曲目 #\(entry.musicId)" : title,
             artist: artist,
-            coverURL: MaimaiDataGrabber.getSongCoverUrl(coverId: coverID),
+            coverURL: coverID.map { MaimaiDataGrabber.getSongCoverUrl(coverId: $0) },
             levelIndex: entry.levelIndex,
             difficultyBadgeText: compactDifficultyText(for: option),
             showDuplicateDXBadge: isDupDX,
@@ -788,7 +918,9 @@ enum RecentPlayLogic {
             isNewRecord: entry.newRecord,
             gradeText: entry.rateString.displayRate,
             statusBadgeText: judgeText ?? syncText,
-            statusBadgeStyle: judgeText != nil ? .judge : .sync
+            statusBadgeStyle: judgeText != nil ? .judge : .sync,
+            judgeText: judgeText,
+            syncText: syncText
         )
     }
 
@@ -802,6 +934,8 @@ enum RecentPlayLogic {
         let title = entry.associatedSong?.title ?? ""
         let artist = entry.associatedSong?.artist ?? ""
         let musicID = entry.associatedSong?.musicID ?? entry.musicId
+        let skipsAssociation = CFQData.Chunithm.shouldSkipAssociation(difficulty: entry.difficulty, musicId: entry.musicId)
+        let hasCover = entry.associatedSong != nil || (musicID > 0 && !skipsAssociation)
         let judgeText = SongDetailLogic.chunithmJudgeBadgeText(from: entry.judgeStatus, compact: true)
         let chainText = SongDetailLogic.chunithmChainBadgeText(from: entry.chainStatus, compact: true)
 
@@ -810,7 +944,7 @@ enum RecentPlayLogic {
             entry: wrap(entry),
             title: title.isEmpty ? "曲目 #\(entry.musicId)" : title,
             artist: artist,
-            coverURL: ChunithmDataGrabber.getSongCoverUrl(musicId: String(musicID)),
+            coverURL: hasCover ? ChunithmDataGrabber.getSongCoverUrl(musicId: String(musicID)) : nil,
             levelIndex: entry.levelIndex,
             difficultyBadgeText: compactDifficultyText(for: option),
             showDuplicateDXBadge: false,
@@ -819,7 +953,9 @@ enum RecentPlayLogic {
             isNewRecord: entry.newRecord,
             gradeText: entry.grade.displayRate,
             statusBadgeText: judgeText ?? chainText,
-            statusBadgeStyle: judgeText != nil ? .judge : .sync
+            statusBadgeStyle: judgeText != nil ? .judge : .sync,
+            judgeText: judgeText,
+            syncText: chainText
         )
     }
 
@@ -994,7 +1130,8 @@ struct RecentDetailModel {
         let musicID = song?.musicID ?? entry.musicId
         var model = RecentDetailModel()
         model.resolvedChuSong = song
-        model.coverURL = musicID > 0 ? ChunithmDataGrabber.getSongCoverUrl(musicId: String(musicID)) : nil
+        let skipsAssociation = CFQData.Chunithm.shouldSkipAssociation(difficulty: entry.difficulty, musicId: entry.musicId)
+        model.coverURL = (song != nil || (musicID > 0 && !skipsAssociation)) ? ChunithmDataGrabber.getSongCoverUrl(musicId: String(musicID)) : nil
         model.songTaskIdentity = song.map { "chu-\($0.musicID)" } ?? "none"
         model.title = song?.title ?? "曲目 #\(entry.musicId)"
         model.artist = song?.artist ?? ""

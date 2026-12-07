@@ -39,7 +39,13 @@ struct RecentDetail: View {
     @State private var model: RecentDetailModel?
 
     @State private var showLoss = false
-    @State private var availablePreviewLevels: [Int]?
+    @State private var previewAvailability: RecentPlayLogic.MaimaiPreviewAvailability = .loading
+    @State private var availabilityRetryToken = 0
+    @State private var chartTask: Task<Void, Never>?
+    @State private var shareTask: Task<Void, Never>?
+    @State private var coverSaveTask: Task<Void, Never>?
+    @State private var coverSaver: ImageSaver?
+    @State private var isSavingCover = false
     @State private var showingMaimaiPreview = false
     @State private var showingUnavailablePreviewAlert = false
     @State private var isLoadingChuChart = false
@@ -136,9 +142,8 @@ struct RecentDetail: View {
         #endif
     }
 
-    private var maimaiPreviewUnavailableForEntry: Bool {
-        guard let entry = maiEntry, let availablePreviewLevels else { return false }
-        return !availablePreviewLevels.contains(entry.levelIndex)
+    private var isWaitingForMaimaiAvailability: Bool {
+        isMaimai && resolvedMaiSong != nil && previewAvailability == .loading
     }
 
     private var shareFooterText: String {
@@ -245,7 +250,7 @@ struct RecentDetail: View {
             }
             Button("取消", role: .cancel) {}
         } message: {
-            Text("服务器暂未收录该难度的动态谱面，是否前往 Bilibili 搜索谱面确认？")
+            Text("服务器确认暂未收录该难度的动态谱面，是否前往 Bilibili 搜索谱面确认？")
         }
         .onAppear {
             buildModelIfNeeded()
@@ -254,8 +259,16 @@ struct RecentDetail: View {
             guard hasEntry, let coverURL else { return }
             await coverLoader.load(url: coverURL)
         }
-        .task(id: songTaskIdentity) {
+        .task(id: "\(songTaskIdentity)#\(availabilityRetryToken)") {
             await loadMaimaiAvailabilityIfNeeded()
+        }
+        .onDisappear {
+            chartTask?.cancel()
+            shareTask?.cancel()
+            coverSaveTask?.cancel()
+            chartTask = nil
+            shareTask = nil
+            coverSaveTask = nil
         }
         .toast(isPresenting: $alertToast.show) {
             alertToast.toast
@@ -282,6 +295,7 @@ struct RecentDetail: View {
                     Button(action: saveCoverToPhotos) {
                         Label("保存到相册", systemImage: "square.and.arrow.down")
                     }
+                    .disabled(isSavingCover)
                 }
             }
 
@@ -375,7 +389,7 @@ struct RecentDetail: View {
 
                     Spacer(minLength: 8)
 
-                    if isLoadingChuChart {
+                    if isLoadingChuChart || isWaitingForMaimaiAvailability {
                         ProgressView()
                             .controlSize(.small)
                     } else {
@@ -389,7 +403,7 @@ struct RecentDetail: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .disabled(isLoadingChuChart)
+            .disabled(isLoadingChuChart || isWaitingForMaimaiAvailability)
 
             if !hideSongInfo {
                 Divider()
@@ -444,26 +458,43 @@ struct RecentDetail: View {
     // MARK: - Actions
 
     private func loadMaimaiAvailabilityIfNeeded() async {
-        availablePreviewLevels = nil
+        previewAvailability = .loading
         guard let song = resolvedMaiSong else { return }
-        if let availability = try? await Self.previewResourceStore.fetchAvailability() {
+        do {
+            let availability = try await Self.previewResourceStore.fetchAvailability()
             guard !Task.isCancelled else { return }
-            availablePreviewLevels = availability.levels(musicId: song.musicId) ?? []
+            previewAvailability = .loaded(availability.levels(musicId: song.musicId) ?? [])
+        } catch {
+            guard !Task.isCancelled else { return }
+            previewAvailability = .failed
         }
     }
 
     private func handleChartPreviewTap() {
         if isMaimai {
-            if maimaiPreviewUnavailableForEntry {
+            guard resolvedMaiSong != nil, let entry = maiEntry else { return }
+            switch RecentPlayLogic.maimaiPreviewAction(availability: previewAvailability, levelIndex: entry.levelIndex) {
+            case .wait:
+                break
+            case .retry:
+                alertToast.toast = AlertToast(
+                    displayMode: .hud,
+                    type: .error(.red),
+                    title: "查询谱面可用性失败",
+                    subTitle: "请检查网络后重试"
+                )
+                availabilityRetryToken += 1
+            case .noChart:
                 showingUnavailablePreviewAlert = true
-            } else if resolvedMaiSong != nil {
+            case .open:
                 showingMaimaiPreview = true
             }
             return
         }
 
-        guard let song = resolvedChuSong, let entry = chuEntry else { return }
-        Task {
+        guard let song = resolvedChuSong, let entry = chuEntry, chartTask == nil else { return }
+        chartTask = Task {
+            defer { chartTask = nil }
             isLoadingChuChart = true
             defer { isLoadingChuChart = false }
             do {
@@ -511,37 +542,68 @@ struct RecentDetail: View {
     }
 
     private func saveCoverToPhotos() {
-        Task {
+        guard !isSavingCover else { return }
+        isSavingCover = true
+        coverSaveTask = Task {
             var resolvedImage = coverLoader.image
             if resolvedImage == nil, let coverURL {
                 resolvedImage = await CoverImageStore.shared.image(for: coverURL)
             }
-            if let image = resolvedImage {
-                UIImageWriteToSavedPhotosAlbum(image, nil, nil, nil)
-                alertToast.toast = AlertToast(
-                    displayMode: .hud,
-                    type: .complete(.green),
-                    title: "保存成功"
-                )
-            } else {
+            guard !Task.isCancelled else {
+                isSavingCover = false
+                return
+            }
+            guard let image = resolvedImage else {
+                isSavingCover = false
                 alertToast.toast = AlertToast(
                     displayMode: .hud,
                     type: .error(.red),
                     title: "封面尚未加载完成"
                 )
+                return
             }
+            // Report only what the photo library callback says.
+            let saver = ImageSaver()
+            coverSaver = saver
+            saver.successHandler = {
+                finishCoverSave(error: nil)
+            }
+            saver.errorHandler = { error in
+                finishCoverSave(error: error)
+            }
+            saver.writeToPhotoAlbum(image: image)
         }
+    }
+
+    private func finishCoverSave(error: Error?) {
+        coverSaver = nil
+        isSavingCover = false
+        let message = RecentPlayLogic.coverSaveMessage(error: error)
+        alertToast.toast = AlertToast(
+            displayMode: .hud,
+            type: message.isSuccess ? .complete(.green) : .error(.red),
+            title: message.title
+        )
     }
 
     @MainActor
     private func shareScoreCard() {
         guard hasEntry, !isPreparingShare else { return }
         isPreparingShare = true
-        Task {
-            defer { isPreparingShare = false }
-            if (coverLoader.image == nil || coverLoader.palette == nil), let coverURL {
-                await coverLoader.load(url: coverURL)
+        shareTask = Task {
+            defer {
+                isPreparingShare = false
+                shareTask = nil
             }
+            if (coverLoader.image == nil || coverLoader.palette == nil), let coverURL {
+                // Do not wait forever on a slow cover; export with the placeholder after 3 seconds.
+                let loader = coverLoader
+                _ = await RecentPlayLogic.awaitWithTimeout(seconds: 3) {
+                    await loader.load(url: coverURL)
+                    return true
+                }
+            }
+            guard !Task.isCancelled else { return }
             let card = RecentShareCardView(
                 title: title,
                 artist: artist,
@@ -566,9 +628,7 @@ struct RecentDetail: View {
             )
             .environment(\.colorScheme, colorScheme)
 
-            let renderer = ImageRenderer(content: card)
-            renderer.scale = 3.0
-            guard let image = renderer.uiImage else {
+            guard let image = RecentShareCardView.renderImage(card) else {
                 alertToast.toast = AlertToast(
                     displayMode: .hud,
                     type: .error(.red),

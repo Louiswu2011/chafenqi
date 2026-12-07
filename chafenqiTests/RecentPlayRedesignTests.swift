@@ -264,9 +264,9 @@ final class RecentPlayRedesignTests: XCTestCase {
         XCTAssertEqual(paged.totalFilteredCount, 5)
         XCTAssertTrue(paged.hasMore)
         XCTAssertEqual(paged.sections.count, 2)
-        XCTAssertEqual(paged.sections[0].headerText, "今天 · 3 曲")
+        XCTAssertEqual(paged.sections[0].headerText, "今天 · 3 局")
         XCTAssertEqual(paged.sections[0].items.count, 3)
-        XCTAssertEqual(paged.sections[1].headerText, "昨天 · 2 曲")
+        XCTAssertEqual(paged.sections[1].headerText, "昨天 · 2 局")
         XCTAssertEqual(paged.sections[1].items.count, 1)
 
         // Unique IDs across all items
@@ -759,5 +759,191 @@ final class RecentPlayRedesignTests: XCTestCase {
         XCTAssertEqual(chuModel.title, "Chu")
         XCTAssertEqual(chuModel.songTaskIdentity, "chu-8001")
         XCTAssertNotNil(chuModel.chunithmJudgeSummary)
+    }
+
+    // MARK: - Batch 6 (RP4 / RP5 / RP7 / RP14 / RP17 / RP20)
+
+    func testSectionHeaderTitleFollowsCurrentDayAfterMidnight() {
+        let built = makeDate(year: 2026, month: 12, day: 6, hour: 23, minute: 50)
+        let ts = Int(makeDate(year: 2026, month: 12, day: 6, hour: 20, minute: 0).timeIntervalSince1970)
+        let entries = [makeMaiEntry(timestamp: ts), makeMaiEntry(timestamp: ts - 60, musicId: 102)]
+        let result = RecentPlayLogic.buildSections(
+            entries: entries, duplicateTitles: [], filter: RecentPlayFilter(),
+            visibleLimit: 30, now: built, calendar: fixedCalendar
+        )
+        let section = result.sections[0]
+        XCTAssertEqual(section.dynamicHeaderText(now: built, calendar: fixedCalendar), "今天 · 2 局")
+        let nextDay = makeDate(year: 2026, month: 12, day: 7, hour: 0, minute: 5)
+        XCTAssertEqual(section.dynamicHeaderText(now: nextDay, calendar: fixedCalendar), "昨天 · 2 局")
+        let later = makeDate(year: 2026, month: 12, day: 9, hour: 8, minute: 0)
+        XCTAssertEqual(section.dynamicHeaderText(now: later, calendar: fixedCalendar), "12 月 6 日 · 2 局")
+    }
+
+    func testChunithmWorldsEndFilterOptionMatchesOnlyWorldsEndRecords() {
+        let we = makeChuEntry(musicId: 8100, difficulty: "worldsend")
+        let ultima = makeChuEntry(musicId: 8001, difficulty: "Ultima")
+        let master = makeChuEntry(musicId: 8001, difficulty: "Master")
+
+        let weFilter = RecentPlayFilter(difficultyLevelIndex: RecentPlayFilter.chunithmWorldsEndIndex)
+        XCTAssertTrue(weFilter.matches(chunithm: we))
+        XCTAssertFalse(weFilter.matches(chunithm: ultima))
+        XCTAssertFalse(weFilter.matches(chunithm: master))
+
+        let ultimaFilter = RecentPlayFilter(difficultyLevelIndex: 4)
+        XCTAssertTrue(ultimaFilter.matches(chunithm: ultima))
+        XCTAssertFalse(ultimaFilter.matches(chunithm: we))
+    }
+
+    func testSearchMatchesArtistAndMusicIdWithoutAssociatedSong() {
+        let song = makeMaiSong(musicId: 101, title: "Daybreak", artist: "Lumina")
+        let associated = makeMaiEntry(musicId: 101, associatedSong: song)
+        let orphan = makeMaiEntry(musicId: 123)
+
+        XCTAssertTrue(RecentPlayFilter(query: "lumina").matches(maimai: associated))
+        XCTAssertFalse(RecentPlayFilter(query: "lumina").matches(maimai: orphan))
+        XCTAssertTrue(RecentPlayFilter(query: "#123").matches(maimai: orphan))
+        XCTAssertTrue(RecentPlayFilter(query: "123").matches(maimai: orphan))
+        XCTAssertTrue(RecentPlayFilter(query: " # 123 ").matches(maimai: orphan))
+        XCTAssertFalse(RecentPlayFilter(query: "124").matches(maimai: orphan))
+        XCTAssertFalse(RecentPlayFilter(query: "#12").matches(maimai: orphan))
+
+        let chuOrphan = makeChuEntry(musicId: 8123)
+        XCTAssertTrue(RecentPlayFilter(query: "#8123").matches(chunithm: chuOrphan))
+        XCTAssertFalse(RecentPlayFilter(query: "#8124").matches(chunithm: chuOrphan))
+        XCTAssertEqual(RecentPlayFilter.searchPrompt, "搜索曲名、曲师或曲目编号")
+    }
+
+    func testEmptyResultActionsDistinguishSearchAndFilters() {
+        XCTAssertEqual(RecentPlayFilter(query: "abc").emptyResultActions, [.clearSearch])
+        XCTAssertEqual(RecentPlayFilter(onlyNewRecord: true).emptyResultActions, [.resetFilters])
+        XCTAssertEqual(RecentPlayFilter(query: "abc", onlyNewRecord: true).emptyResultActions, [.clearSearch, .resetFilters])
+        XCTAssertEqual(RecentPlayFilter().emptyResultActions, [])
+
+        var filter = RecentPlayFilter(query: "abc", onlyNewRecord: true, difficultyLevelIndex: 3)
+        filter.resetFilters()
+        XCTAssertEqual(filter.query, "abc")
+        XCTAssertFalse(filter.isActive)
+        filter.clearSearch()
+        XCTAssertEqual(filter.query, "")
+    }
+
+    func testRowKeepsSyncAndJudgeBothReachableForAccessibility() {
+        let song = makeMaiSong(musicId: 101, title: "Daybreak", artist: "Lumina")
+        let entry = makeMaiEntry(musicId: 101, judgeStatus: "fc", syncStatus: "fsd", associatedSong: song)
+        let result = RecentPlayLogic.buildSections(
+            entries: [entry], duplicateTitles: [], visibleLimit: 30,
+            now: makeDate(year: 2026, month: 12, day: 6), calendar: fixedCalendar
+        )
+        let item = result.sections[0].items[0]
+        XCTAssertEqual(item.statusBadgeText, "FC")
+        XCTAssertEqual(item.statusBadgeStyle, .judge)
+        XCTAssertNotNil(item.syncText)
+        XCTAssertTrue(item.accessibilitySummary.contains("FC"))
+        XCTAssertTrue(item.accessibilitySummary.contains(item.syncText ?? "?"))
+        XCTAssertTrue(item.accessibilitySummary.contains("Daybreak"))
+    }
+
+    func testWorldsEndRecordDoesNotFallBackToRegularSongWithSameID() {
+        let regular = makeChuSong(musicId: 42, title: "Regular 42")
+        let we = makeChuEntry(musicId: 42, difficulty: "worldsend")
+        XCTAssertNil(RecentPlayLogic.resolveAssociatedChunithmSong(for: we, in: [regular]))
+
+        let model = RecentDetailModel.make(chuEntry: we, musics: [regular])
+        XCTAssertNil(model.resolvedChuSong)
+        XCTAssertNil(model.coverURL)
+        XCTAssertEqual(model.title, "曲目 #42")
+        XCTAssertEqual(model.songTaskIdentity, "none")
+
+        let normal = makeChuEntry(musicId: 42, difficulty: "Master")
+        XCTAssertEqual(RecentPlayLogic.resolveAssociatedChunithmSong(for: normal, in: [regular])?.title, "Regular 42")
+
+        // Row of an unassociated WE record: placeholder title and no cover URL.
+        let index = RecentPlayLogic.chunithmIndex(entries: [we], filter: RecentPlayFilter(), calendar: fixedCalendar)
+        let row = RecentPlayLogic.chunithmRow(element: index.elements[0], calendar: fixedCalendar) { $0 }
+        XCTAssertEqual(row.title, "曲目 #42")
+        XCTAssertNil(row.coverURL)
+    }
+
+    // MARK: - Batch 7 (X1 / RP6 / RP8 / RP9 / RP18)
+
+    func testMaimaiRowWithoutAssociatedSongHasNoCoverURL() {
+        let entry = makeMaiEntry(musicId: 321)
+        let index = RecentPlayLogic.maimaiIndex(entries: [entry], filter: RecentPlayFilter(), calendar: fixedCalendar)
+        let row = RecentPlayLogic.maimaiRow(element: index.elements[0], duplicateTitles: [], calendar: fixedCalendar) { $0 }
+        XCTAssertNil(row.coverURL)
+        XCTAssertEqual(row.title, "曲目 #321")
+
+        let song = makeMaiSong(musicId: 101)
+        let withSong = makeMaiEntry(musicId: 101, associatedSong: song)
+        let index2 = RecentPlayLogic.maimaiIndex(entries: [withSong], filter: RecentPlayFilter(), calendar: fixedCalendar)
+        let row2 = RecentPlayLogic.maimaiRow(element: index2.elements[0], duplicateTitles: [], calendar: fixedCalendar) { $0 }
+        XCTAssertNotNil(row2.coverURL)
+
+        let model = RecentDetailModel.make(maiEntry: entry, songList: [])
+        XCTAssertNil(model.coverURL)
+    }
+
+    func testCoverSaveMessageFollowsCallbackResult() {
+        XCTAssertEqual(RecentPlayLogic.coverSaveMessage(error: nil).title, "已保存")
+        XCTAssertTrue(RecentPlayLogic.coverSaveMessage(error: nil).isSuccess)
+        let failed = RecentPlayLogic.coverSaveMessage(error: URLError(.cancelled))
+        XCTAssertFalse(failed.isSuccess)
+        XCTAssertEqual(failed.title, "保存失败，请检查相册权限")
+    }
+
+    func testImageSaverReportsCallbackOutcome() {
+        let saver = ImageSaver()
+        var successes = 0
+        var failures = 0
+        saver.successHandler = { successes += 1 }
+        saver.errorHandler = { _ in failures += 1 }
+        let context = UnsafeRawPointer(bitPattern: 1)!
+        saver.saveCompleted(UIImage(), didFinishSavingWithError: nil, contextInfo: context)
+        saver.saveCompleted(UIImage(), didFinishSavingWithError: URLError(.cancelled), contextInfo: context)
+        XCTAssertEqual(successes, 1)
+        XCTAssertEqual(failures, 1)
+    }
+
+    func testMaimaiPreviewActionDistinguishesLoadingFailureAndMissingChart() {
+        typealias A = RecentPlayLogic.MaimaiPreviewAction
+        XCTAssertEqual(RecentPlayLogic.maimaiPreviewAction(availability: .loading, levelIndex: 3), A.wait)
+        XCTAssertEqual(RecentPlayLogic.maimaiPreviewAction(availability: .failed, levelIndex: 3), A.retry)
+        XCTAssertEqual(RecentPlayLogic.maimaiPreviewAction(availability: .loaded([2, 3]), levelIndex: 3), A.open)
+        XCTAssertEqual(RecentPlayLogic.maimaiPreviewAction(availability: .loaded([2]), levelIndex: 3), A.noChart)
+        XCTAssertEqual(RecentPlayLogic.maimaiPreviewAction(availability: .loaded([]), levelIndex: 0), A.noChart)
+    }
+
+    func testAwaitWithTimeoutReturnsNilForSlowWorkAndValueForFastWork() async {
+        let fast: Int? = await RecentPlayLogic.awaitWithTimeout(seconds: 1) { 7 }
+        XCTAssertEqual(fast, 7)
+        let start = Date()
+        let slow: Int? = await RecentPlayLogic.awaitWithTimeout(seconds: 0.2) {
+            try? await Task.sleep(nanoseconds: 3_000_000_000)
+            return 1
+        }
+        XCTAssertNil(slow)
+        XCTAssertLessThan(Date().timeIntervalSince(start), 2)
+    }
+
+    @MainActor
+    func testShareCardSizeIgnoresSystemDynamicType() {
+        func render(_ size: DynamicTypeSize) -> CGSize? {
+            let card = RecentShareCardView(
+                title: "Daybreak", artist: "Lumina", theme: .maimai,
+                difficultyOption: nil, chartTypeTag: nil, playTimeText: "刚刚",
+                scoreText: "100.8421%", isNewRecord: true, gradeText: "SSS+",
+                judgeBadgeText: "AP", syncBadgeText: nil, clearBadgeText: nil,
+                coverImage: nil, ambientImage: nil, palette: nil,
+                maimaiJudge: nil, maimaiSync: nil, chunithmJudge: nil,
+                footerText: "查分器 chafenqi"
+            )
+            .environment(\.dynamicTypeSize, size)
+            return RecentShareCardView.renderImage(card)?.size
+        }
+        let normal = render(.large)
+        let huge = render(.accessibility3)
+        XCTAssertNotNil(normal)
+        XCTAssertEqual(normal?.width, RecentShareCardView.cardWidth)
+        XCTAssertEqual(normal, huge)
     }
 }

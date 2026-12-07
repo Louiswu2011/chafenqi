@@ -58,6 +58,9 @@ struct RecentListView: View {
     @State private var activeIndex: RecentActiveIndex?
     @State private var viewData = RecentListViewData.empty
     @State private var pageToken = 0
+    /// Clock used for "今天/昨天" headers; refreshed on day change, time zone change and foregrounding.
+    @State private var headerNow = Date()
+    @Environment(\.scenePhase) private var scenePhase
 
     private static let pageSize = 30
 
@@ -94,7 +97,8 @@ struct RecentListView: View {
             (1, "Advanced"),
             (2, "Expert"),
             (3, "Master"),
-            (4, "Ultima")
+            (4, "Ultima"),
+            (RecentPlayFilter.chunithmWorldsEndIndex, "World's End")
         ]
     }
 
@@ -124,19 +128,10 @@ struct RecentListView: View {
                 }
             } else if viewData.sections.isEmpty {
                 Section {
-                    ContentUnavailableView {
-                        Label("无匹配记录", systemImage: "magnifyingglass")
-                    } description: {
-                        Text("没有符合当前搜索或筛选条件的游玩记录")
-                    } actions: {
-                        Button("清除筛选") {
-                            filter.resetAll()
-                        }
-                        .buttonStyle(.borderedProminent)
-                    }
-                    .frame(maxWidth: .infinity, minHeight: 320)
-                    .listRowBackground(Color.clear)
-                    .listRowSeparator(.hidden)
+                    noMatchView
+                        .frame(maxWidth: .infinity, minHeight: 320)
+                        .listRowBackground(Color.clear)
+                        .listRowSeparator(.hidden)
                 }
             } else {
                 ForEach(viewData.sections) { section in
@@ -149,7 +144,7 @@ struct RecentListView: View {
                             }
                         }
                     } header: {
-                        Text(section.headerText)
+                        Text(section.dynamicHeaderText(now: headerNow))
                             .font(.footnote.weight(.semibold))
                             .foregroundStyle(.secondary)
                             .textCase(nil)
@@ -183,7 +178,7 @@ struct RecentListView: View {
         .searchable(
             text: $filter.query,
             placement: .navigationBarDrawer(displayMode: .always),
-            prompt: "搜索曲名"
+            prompt: RecentPlayFilter.searchPrompt
         )
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
@@ -192,6 +187,17 @@ struct RecentListView: View {
         }
         .task {
             buildInitialIfNeeded()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in
+            headerNow = Date()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSNotification.Name.NSSystemTimeZoneDidChange)) { _ in
+            headerNow = Date()
+            // Day boundaries depend on the time zone, so regroup.
+            if hasBuilt { rebuildIndexAndFirstPage() }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { headerNow = Date() }
         }
         .onChange(of: user.currentMode) { _, _ in
             guard hasBuilt else { return }
@@ -209,6 +215,28 @@ struct RecentListView: View {
             alertToast.toast
         }
         .analyticsScreen(name: "recent_list_screen")
+    }
+
+    private var noMatchView: some View {
+        let actions = filter.emptyResultActions
+        return ContentUnavailableView {
+            Label("无匹配记录", systemImage: "magnifyingglass")
+        } description: {
+            Text("没有符合当前搜索或筛选条件的游玩记录")
+        } actions: {
+            if actions.contains(.clearSearch) {
+                Button("清除搜索") {
+                    filter.clearSearch()
+                }
+                .buttonStyle(.borderedProminent)
+            }
+            if actions.contains(.resetFilters) {
+                Button("重置筛选") {
+                    filter.resetFilters()
+                }
+                .buttonStyle(.bordered)
+            }
+        }
     }
 
     private var filterMenu: some View {
@@ -420,7 +448,8 @@ private struct RecentPlayRowView<Entry>: View {
             .fixedSize(horizontal: true, vertical: false)
         }
         .padding(.vertical, 3)
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(item.accessibilitySummary)
     }
 }
 
