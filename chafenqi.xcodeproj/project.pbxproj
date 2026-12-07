@@ -196,6 +196,7 @@
 		CF00D0000000000000000002 /* SongDetailRedesignTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF00D0000000000000000001 /* SongDetailRedesignTests.swift */; };
 		CF00E0000000000000000002 /* RecentPlayRedesignTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF00E0000000000000000001 /* RecentPlayRedesignTests.swift */; };
 		CF0100000000000000000002 /* UpdaterRedesignTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF0100000000000000000001 /* UpdaterRedesignTests.swift */; };
+		CF0100000000000000000012 /* UpdaterAuxTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF0100000000000000000011 /* UpdaterAuxTests.swift */; };
 		CF0100000000000000000004 /* UpdaterLogic.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF0100000000000000000003 /* UpdaterLogic.swift */; };
 		CF00E0000000000000000004 /* RecentPlayLogic.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF00E0000000000000000003 /* RecentPlayLogic.swift */; };
 		CF00E0000000000000000006 /* RecentJudgeCards.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF00E0000000000000000005 /* RecentJudgeCards.swift */; };
@@ -532,6 +533,7 @@
 		CF00D0000000000000000001 /* SongDetailRedesignTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SongDetailRedesignTests.swift; sourceTree = "<group>"; };
 		CF00E0000000000000000001 /* RecentPlayRedesignTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecentPlayRedesignTests.swift; sourceTree = "<group>"; };
 		CF0100000000000000000001 /* UpdaterRedesignTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpdaterRedesignTests.swift; sourceTree = "<group>"; };
+		CF0100000000000000000011 /* UpdaterAuxTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpdaterAuxTests.swift; sourceTree = "<group>"; };
 		CF0100000000000000000003 /* UpdaterLogic.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpdaterLogic.swift; sourceTree = "<group>"; };
 		CF00E0000000000000000003 /* RecentPlayLogic.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecentPlayLogic.swift; sourceTree = "<group>"; };
 		CF00E0000000000000000005 /* RecentJudgeCards.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecentJudgeCards.swift; sourceTree = "<group>"; };
@@ -1340,6 +1342,7 @@
 				CF00E0000000000000000001 /* RecentPlayRedesignTests.swift */,
 				CF00F0000000000000000003 /* SongListRedesignTests.swift */,
 				CF0100000000000000000001 /* UpdaterRedesignTests.swift */,
+				CF0100000000000000000011 /* UpdaterAuxTests.swift */,
 			);
 			path = chafenqiTests;
 			sourceTree = "<group>";
@@ -2037,6 +2040,7 @@
 				CF00E0000000000000000002 /* RecentPlayRedesignTests.swift in Sources */,
 				CF00F0000000000000000004 /* SongListRedesignTests.swift in Sources */,
 				CF0100000000000000000002 /* UpdaterRedesignTests.swift in Sources */,
+				CF0100000000000000000012 /* UpdaterAuxTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

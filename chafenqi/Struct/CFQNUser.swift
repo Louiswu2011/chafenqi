@@ -932,9 +932,9 @@ class CFQNUser: ObservableObject {
         loadPrompt = string
     }
 
-    func testFishToken() async -> Bool {
+    func testFishToken() async -> FishTokenStatus {
         guard !remoteOptions.fishToken.isEmpty else {
-            return true
+            return .unknown
         }
 
         do {
@@ -946,9 +946,9 @@ class CFQNUser: ObservableObject {
             request.setValue("application/json", forHTTPHeaderField: "Accept")
 
             let (_, response) = try await URLSession.shared.data(for: request)
-            return response.statusCode() == 200
+            return FishTokenStatus(statusCode: (response as? HTTPURLResponse)?.statusCode)
         } catch {
-            return false
+            return .unknown
         }
     }
 }

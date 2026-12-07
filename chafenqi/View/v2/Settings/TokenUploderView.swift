@@ -73,10 +73,13 @@ struct TokenUploderView: View {
                     testing = true
                     Task {
                         let result = await user.testFishToken()
-                        if result {
+                        switch result {
+                        case .valid:
                             alertToast.toast = AlertToast(displayMode: .hud, type: .complete(.green), title: "Token有效")
-                        } else {
+                        case .expired:
                             alertToast.toast = AlertToast(displayMode: .hud, type: .error(.red), title: "Token已失效", subTitle: "请重新获取水鱼Token")
+                        case .unknown:
+                            alertToast.toast = AlertToast(displayMode: .hud, type: .error(.yellow), title: "无法检查Token", subTitle: "请检查网络后重试")
                         }
                         testing = false
                     }
