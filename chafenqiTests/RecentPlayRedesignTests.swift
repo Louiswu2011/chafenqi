@@ -264,9 +264,9 @@ final class RecentPlayRedesignTests: XCTestCase {
         XCTAssertEqual(paged.totalFilteredCount, 5)
         XCTAssertTrue(paged.hasMore)
         XCTAssertEqual(paged.sections.count, 2)
-        XCTAssertEqual(paged.sections[0].headerText, "今天 · 3 曲")
+        XCTAssertEqual(paged.sections[0].headerText, "今天 · 3 局")
         XCTAssertEqual(paged.sections[0].items.count, 3)
-        XCTAssertEqual(paged.sections[1].headerText, "昨天 · 2 曲")
+        XCTAssertEqual(paged.sections[1].headerText, "昨天 · 2 局")
         XCTAssertEqual(paged.sections[1].items.count, 1)
 
         // Unique IDs across all items
@@ -759,5 +759,108 @@ final class RecentPlayRedesignTests: XCTestCase {
         XCTAssertEqual(chuModel.title, "Chu")
         XCTAssertEqual(chuModel.songTaskIdentity, "chu-8001")
         XCTAssertNotNil(chuModel.chunithmJudgeSummary)
+    }
+
+    // MARK: - Batch 6 (RP4 / RP5 / RP7 / RP14 / RP17 / RP20)
+
+    func testSectionHeaderTitleFollowsCurrentDayAfterMidnight() {
+        let built = makeDate(year: 2026, month: 12, day: 6, hour: 23, minute: 50)
+        let ts = Int(makeDate(year: 2026, month: 12, day: 6, hour: 20, minute: 0).timeIntervalSince1970)
+        let entries = [makeMaiEntry(timestamp: ts), makeMaiEntry(timestamp: ts - 60, musicId: 102)]
+        let result = RecentPlayLogic.buildSections(
+            entries: entries, duplicateTitles: [], filter: RecentPlayFilter(),
+            visibleLimit: 30, now: built, calendar: fixedCalendar
+        )
+        let section = result.sections[0]
+        XCTAssertEqual(section.dynamicHeaderText(now: built, calendar: fixedCalendar), "今天 · 2 局")
+        let nextDay = makeDate(year: 2026, month: 12, day: 7, hour: 0, minute: 5)
+        XCTAssertEqual(section.dynamicHeaderText(now: nextDay, calendar: fixedCalendar), "昨天 · 2 局")
+        let later = makeDate(year: 2026, month: 12, day: 9, hour: 8, minute: 0)
+        XCTAssertEqual(section.dynamicHeaderText(now: later, calendar: fixedCalendar), "12 月 6 日 · 2 局")
+    }
+
+    func testChunithmWorldsEndFilterOptionMatchesOnlyWorldsEndRecords() {
+        let we = makeChuEntry(musicId: 8100, difficulty: "worldsend")
+        let ultima = makeChuEntry(musicId: 8001, difficulty: "Ultima")
+        let master = makeChuEntry(musicId: 8001, difficulty: "Master")
+
+        let weFilter = RecentPlayFilter(difficultyLevelIndex: RecentPlayFilter.chunithmWorldsEndIndex)
+        XCTAssertTrue(weFilter.matches(chunithm: we))
+        XCTAssertFalse(weFilter.matches(chunithm: ultima))
+        XCTAssertFalse(weFilter.matches(chunithm: master))
+
+        let ultimaFilter = RecentPlayFilter(difficultyLevelIndex: 4)
+        XCTAssertTrue(ultimaFilter.matches(chunithm: ultima))
+        XCTAssertFalse(ultimaFilter.matches(chunithm: we))
+    }
+
+    func testSearchMatchesArtistAndMusicIdWithoutAssociatedSong() {
+        let song = makeMaiSong(musicId: 101, title: "Daybreak", artist: "Lumina")
+        let associated = makeMaiEntry(musicId: 101, associatedSong: song)
+        let orphan = makeMaiEntry(musicId: 123)
+
+        XCTAssertTrue(RecentPlayFilter(query: "lumina").matches(maimai: associated))
+        XCTAssertFalse(RecentPlayFilter(query: "lumina").matches(maimai: orphan))
+        XCTAssertTrue(RecentPlayFilter(query: "#123").matches(maimai: orphan))
+        XCTAssertTrue(RecentPlayFilter(query: "123").matches(maimai: orphan))
+        XCTAssertTrue(RecentPlayFilter(query: " # 123 ").matches(maimai: orphan))
+        XCTAssertFalse(RecentPlayFilter(query: "124").matches(maimai: orphan))
+        XCTAssertFalse(RecentPlayFilter(query: "#12").matches(maimai: orphan))
+
+        let chuOrphan = makeChuEntry(musicId: 8123)
+        XCTAssertTrue(RecentPlayFilter(query: "#8123").matches(chunithm: chuOrphan))
+        XCTAssertFalse(RecentPlayFilter(query: "#8124").matches(chunithm: chuOrphan))
+        XCTAssertEqual(RecentPlayFilter.searchPrompt, "搜索曲名、曲师或曲目编号")
+    }
+
+    func testEmptyResultActionsDistinguishSearchAndFilters() {
+        XCTAssertEqual(RecentPlayFilter(query: "abc").emptyResultActions, [.clearSearch])
+        XCTAssertEqual(RecentPlayFilter(onlyNewRecord: true).emptyResultActions, [.resetFilters])
+        XCTAssertEqual(RecentPlayFilter(query: "abc", onlyNewRecord: true).emptyResultActions, [.clearSearch, .resetFilters])
+        XCTAssertEqual(RecentPlayFilter().emptyResultActions, [])
+
+        var filter = RecentPlayFilter(query: "abc", onlyNewRecord: true, difficultyLevelIndex: 3)
+        filter.resetFilters()
+        XCTAssertEqual(filter.query, "abc")
+        XCTAssertFalse(filter.isActive)
+        filter.clearSearch()
+        XCTAssertEqual(filter.query, "")
+    }
+
+    func testRowKeepsSyncAndJudgeBothReachableForAccessibility() {
+        let song = makeMaiSong(musicId: 101, title: "Daybreak", artist: "Lumina")
+        let entry = makeMaiEntry(musicId: 101, judgeStatus: "fc", syncStatus: "fsd", associatedSong: song)
+        let result = RecentPlayLogic.buildSections(
+            entries: [entry], duplicateTitles: [], visibleLimit: 30,
+            now: makeDate(year: 2026, month: 12, day: 6), calendar: fixedCalendar
+        )
+        let item = result.sections[0].items[0]
+        XCTAssertEqual(item.statusBadgeText, "FC")
+        XCTAssertEqual(item.statusBadgeStyle, .judge)
+        XCTAssertNotNil(item.syncText)
+        XCTAssertTrue(item.accessibilitySummary.contains("FC"))
+        XCTAssertTrue(item.accessibilitySummary.contains(item.syncText ?? "?"))
+        XCTAssertTrue(item.accessibilitySummary.contains("Daybreak"))
+    }
+
+    func testWorldsEndRecordDoesNotFallBackToRegularSongWithSameID() {
+        let regular = makeChuSong(musicId: 42, title: "Regular 42")
+        let we = makeChuEntry(musicId: 42, difficulty: "worldsend")
+        XCTAssertNil(RecentPlayLogic.resolveAssociatedChunithmSong(for: we, in: [regular]))
+
+        let model = RecentDetailModel.make(chuEntry: we, musics: [regular])
+        XCTAssertNil(model.resolvedChuSong)
+        XCTAssertNil(model.coverURL)
+        XCTAssertEqual(model.title, "曲目 #42")
+        XCTAssertEqual(model.songTaskIdentity, "none")
+
+        let normal = makeChuEntry(musicId: 42, difficulty: "Master")
+        XCTAssertEqual(RecentPlayLogic.resolveAssociatedChunithmSong(for: normal, in: [regular])?.title, "Regular 42")
+
+        // Row of an unassociated WE record: placeholder title and no cover URL.
+        let index = RecentPlayLogic.chunithmIndex(entries: [we], filter: RecentPlayFilter(), calendar: fixedCalendar)
+        let row = RecentPlayLogic.chunithmRow(element: index.elements[0], calendar: fixedCalendar) { $0 }
+        XCTAssertEqual(row.title, "曲目 #42")
+        XCTAssertNil(row.coverURL)
     }
 }
