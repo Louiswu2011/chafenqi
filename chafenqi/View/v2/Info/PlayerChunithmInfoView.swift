@@ -82,34 +82,12 @@ struct PlayerChunithmInfoView: View {
         let charLevel = ProfileChunithmListLogic.characterLevelText(rank: info?.charRank ?? "")
         let avatarURL = currentAvatarURL
 
-        let kpis: [ProfileKPI]
-        let meta: [ProfileMetaItem]
-        if let info {
-            let overpower = ProfileHomeLogic.overpowerText(raw: info.rawOverpower, percent: info.percentOverpower)
-            kpis = [
-                ProfileKPI(
-                    label: "Rating",
-                    value: ProfileHomeLogic.chunithmRatingText(info.rating),
-                    subtitle: ProfileHomeLogic.chunithmMaxRatingSubtitle(info.maxRating)
-                ),
-                ProfileKPI(label: "OVERPOWER", value: overpower.value, subtitle: overpower.percent),
-            ]
-            meta = [
-                ProfileMetaItem(label: "游玩次数", value: ProfileFormat.grouped(info.playCount)),
-                ProfileMetaItem(label: "总游玩谱面数", value: ProfileFormat.grouped(playedCount)),
-            ]
-        } else {
-            kpis = showStats
-                ? [
-                    ProfileKPI(
-                        label: "总游玩谱面数",
-                        value: ProfileFormat.grouped(playedCount),
-                        subtitle: ProfileHomeLogic.catalogSubtitle(total: catalogTotal)
-                    )
-                ]
-                : []
-            meta = []
-        }
+        let heroKPIs = ProfileHomeLogic.chunithmHeroKPIs(
+            info: info,
+            playedCount: playedCount,
+            catalogTotal: catalogTotal,
+            showStats: showStats
+        )
 
         return List {
             Section {
@@ -120,8 +98,7 @@ struct PlayerChunithmInfoView: View {
                     nickname: user.chunithm.nickname.isEmpty ? (info?.nickname ?? "") : user.chunithm.nickname,
                     levelChip: ProfileHomeLogic.levelText(info?.level ?? ""),
                     trophy: ProfileHomeLogic.chunithmCurrentTrophy(name: trophyName, trophies: extra.trophies),
-                    kpis: kpis,
-                    meta: meta,
+                    kpis: heroKPIs,
                     onNameplateTap: currentPlate.flatMap { plate in
                         guard let url = URL(string: plate.url) else { return nil }
                         return {
@@ -179,14 +156,13 @@ struct PlayerChunithmInfoView: View {
                     coinsRow(info: info)
 
                     if ProfileMisc.showsStatues(
-                        ghost: info.ghostStatue, silver: info.silverStatue, gold: info.goldStatue, rainbow: info.rainbowStatue
+                        silver: info.silverStatue, gold: info.goldStatue, rainbow: info.rainbowStatue
                     ) {
                         HStack(alignment: .top, spacing: 12) {
                             SettingsIconBadge(systemName: "trophy.fill", color: SettingsBadgeColor.indigo)
                             VStack(alignment: .leading, spacing: 6) {
-                                Text("企鹅像")
+                                Text("企鹅雕像")
                                 RecentFlowLayout(spacing: 6, lineSpacing: 6) {
-                                    statueChip("幽灵", count: info.ghostStatue, rarity: .normal)
                                     statueChip("银", count: info.silverStatue, rarity: .silver)
                                     statueChip("金", count: info.goldStatue, rarity: .gold)
                                     statueChip("虹", count: info.rainbowStatue, rarity: .rainbow)

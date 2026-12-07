@@ -336,9 +336,9 @@ struct ProfileMiscTests {
     }
 
     @Test func statuesShowOnlyWhenAnyPositive() {
-        #expect(!ProfileMisc.showsStatues(ghost: 0, silver: 0, gold: 0, rainbow: 0))
-        #expect(ProfileMisc.showsStatues(ghost: 0, silver: 0, gold: 0, rainbow: 1))
-        #expect(ProfileMisc.showsStatues(ghost: 3, silver: 2, gold: 1, rainbow: 0))
+        #expect(!ProfileMisc.showsStatues(silver: 0, gold: 0, rainbow: 0))
+        #expect(ProfileMisc.showsStatues(silver: 0, gold: 0, rainbow: 1))
+        #expect(ProfileMisc.showsStatues(silver: 2, gold: 1, rainbow: 0))
     }
 
     private func character(_ name: String, url: String, current: Bool) -> UserMaimaiCharacterEntry {

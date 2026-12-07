@@ -142,8 +142,8 @@ struct ProfileDistributionSection: View {
                     legend
                 }
             } else {
-                HStack(alignment: .top, spacing: 12) {
-                    ring(diameter: 140, centerMaxWidth: 96)
+                HStack(alignment: .center, spacing: 12) {
+                    ring(diameter: 150, centerMaxWidth: 100)
                     legend
                 }
             }
@@ -193,7 +193,7 @@ struct ProfileDistributionSection: View {
     }
 
     private var legend: some View {
-        VStack(spacing: 2) {
+        VStack(spacing: 0) {
             ForEach(slices) { slice in
                 let isSelected = selected == slice.name
                 let interactive = ProfileDistribution.isLegendInteractive(slice)
@@ -269,8 +269,8 @@ struct ProfileDistributionSection: View {
             }
         }
         .padding(.horizontal, 8)
-        .padding(.vertical, 6)
-        .frame(minHeight: 44)
+        .padding(.vertical, dynamicTypeSize.isAccessibilitySize ? 6 : 3)
+        .frame(minHeight: dynamicTypeSize.isAccessibilitySize ? 44 : 28)
         .background(
             RoundedRectangle(cornerRadius: 10, style: .continuous)
                 .fill(isSelected ? theme.softTintColor(for: colorScheme) : Color.clear)

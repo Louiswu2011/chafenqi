@@ -83,32 +83,13 @@ struct PlayerMaimaiInfoView: View {
         )
         let showStats = ProfileHomeLogic.shouldShowClearAndDistribution(availability: availability, catalogTotal: catalogTotal)
 
-        var kpis: [ProfileKPI] = []
-        if let info {
-            kpis.append(
-                ProfileKPI(
-                    label: "Rating",
-                    value: ProfileFormat.grouped(info.rating),
-                    subtitle: ProfileHomeLogic.maimaiMaxRatingSubtitle(info.maxRating)
-                )
-            )
-        }
-        if showStats {
-            kpis.append(
-                ProfileKPI(
-                    label: "总游玩谱面数",
-                    value: ProfileFormat.grouped(counts.rank.reduce(0, +)),
-                    subtitle: ProfileHomeLogic.catalogSubtitle(total: catalogTotal)
-                )
-            )
-        }
-
-        let meta: [ProfileMetaItem] = info.map {
-            [
-                ProfileMetaItem(label: "游玩次数", value: ProfileFormat.grouped($0.playCount)),
-                ProfileMetaItem(label: "总星数", value: ProfileFormat.grouped($0.stars)),
-            ]
-        } ?? []
+        let heroKPIs = ProfileHomeLogic.maimaiHeroKPIs(
+            info: info,
+            playedCount: counts.rank.reduce(0, +),
+            catalogTotal: catalogTotal,
+            showStats: showStats,
+            lastPlayed: user.maimai.recent.map(\.timestamp).max()
+        )
 
         return List {
             Section {
@@ -118,8 +99,7 @@ struct PlayerMaimaiInfoView: View {
                     avatarURL: captain.avatarURL,
                     nickname: user.maimai.nickname.isEmpty ? (info?.nickname ?? "") : user.maimai.nickname,
                     trophy: ProfileHomeLogic.maimaiCurrentTrophy(infoName: info?.trophy ?? "", trophies: extra.trophies),
-                    kpis: kpis,
-                    meta: meta,
+                    kpis: heroKPIs,
                     onNameplateTap: currentPlate.flatMap { plate in
                         guard let url = URL(string: plate.url) else { return nil }
                         return {

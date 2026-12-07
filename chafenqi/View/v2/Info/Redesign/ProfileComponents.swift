@@ -52,6 +52,7 @@ enum ProfileRemoteImagePhase: Equatable {
 struct ProfileRemoteImage: View {
     let url: URL?
     var contentMode: ContentMode = .fill
+    var alignment: Alignment = .center
     var maxPixelSize: Int? = nil
     var loadedImage: Binding<ProfileLoadedImage?>?
     var retryID: Int = 0
@@ -69,6 +70,7 @@ struct ProfileRemoteImage: View {
                 Loaded(
                     url: url,
                     contentMode: contentMode,
+                    alignment: alignment,
                     maxPixelSize: maxPixelSize,
                     loadedImage: loadedImage,
                     phase: phase
@@ -94,12 +96,14 @@ struct ProfileRemoteImage: View {
         @StateObject private var loader: ImageLoader
         let url: URL
         let contentMode: ContentMode
+        let alignment: Alignment
         let loadedImage: Binding<ProfileLoadedImage?>?
         let phase: Binding<ProfileRemoteImagePhase>?
 
         init(
             url: URL,
             contentMode: ContentMode,
+            alignment: Alignment,
             maxPixelSize: Int?,
             loadedImage: Binding<ProfileLoadedImage?>?,
             phase: Binding<ProfileRemoteImagePhase>?
@@ -107,6 +111,7 @@ struct ProfileRemoteImage: View {
             _loader = StateObject(wrappedValue: ImageLoader(url: url, maxPixelSize: maxPixelSize))
             self.url = url
             self.contentMode = contentMode
+            self.alignment = alignment
             self.loadedImage = loadedImage
             self.phase = phase
         }
@@ -119,7 +124,7 @@ struct ProfileRemoteImage: View {
                         .aspectRatio(contentMode: .fit)
                 } else {
                     Color(.tertiarySystemFill)
-                        .overlay {
+                        .overlay(alignment: alignment) {
                             if let image = loader.image {
                                 Image(uiImage: image)
                                     .resizable()
@@ -407,15 +412,10 @@ struct ProfileTrophyPill: View {
 
 // MARK: - Hero card
 
-struct ProfileKPI {
+struct ProfileKPI: Equatable {
     let label: String
     let value: String
     var subtitle: String?
-}
-
-struct ProfileMetaItem {
-    let label: String
-    let value: String
 }
 
 /// Name plate strip + identity row + two KPIs + meta bar (shared by I1 and I7).
@@ -427,7 +427,6 @@ struct ProfileHeroCard: View {
     var levelChip: String?
     var trophy: ProfileHomeLogic.CurrentTrophy?
     let kpis: [ProfileKPI]
-    let meta: [ProfileMetaItem]
     var onNameplateTap: (() -> Void)? = nil
     var onAvatarTap: (() -> Void)? = nil
 
@@ -449,10 +448,6 @@ struct ProfileHeroCard: View {
                 kpiStrip
             }
 
-            if !meta.isEmpty {
-                Divider()
-                metaBar
-            }
         }
         .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
     }
@@ -462,7 +457,7 @@ struct ProfileHeroCard: View {
             .opacity(0.55)
             .aspectRatio(3.85, contentMode: .fit)
             .overlay {
-                ProfileRemoteImage(url: nameplateURL, contentMode: .fit)
+                ProfileRemoteImage(url: nameplateURL, contentMode: .fill, alignment: ProfileHomeLogic.nameplateAlignment(for: game))
             }
             .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             .overlay {
@@ -584,61 +579,23 @@ struct ProfileHeroCard: View {
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                         Text(kpi.value)
-                            .font(.system(.title, design: .rounded).weight(.bold))
+                            .font(.system(.title2, design: .rounded).weight(.bold))
                             .monospacedDigit()
                             .lineLimit(1)
-                            .minimumScaleFactor(0.6)
+                            .minimumScaleFactor(0.5)
                         Text(kpi.subtitle ?? " ")
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
-                            .minimumScaleFactor(0.8)
+                            .minimumScaleFactor(0.7)
                     }
                     .frame(maxWidth: .infinity)
+                    .padding(.horizontal, 4)
                     .padding(.vertical, 12)
                     .accessibilityElement(children: .combine)
                 }
             }
             .fixedSize(horizontal: false, vertical: true)
-        }
-    }
-
-    @ViewBuilder
-    private var metaBar: some View {
-        if dynamicTypeSize.isAccessibilitySize {
-            VStack(alignment: .leading, spacing: 8) {
-                ForEach(Array(meta.enumerated()), id: \.offset) { _, item in
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(item.label)
-                            .foregroundStyle(.secondary)
-                        Text(item.value)
-                            .fontWeight(.semibold)
-                            .monospacedDigit()
-                    }
-                    .font(.footnote)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .accessibilityElement(children: .combine)
-                }
-            }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 12)
-        } else {
-            HStack {
-                ForEach(Array(meta.enumerated()), id: \.offset) { index, item in
-                    if index > 0 { Spacer() }
-                    HStack(spacing: 6) {
-                        Text(item.label)
-                            .foregroundStyle(.secondary)
-                        Text(item.value)
-                            .fontWeight(.semibold)
-                            .monospacedDigit()
-                    }
-                    .font(.footnote)
-                    .accessibilityElement(children: .combine)
-                }
-            }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 11)
         }
     }
 }

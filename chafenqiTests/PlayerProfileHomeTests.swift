@@ -651,3 +651,95 @@ struct ProfileHomePerformanceTests {
         #expect(feedbacks.last?.isSuccess == true)
     }
 }
+
+@Suite("Profile hero KPIs and nameplate")
+struct ProfileHeroKPITests {
+    private func maiInfo() -> UserMaimaiPlayerInfoEntry {
+        UserMaimaiPlayerInfoEntry(
+            timestamp: 1, nickname: "n", trophy: "", rating: 14_500, maxRating: 14_600, stars: 3_210,
+            charUrl: "", gradeUrl: "", playCount: 912, stats: "")
+    }
+
+    private func chuInfo(lastPlayed: Int = 0) -> UserChunithmPlayerInfo {
+        UserChunithmPlayerInfo(
+            timestamp: 1, nickname: "n", level: "99", trophy: "", plate: "", dan: 0, ribbon: 0, rating: 16.25,
+            maxRating: 16.4, rawOverpower: 68_420.5, percentOverpower: 91.2, lastPlayedDate: lastPlayed, friendCode: "",
+            currentGold: 0, totalGold: 0, playCount: 1_234, charName: "", charUrl: "", charRank: "",
+            charExp: 0, charIllust: "", ghostStatue: 0, silverStatue: 0, goldStatue: 0, rainbowStatue: 0)
+    }
+
+    @Test func nameplateAlignmentPerGame() {
+        #expect(ProfileHomeLogic.nameplateAlignment(for: .maimai) == .trailing)
+        #expect(ProfileHomeLogic.nameplateAlignment(for: .chunithm) == .leading)
+    }
+
+    private var calendar: Calendar {
+        var c = Calendar(identifier: .gregorian)
+        c.timeZone = TimeZone(identifier: "UTC")!
+        return c
+    }
+
+    private func ts(_ y: Int, _ m: Int, _ d: Int, _ h: Int = 0, _ min: Int = 0) -> Int {
+        Int(calendar.date(from: DateComponents(year: y, month: m, day: d, hour: h, minute: min))!.timeIntervalSince1970)
+    }
+
+    private var now: Date {
+        Date(timeIntervalSince1970: TimeInterval(ts(2026, 12, 7, 22, 0)))
+    }
+
+    @Test func lastPlayedFormatting() {
+        func text(_ t: Int) -> String { ProfileHomeLogic.lastPlayedSubtitle(timestamp: t, now: now, calendar: calendar) }
+        #expect(text(ts(2026, 12, 7, 21, 30)) == "上次游玩 今天 21:30")
+        #expect(text(ts(2026, 12, 7, 0, 5)) == "上次游玩 今天 00:05")
+        #expect(text(ts(2026, 12, 6, 23, 59)) == "上次游玩 昨天")
+        #expect(text(ts(2026, 12, 3, 10, 0)) == "上次游玩 12/03")
+        #expect(text(ts(2026, 1, 2)) == "上次游玩 01/02")
+        #expect(text(ts(2025, 12, 3)) == "上次游玩 2025/12/03")
+        #expect(text(ts(2026, 12, 8, 3, 0)) == "上次游玩 今天 03:00")
+        #expect(text(0) == "—")
+        #expect(text(-5) == "—")
+    }
+
+    @Test func maimaiKPIsWithInfoAndStats() {
+        let kpis = ProfileHomeLogic.maimaiHeroKPIs(
+            info: maiInfo(), playedCount: 800, catalogTotal: 1_000, showStats: true,
+            lastPlayed: ts(2026, 12, 6, 12), now: now, calendar: calendar)
+        #expect(kpis.map(\.label) == ["Rating", "总游玩谱面数", "游玩次数"])
+        #expect(kpis.map(\.value) == ["14,500", "800", "912"])
+        #expect(kpis.map(\.subtitle) == ["最高 14,600", "全曲库 1,000 谱", "上次游玩 昨天"])
+    }
+
+    @Test func maimaiKPIsWithoutInfo() {
+        let kpis = ProfileHomeLogic.maimaiHeroKPIs(
+            info: nil, playedCount: 800, catalogTotal: 1_000, showStats: true,
+            lastPlayed: nil, now: now, calendar: calendar)
+        #expect(kpis.map(\.label) == ["总游玩谱面数"])
+    }
+
+    @Test func maimaiKPIsHiddenWhenStatsOffAndNoRecent() {
+        let kpis = ProfileHomeLogic.maimaiHeroKPIs(
+            info: maiInfo(), playedCount: 0, catalogTotal: 0, showStats: false,
+            lastPlayed: nil, now: now, calendar: calendar)
+        #expect(kpis.map(\.label) == ["Rating", "游玩次数"])
+        #expect(kpis.last?.subtitle == "—")
+    }
+
+    @Test func chunithmKPIsWithInfo() {
+        let kpis = ProfileHomeLogic.chunithmHeroKPIs(
+            info: chuInfo(lastPlayed: ts(2026, 12, 7, 21, 30)), playedCount: 700, catalogTotal: 900, showStats: true,
+            now: now, calendar: calendar)
+        #expect(kpis.map(\.label) == ["Rating", "OVERPOWER", "游玩次数"])
+        #expect(kpis[1].value == "68420.50")
+        #expect(kpis[1].subtitle == "91.20%")
+        #expect(kpis[2].value == "1,234")
+        #expect(kpis[2].subtitle == "上次游玩 今天 21:30")
+    }
+
+    @Test func chunithmKPIsWithoutInfo() {
+        let on = ProfileHomeLogic.chunithmHeroKPIs(info: nil, playedCount: 700, catalogTotal: 900, showStats: true, now: now, calendar: calendar)
+        #expect(on.map(\.label) == ["总游玩谱面数"])
+        #expect(on[0].subtitle == ProfileHomeLogic.catalogSubtitle(total: 900))
+        let off = ProfileHomeLogic.chunithmHeroKPIs(info: nil, playedCount: 0, catalogTotal: 0, showStats: false, now: now, calendar: calendar)
+        #expect(off.isEmpty)
+    }
+}

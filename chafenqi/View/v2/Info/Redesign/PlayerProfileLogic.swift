@@ -7,6 +7,7 @@
 
 import Foundation
 import CoreGraphics
+import SwiftUI
 
 enum ProfileGame {
     case maimai
@@ -460,8 +461,8 @@ enum ProfileMisc {
         return min(max(fraction, 0), 1)
     }
 
-    static func showsStatues(ghost: Int, silver: Int, gold: Int, rainbow: Int) -> Bool {
-        ghost + silver + gold + rainbow > 0
+    static func showsStatues(silver: Int, gold: Int, rainbow: Int) -> Bool {
+        silver + gold + rainbow > 0
     }
 }
 
@@ -706,6 +707,80 @@ enum ProfileHomeLogic {
 
     static func chunithmRatingText(_ rating: Double) -> String {
         String(format: "%.2f", rating)
+    }
+
+    /// Nameplate strip is cropped to fill: maimai keeps the right side of the frame, chunithm the left side of the plate.
+    static func nameplateAlignment(for game: ProfileGame) -> Alignment {
+        game == .maimai ? .trailing : .leading
+    }
+
+    /// "上次游玩 今天 21:30" / "昨天" / "12/03" / "2025/12/03"; "—" when the timestamp (seconds) is missing.
+    static func lastPlayedSubtitle(timestamp: Int, now: Date = Date(), calendar: Calendar = .current) -> String {
+        guard timestamp > 0 else { return "—" }
+        let date = Date(timeIntervalSince1970: TimeInterval(timestamp))
+        let parts = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: date)
+        let nowParts = calendar.dateComponents([.year], from: now)
+        let dayDelta = calendar.dateComponents(
+            [.day], from: calendar.startOfDay(for: date), to: calendar.startOfDay(for: now)
+        ).day ?? 0
+        let year = parts.year ?? 0, month = parts.month ?? 0, day = parts.day ?? 0
+        if dayDelta <= 0 {
+            return String(format: "上次游玩 今天 %02d:%02d", parts.hour ?? 0, parts.minute ?? 0)
+        }
+        if dayDelta == 1 { return "上次游玩 昨天" }
+        if year == nowParts.year { return String(format: "上次游玩 %02d/%02d", month, day) }
+        return String(format: "上次游玩 %d/%02d/%02d", year, month, day)
+    }
+
+    static func maimaiHeroKPIs(
+        info: UserMaimaiPlayerInfoEntry?,
+        playedCount: Int,
+        catalogTotal: Int,
+        showStats: Bool,
+        lastPlayed: Int?,
+        now: Date = Date(),
+        calendar: Calendar = .current
+    ) -> [ProfileKPI] {
+        var kpis: [ProfileKPI] = []
+        if let info {
+            kpis.append(ProfileKPI(label: "Rating", value: ProfileFormat.grouped(info.rating), subtitle: maimaiMaxRatingSubtitle(info.maxRating)))
+        }
+        if showStats {
+            kpis.append(ProfileKPI(label: "总游玩谱面数", value: ProfileFormat.grouped(playedCount), subtitle: catalogSubtitle(total: catalogTotal)))
+        }
+        if let info {
+            kpis.append(ProfileKPI(
+                label: "游玩次数",
+                value: ProfileFormat.grouped(info.playCount),
+                subtitle: lastPlayedSubtitle(timestamp: lastPlayed ?? 0, now: now, calendar: calendar)
+            ))
+        }
+        return kpis
+    }
+
+    static func chunithmHeroKPIs(
+        info: UserChunithmPlayerInfo?,
+        playedCount: Int,
+        catalogTotal: Int,
+        showStats: Bool,
+        now: Date = Date(),
+        calendar: Calendar = .current
+    ) -> [ProfileKPI] {
+        guard let info else {
+            return showStats
+                ? [ProfileKPI(label: "总游玩谱面数", value: ProfileFormat.grouped(playedCount), subtitle: catalogSubtitle(total: catalogTotal))]
+                : []
+        }
+        let overpower = overpowerText(raw: info.rawOverpower, percent: info.percentOverpower)
+        return [
+            ProfileKPI(label: "Rating", value: chunithmRatingText(info.rating), subtitle: chunithmMaxRatingSubtitle(info.maxRating)),
+            ProfileKPI(label: "OVERPOWER", value: overpower.value, subtitle: overpower.percent),
+            ProfileKPI(
+                label: "游玩次数",
+                value: ProfileFormat.grouped(info.playCount),
+                subtitle: lastPlayedSubtitle(timestamp: info.lastPlayedDate, now: now, calendar: calendar)
+            ),
+        ]
     }
 
     static func maimaiMaxRatingSubtitle(_ maxRating: Int) -> String? {
