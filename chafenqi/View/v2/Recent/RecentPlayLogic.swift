@@ -520,6 +520,20 @@ struct ChunithmRecentJudgeSummary: Equatable, Sendable {
 
 // MARK: - RecentPlayLogic
 
+private final class TimeoutGate: @unchecked Sendable {
+    private let lock = NSLock()
+    private var finished = false
+
+    /// True for the first caller only.
+    func claim() -> Bool {
+        lock.withLock {
+            if finished { return false }
+            finished = true
+            return true
+        }
+    }
+}
+
 enum RecentPlayLogic {
     private static let formatterLock = NSLock()
     private static var timeFormattersByTimeZone: [String: DateFormatter] = [:]
@@ -702,6 +716,59 @@ enum RecentPlayLogic {
             return ("标准", false)
         default:
             return (normalized, false)
+        }
+    }
+
+    // MARK: - Cover Saving, Preview Availability, Timeouts
+
+    /// Toast content for saving a cover to Photos; success only when the system callback had no error.
+    static func coverSaveMessage(error: Error?) -> (isSuccess: Bool, title: String) {
+        error == nil ? (true, "已保存") : (false, "保存失败，请检查相册权限")
+    }
+
+    enum MaimaiPreviewAvailability: Equatable, Sendable {
+        case loading
+        case failed
+        case loaded([Int])
+    }
+
+    enum MaimaiPreviewAction: Equatable, Sendable {
+        /// Availability not known yet: the button shows a spinner and does nothing.
+        case wait
+        /// The availability query failed: tapping retries it.
+        case retry
+        /// The server confirmed there is no chart for this difficulty.
+        case noChart
+        case open
+    }
+
+    static func maimaiPreviewAction(availability: MaimaiPreviewAvailability, levelIndex: Int) -> MaimaiPreviewAction {
+        switch availability {
+        case .loading: return .wait
+        case .failed: return .retry
+        case .loaded(let levels): return levels.contains(levelIndex) ? .open : .noChart
+        }
+    }
+
+    /// Runs `operation` but gives up waiting after `seconds`. The operation is cancelled on timeout,
+    /// and the result is nil even if it ignores cancellation.
+    static func awaitWithTimeout<T: Sendable>(
+        seconds: TimeInterval,
+        operation: @escaping @Sendable () async -> T
+    ) async -> T? {
+        let gate = TimeoutGate()
+        return await withCheckedContinuation { (continuation: CheckedContinuation<T?, Never>) in
+            let work = Task {
+                let value = await operation()
+                if gate.claim() { continuation.resume(returning: value) }
+            }
+            Task {
+                try? await Task.sleep(nanoseconds: UInt64(max(0, seconds) * 1_000_000_000))
+                if gate.claim() {
+                    work.cancel()
+                    continuation.resume(returning: nil)
+                }
+            }
         }
     }
 

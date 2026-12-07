@@ -9,6 +9,7 @@ import SwiftUI
 
 struct SongCoverView: View {
     @Environment(\.colorScheme) var colorScheme
+    @Environment(\.displayScale) private var displayScale
     
     var coverURL: URL?
     var size: CGFloat
@@ -18,10 +19,15 @@ struct SongCoverView: View {
     var diffColor: Color?
     var rainbowStroke = false
     
+    /// Thumbnails (<= 80pt) are decoded at their display size; larger covers use the original.
+    private var thumbnailPixelSize: Int? {
+        size <= 80 ? Int((size * max(displayScale, 1)).rounded(.up)) : nil
+    }
+
     @ViewBuilder
     private var coverContent: some View {
         if let coverURL {
-            AsyncImage(url: coverURL, placeholder: {
+            AsyncImage(url: coverURL, maxPixelSize: thumbnailPixelSize, placeholder: {
                 ProgressView()
             }, image: {
                 Image(uiImage: $0)

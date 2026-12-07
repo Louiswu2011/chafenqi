@@ -863,4 +863,87 @@ final class RecentPlayRedesignTests: XCTestCase {
         XCTAssertEqual(row.title, "曲目 #42")
         XCTAssertNil(row.coverURL)
     }
+
+    // MARK: - Batch 7 (X1 / RP6 / RP8 / RP9 / RP18)
+
+    func testMaimaiRowWithoutAssociatedSongHasNoCoverURL() {
+        let entry = makeMaiEntry(musicId: 321)
+        let index = RecentPlayLogic.maimaiIndex(entries: [entry], filter: RecentPlayFilter(), calendar: fixedCalendar)
+        let row = RecentPlayLogic.maimaiRow(element: index.elements[0], duplicateTitles: [], calendar: fixedCalendar) { $0 }
+        XCTAssertNil(row.coverURL)
+        XCTAssertEqual(row.title, "曲目 #321")
+
+        let song = makeMaiSong(musicId: 101)
+        let withSong = makeMaiEntry(musicId: 101, associatedSong: song)
+        let index2 = RecentPlayLogic.maimaiIndex(entries: [withSong], filter: RecentPlayFilter(), calendar: fixedCalendar)
+        let row2 = RecentPlayLogic.maimaiRow(element: index2.elements[0], duplicateTitles: [], calendar: fixedCalendar) { $0 }
+        XCTAssertNotNil(row2.coverURL)
+
+        let model = RecentDetailModel.make(maiEntry: entry, songList: [])
+        XCTAssertNil(model.coverURL)
+    }
+
+    func testCoverSaveMessageFollowsCallbackResult() {
+        XCTAssertEqual(RecentPlayLogic.coverSaveMessage(error: nil).title, "已保存")
+        XCTAssertTrue(RecentPlayLogic.coverSaveMessage(error: nil).isSuccess)
+        let failed = RecentPlayLogic.coverSaveMessage(error: URLError(.cancelled))
+        XCTAssertFalse(failed.isSuccess)
+        XCTAssertEqual(failed.title, "保存失败，请检查相册权限")
+    }
+
+    func testImageSaverReportsCallbackOutcome() {
+        let saver = ImageSaver()
+        var successes = 0
+        var failures = 0
+        saver.successHandler = { successes += 1 }
+        saver.errorHandler = { _ in failures += 1 }
+        let context = UnsafeRawPointer(bitPattern: 1)!
+        saver.saveCompleted(UIImage(), didFinishSavingWithError: nil, contextInfo: context)
+        saver.saveCompleted(UIImage(), didFinishSavingWithError: URLError(.cancelled), contextInfo: context)
+        XCTAssertEqual(successes, 1)
+        XCTAssertEqual(failures, 1)
+    }
+
+    func testMaimaiPreviewActionDistinguishesLoadingFailureAndMissingChart() {
+        typealias A = RecentPlayLogic.MaimaiPreviewAction
+        XCTAssertEqual(RecentPlayLogic.maimaiPreviewAction(availability: .loading, levelIndex: 3), A.wait)
+        XCTAssertEqual(RecentPlayLogic.maimaiPreviewAction(availability: .failed, levelIndex: 3), A.retry)
+        XCTAssertEqual(RecentPlayLogic.maimaiPreviewAction(availability: .loaded([2, 3]), levelIndex: 3), A.open)
+        XCTAssertEqual(RecentPlayLogic.maimaiPreviewAction(availability: .loaded([2]), levelIndex: 3), A.noChart)
+        XCTAssertEqual(RecentPlayLogic.maimaiPreviewAction(availability: .loaded([]), levelIndex: 0), A.noChart)
+    }
+
+    func testAwaitWithTimeoutReturnsNilForSlowWorkAndValueForFastWork() async {
+        let fast: Int? = await RecentPlayLogic.awaitWithTimeout(seconds: 1) { 7 }
+        XCTAssertEqual(fast, 7)
+        let start = Date()
+        let slow: Int? = await RecentPlayLogic.awaitWithTimeout(seconds: 0.2) {
+            try? await Task.sleep(nanoseconds: 3_000_000_000)
+            return 1
+        }
+        XCTAssertNil(slow)
+        XCTAssertLessThan(Date().timeIntervalSince(start), 2)
+    }
+
+    @MainActor
+    func testShareCardSizeIgnoresSystemDynamicType() {
+        func render(_ size: DynamicTypeSize) -> CGSize? {
+            let card = RecentShareCardView(
+                title: "Daybreak", artist: "Lumina", theme: .maimai,
+                difficultyOption: nil, chartTypeTag: nil, playTimeText: "刚刚",
+                scoreText: "100.8421%", isNewRecord: true, gradeText: "SSS+",
+                judgeBadgeText: "AP", syncBadgeText: nil, clearBadgeText: nil,
+                coverImage: nil, ambientImage: nil, palette: nil,
+                maimaiJudge: nil, maimaiSync: nil, chunithmJudge: nil,
+                footerText: "查分器 chafenqi"
+            )
+            .environment(\.dynamicTypeSize, size)
+            return RecentShareCardView.renderImage(card)?.size
+        }
+        let normal = render(.large)
+        let huge = render(.accessibility3)
+        XCTAssertNotNil(normal)
+        XCTAssertEqual(normal?.width, RecentShareCardView.cardWidth)
+        XCTAssertEqual(normal, huge)
+    }
 }

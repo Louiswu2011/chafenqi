@@ -35,6 +35,17 @@ struct RecentShareCardView: View {
 
     let footerText: String
 
+    /// The exported image has a fixed width, type size and scale, independent of the device settings.
+    static let cardWidth: CGFloat = 390
+    static let renderScale: CGFloat = 3.0
+
+    @MainActor
+    static func renderImage<Content: View>(_ card: Content) -> UIImage? {
+        let renderer = ImageRenderer(content: card.environment(\.dynamicTypeSize, .large))
+        renderer.scale = renderScale
+        return renderer.uiImage
+    }
+
     private var shadowColor: Color {
         palette?.shadowColor(for: colorScheme) ?? theme.primaryColor(for: colorScheme)
     }
@@ -79,8 +90,9 @@ struct RecentShareCardView: View {
             .padding(16)
             .padding(.top, 8)
         }
-        .frame(width: 390)
+        .frame(width: Self.cardWidth)
         .fixedSize(horizontal: false, vertical: true)
+        .environment(\.dynamicTypeSize, .large)
     }
 
     private var heroHeader: some View {
