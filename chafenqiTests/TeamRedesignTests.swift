@@ -655,12 +655,12 @@ struct TeamFloatingBarTests {
 // MARK: - Batch C: team home
 
 struct TeamMenuLogicTests {
-    @Test func leaderMenuHasManageAndPendingAndHelp() {
-        #expect(TeamHomeLogic.menuItems(isLeader: true) == [.manage, .pending, .help])
+    @Test func leaderMenuHasCommonItemsThenManageAndPending() {
+        #expect(TeamHomeLogic.menuItems(isLeader: true) == [.copyCode, .leaderboard, .help, .manage, .pending])
     }
 
-    @Test func memberMenuHasHelpAndLeave() {
-        #expect(TeamHomeLogic.menuItems(isLeader: false) == [.help, .leave])
+    @Test func memberMenuHasCommonItemsThenLeave() {
+        #expect(TeamHomeLogic.menuItems(isLeader: false) == [.copyCode, .leaderboard, .help, .leave])
     }
 
     @Test func pendingSubtitleListsFirstThreeNames() {
@@ -670,19 +670,21 @@ struct TeamMenuLogicTests {
     }
 }
 
-struct TeamExpandLogicTests {
-    @Test func shortTextDoesNotNeedExpansion() {
-        #expect(!TeamHomeLogic.needsExpansion("欢迎加入", lineLimit: 2))
+struct TeamNavTitleTests {
+    @Test func hiddenWhileTitleIsBelowTheBar() {
+        #expect(TeamHomeLogic.navTitleOpacity(titleMaxY: 200, barBottom: 100) == 0)
+        #expect(TeamHomeLogic.navTitleOpacity(titleMaxY: 100, barBottom: 100) == 0)
     }
 
-    @Test func longTextNeedsExpansion() {
-        #expect(TeamHomeLogic.needsExpansion(String(repeating: "字", count: 60), lineLimit: 2))
-        #expect(!TeamHomeLogic.needsExpansion(String(repeating: "字", count: 60), lineLimit: 5))
+    @Test func fullyShownOnceTitleScrolledUnderTheBar() {
+        #expect(TeamHomeLogic.navTitleOpacity(titleMaxY: 80, barBottom: 100) == 1)
+        #expect(TeamHomeLogic.navTitleOpacity(titleMaxY: -300, barBottom: 100) == 1)
     }
 
-    @Test func explicitNewlinesCountAsLines() {
-        #expect(TeamHomeLogic.needsExpansion("a\nb\nc\nd\ne\nf", lineLimit: 5))
-        #expect(!TeamHomeLogic.needsExpansion("a\nb\nc\nd\ne", lineLimit: 5))
+    @Test func fadesLinearlyInBetween() {
+        let value = TeamHomeLogic.navTitleOpacity(titleMaxY: 92, barBottom: 100)
+        #expect(value > 0 && value < 1)
+        #expect(abs(value - 0.5) < 0.0001)
     }
 }
 
@@ -765,6 +767,154 @@ struct TeamDayTimeTextTests {
         #expect(TeamHomeLogic.dayTimeText(timestamp: ts(2026, 12, 8, 9, 5), now: now, timeZone: shanghai) == "今天 09:05")
         #expect(TeamHomeLogic.dayTimeText(timestamp: ts(2026, 12, 7, 20, 0), now: now, timeZone: shanghai) == "昨天 20:00")
         #expect(TeamHomeLogic.dayTimeText(timestamp: ts(2026, 12, 1, 8, 30), now: now, timeZone: shanghai) == "12月1日 08:30")
+    }
+}
+
+// MARK: - Batch D: management pages
+
+struct TeamManageTextTests {
+    @Test func dayTextIsMonthAndDay() {
+        #expect(TeamManageLogic.dayText(date(2027, 1, 5), timeZone: shanghai) == "1月5日")
+    }
+
+    @Test func nameLockMessageMentionsUnlockDate() {
+        #expect(TeamManageLogic.nameLockMessage(unlock: date(2027, 1, 5), timeZone: shanghai)
+                == "名称 30 天内只能修改一次，1月5日后可再次修改。")
+    }
+
+    @Test func courseLockSubtitleMentionsBothDates() {
+        let modified = ts(2026, 12, 8, 10)
+        let unlock = date(2026, 12, 15, 10)
+        #expect(TeamManageLogic.courseLockSubtitle(lastModifiedAt: modified, unlock: unlock, timeZone: shanghai)
+                == "组曲 7 天内只能修改一次。上次修改于 12月8日，12月15日起可再次修改。")
+    }
+
+    @Test func courseLockTitleShowsDaysLeft() {
+        #expect(TeamManageLogic.courseLockTitle(daysLeft: 3) == "还需 3 天才能修改")
+    }
+
+    @Test func healthOptionsFollowSpec() {
+        #expect(TeamManageLogic.healthOptions == [1, 10, 50, 100, 200, -1])
+    }
+
+    @Test func slotsLeftNeverNegative() {
+        #expect(TeamManageLogic.slotsLeft(memberCount: 18) == 2)
+        #expect(TeamManageLogic.slotsLeft(memberCount: 20) == 0)
+        #expect(TeamManageLogic.slotsLeft(memberCount: 25) == 0)
+        #expect(TeamManageLogic.slotsText(2) == "还可加入 2 人")
+        #expect(TeamManageLogic.slotsText(0) == "名额已满")
+    }
+
+    @Test func pendingRowsAreNewestFirst() {
+        func p(_ id: Int, _ t: Int) -> TeamPendingMember {
+            TeamPendingMember(id: id, userId: id, nickname: "", avatar: "", trophy: "", rating: "",
+                              timestamp: t, status: "", message: "")
+        }
+        #expect(TeamManageLogic.pendingNewestFirst([p(1, 10), p(2, 30), p(3, 20)]).map(\.userId) == [2, 3, 1])
+    }
+}
+
+struct TeamCourseDraftTests {
+    private func info(name: String, health: Int = 100, t1: String = "", t2: String = "", t3: String = "") -> TeamBasicInfo {
+        TeamBasicInfo(
+            id: 1, displayName: "t", nameLastModifiedAt: 0, teamCode: "", leaderUserId: 0, style: "", remarks: "",
+            promotable: false, lastMonthActivityPoints: 0, currentActivityPoints: 0, courseName: name,
+            courseTrack1: t1, courseTrack2: t2, courseTrack3: t3, courseHealth: health,
+            coursePrimaryErrorPenalty: 0, courseSecondaryErrorPenalty: 0, courseTertiaryErrorPenalty: 0,
+            courseLastModifiedAt: 0, pinnedMessageId: nil, createdAt: 0, lastActivityAt: 0)
+    }
+
+    private let full = [TeamCourseTrack(musicId: 1, levelIndex: 3), TeamCourseTrack(musicId: 2, levelIndex: 3),
+                        TeamCourseTrack(musicId: 3, levelIndex: 2)]
+
+    @Test func emptyCourseStartsBlankWithHealth100() {
+        let draft = TeamCourseDraft(info: info(name: ""))
+        #expect(draft.name == "")
+        #expect(draft.health == 100)
+        #expect(draft.tracks.allSatisfy { $0 == nil })
+        #expect(draft.isFirstSetup)
+        #expect(draft.submitTitle == "发布")
+    }
+
+    @Test func existingCourseIsLoadedFromInfo() {
+        let draft = TeamCourseDraft(info: info(name: "星海", health: -1, t1: "1,3", t2: "2,3", t3: "3,2"))
+        #expect(draft.name == "星海")
+        #expect(draft.health == -1)
+        #expect(draft.tracks.compactMap { $0?.musicId } == [1, 2, 3])
+        #expect(!draft.isFirstSetup)
+        #expect(draft.submitTitle == "应用更改")
+    }
+
+    @Test func zeroHealthFromServerMeansUnlimited() {
+        #expect(TeamCourseDraft(info: info(name: "x", health: 0, t1: "1,3", t2: "2,3", t3: "3,2")).health == -1)
+    }
+
+    @Test func cannotSubmitWithoutNameOrAllTracks() {
+        var draft = TeamCourseDraft(info: info(name: ""))
+        #expect(!draft.canSubmit(original: draft, locked: false))
+        draft.name = "  "
+        draft.tracks = full
+        #expect(!draft.canSubmit(original: TeamCourseDraft(info: info(name: "")), locked: false))
+        draft.name = "星海"
+        draft.tracks[2] = nil
+        #expect(!draft.canSubmit(original: TeamCourseDraft(info: info(name: "")), locked: false))
+    }
+
+    @Test func firstSetupCanSubmitWhenComplete() {
+        var draft = TeamCourseDraft(info: info(name: ""))
+        draft.name = "星海"
+        draft.tracks = full
+        #expect(draft.canSubmit(original: TeamCourseDraft(info: info(name: "")), locked: false))
+    }
+
+    @Test func existingCourseNeedsAChangeAndNoLock() {
+        let original = TeamCourseDraft(info: info(name: "星海", health: 100, t1: "1,3", t2: "2,3", t3: "3,2"))
+        var draft = original
+        #expect(!draft.canSubmit(original: original, locked: false))
+        draft.health = 50
+        #expect(draft.canSubmit(original: original, locked: false))
+        #expect(!draft.canSubmit(original: original, locked: true))
+    }
+
+    @Test func nameOverLimitCannotSubmit() {
+        var draft = TeamCourseDraft(info: info(name: ""))
+        draft.name = String(repeating: "a", count: TeamCourseDraft.nameLimit + 1)
+        draft.tracks = full
+        #expect(!draft.canSubmit(original: TeamCourseDraft(info: info(name: "")), locked: false))
+    }
+
+    @Test func payloadKeepsFiveFieldsAndTrimsName() throws {
+        var draft = TeamCourseDraft(info: info(name: ""))
+        draft.name = "  星海 "
+        draft.health = -1
+        draft.tracks = full
+        let payload = try #require(draft.payload())
+        #expect(payload.courseName == "星海")
+        #expect(payload.courseHealth == -1)
+        #expect(payload.courseTrack1.musicId == 1 && payload.courseTrack1.levelIndex == 3)
+        #expect(payload.courseTrack3.musicId == 3 && payload.courseTrack3.levelIndex == 2)
+    }
+
+    @Test func incompleteDraftHasNoPayload() {
+        #expect(TeamCourseDraft(info: info(name: "")).payload() == nil)
+    }
+}
+
+struct TeamSongSearchTests {
+    private let items = [
+        TeamSongPickerItem(musicId: 1, title: "Alice", artist: "Bob", coverURL: nil, options: []),
+        TeamSongPickerItem(musicId: 2, title: "光", artist: "Carol", coverURL: nil, options: []),
+    ]
+
+    @Test func emptyQueryKeepsEverything() {
+        #expect(TeamSongPickerItem.filter(items, query: "  ").count == 2)
+    }
+
+    @Test func matchesTitleOrArtistIgnoringCase() {
+        #expect(TeamSongPickerItem.filter(items, query: "ALI").map(\.musicId) == [1])
+        #expect(TeamSongPickerItem.filter(items, query: "carol").map(\.musicId) == [2])
+        #expect(TeamSongPickerItem.filter(items, query: "光").map(\.musicId) == [2])
+        #expect(TeamSongPickerItem.filter(items, query: "zzz").isEmpty)
     }
 }
 }

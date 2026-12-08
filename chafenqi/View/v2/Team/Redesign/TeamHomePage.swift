@@ -35,6 +35,7 @@ struct TeamHomePage: View {
     @State private var viewport = TeamViewport()
     @State private var segmentHeight: CGFloat = 0
     @State private var mineFrame: CGRect = .zero
+    @State private var navTitleOpacity: Double = 0
 
     private static let scrollSpace = "teamHomeScroll"
     private static let tabAnchor = "teamHomeTabAnchor"
@@ -66,7 +67,9 @@ struct TeamHomePage: View {
                         onShowMembers: { showMembers(proxy) },
                         onShowRanking: { route = .leaderboard },
                         onShowPending: { route = .pending },
-                        onCopyCode: copyCode)
+                        onCopyCode: copyCode,
+                        scrollSpace: Self.scrollSpace, barBottom: viewport.top,
+                        navTitleOpacity: $navTitleOpacity)
                     Color.clear.frame(height: 0).id(Self.tabAnchor)
                     Section {
                         tabContent
@@ -106,14 +109,21 @@ struct TeamHomePage: View {
         .navigationTitle(info.displayName)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
+            ToolbarItem(placement: .principal) {
+                Text(info.displayName)
+                    .font(.headline)
+                    .lineLimit(1)
+                    .opacity(navTitleOpacity)
+                    .accessibilityHidden(navTitleOpacity < 0.5)
+            }
             ToolbarItem(placement: .topBarTrailing) { menu }
         }
         .navigationDestination(item: $route) { route in
             switch route {
-            case .manage: TeamSettingsPage(team: team, user: user)
-            case .pending: TeamPendingMemberSettingView(team: team, user: user)
+            case .manage: TeamManagePage(team: team, user: user, popToHome: { self.route = nil })
+            case .pending: TeamPendingPage(team: team, user: user)
             case .leaderboard: TeamLeaderboardPage(team: team, user: user)
-            case .courseSetting: TeamCourseSettingView(team: team, user: user)
+            case .courseSetting: TeamCourseSettingPage(team: team, user: user)
             }
         }
         .sheet(isPresented: $showHelp) { TeamHelpSheet() }
@@ -156,6 +166,10 @@ struct TeamHomePage: View {
         Menu {
             ForEach(TeamHomeLogic.menuItems(isLeader: isLeader), id: \.self) { item in
                 switch item {
+                case .copyCode:
+                    Button("复制团队代码", systemImage: "doc.on.doc", action: copyCode)
+                case .leaderboard:
+                    Button("团队排行榜", systemImage: "chart.bar") { route = .leaderboard }
                 case .manage:
                     Button("团队管理", systemImage: "gearshape") { route = .manage }
                 case .pending:

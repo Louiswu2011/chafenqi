@@ -103,7 +103,8 @@ struct TeamMeter: View {
     }
 }
 
-/// Text clamped to `lineLimit` with an inline "展开全部 / 收起" toggle when it is long enough.
+/// Text clamped to `lineLimit` with an inline "展开全部 / 收起" toggle. Whether the text is really
+/// truncated is measured by laying it out twice (clamped and unclamped), not estimated from its length.
 struct TeamExpandableText: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -113,8 +114,11 @@ struct TeamExpandableText: View {
     var color: Color = .secondary
 
     @State private var expanded = false
+    @State private var clampedHeight: CGFloat = 0
+    @State private var fullHeight: CGFloat = 0
 
-    private var needsToggle: Bool { TeamHomeLogic.needsExpansion(text, lineLimit: lineLimit) }
+    /// Needs a small tolerance: both heights come from the same font, so equal means "fits".
+    private var needsToggle: Bool { fullHeight > clampedHeight + 1 }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
@@ -124,6 +128,7 @@ struct TeamExpandableText: View {
                 .lineLimit(expanded ? nil : lineLimit)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .fixedSize(horizontal: false, vertical: true)
+                .background { measurement }
             if needsToggle {
                 Button(expanded ? "收起" : "展开全部") {
                     withAnimation(reduceMotion ? nil : .snappy) { expanded.toggle() }
@@ -134,6 +139,20 @@ struct TeamExpandableText: View {
                 .accessibilityHint(expanded ? "收起全文" : "显示全文")
             }
         }
+    }
+
+    /// Invisible copies of the text: one clamped to `lineLimit`, one unclamped. They do not affect layout.
+    private var measurement: some View {
+        ZStack(alignment: .topLeading) {
+            Text(text).font(font).lineLimit(lineLimit)
+                .fixedSize(horizontal: false, vertical: true)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { clampedHeight = $0 }
+            Text(text).font(font)
+                .fixedSize(horizontal: false, vertical: true)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { fullHeight = $0 }
+        }
+        .opacity(0)
+        .accessibilityHidden(true)
     }
 }
 

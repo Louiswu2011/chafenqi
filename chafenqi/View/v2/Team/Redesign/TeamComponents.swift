@@ -6,6 +6,7 @@
 //
 
 import SwiftUI
+import AlertToast
 
 extension View {
     /// Accessibility identifier for UI automation, Debug builds only.
@@ -163,4 +164,18 @@ struct TeamCharCounter: View {
 
 extension String {
     var teamTrimmed: String { trimmingCharacters(in: .whitespacesAndNewlines) }
+}
+
+/// HUD toasts shared by the team screens.
+@MainActor
+enum TeamToast {
+    static func success(_ title: String, _ subtitle: String? = nil) {
+        AlertToastModel.shared.toast = AlertToast(
+            displayMode: .hud, type: .complete(.green), title: title, subTitle: subtitle)
+    }
+
+    static func failure(_ title: String, _ subtitle: String? = nil) {
+        AlertToastModel.shared.toast = AlertToast(
+            displayMode: .hud, type: .error(.red), title: title, subTitle: subtitle)
+    }
 }

@@ -2,32 +2,34 @@
 //  TeamHomeLogic.swift
 //  chafenqi
 //
-//  Pure logic for the team home (T4, T6-T9): menu, text expansion, bulletin permissions and grouping, avatars.
+//  Pure logic for the team home (T4, T6-T9): menu, nav title, bulletin permissions and grouping, avatars.
 //
 
+import CoreGraphics
 import Foundation
 
 enum TeamHomeLogic {
     enum MenuItem: Equatable {
-        case manage, pending, help, leave
+        case copyCode, leaderboard, help, manage, pending, leave
     }
 
-    /// Leader: manage, pending requests, help. Member: help, leave.
+    /// Everyone: copy code, leaderboard, help. Then leader: manage, pending requests; member: leave.
     static func menuItems(isLeader: Bool) -> [MenuItem] {
-        isLeader ? [.manage, .pending, .help] : [.help, .leave]
+        let common: [MenuItem] = [.copyCode, .leaderboard, .help]
+        return common + (isLeader ? [.manage, .pending] : [.leave])
+    }
+
+    /// Opacity of the inline navigation title: 0 while the card title is still below the bar,
+    /// 1 once it has scrolled 16pt under it, linear in between (like a collapsing large title).
+    static func navTitleOpacity(titleMaxY: CGFloat, barBottom: CGFloat) -> Double {
+        let fadeDistance: CGFloat = 16
+        let progress = (barBottom - titleMaxY) / fadeDistance
+        return Double(min(max(progress, 0), 1))
     }
 
     /// Nicknames of the first three applicants, joined with "、".
     static func pendingSubtitle(_ pending: [TeamPendingMember]) -> String {
         pending.prefix(3).map { $0.nickname.transformingHalfwidthFullwidth() }.joined(separator: "、")
-    }
-
-    /// Estimates whether `text` is longer than `lineLimit` lines (about 22 CJK characters per line on a phone).
-    static func needsExpansion(_ text: String, lineLimit: Int, charsPerLine: Int = 22) -> Bool {
-        let lines = text.split(separator: "\n", omittingEmptySubsequences: false).reduce(0) { total, paragraph in
-            total + max(1, Int((Double(paragraph.count) / Double(charsPerLine)).rounded(.up)))
-        }
-        return lines > lineLimit
     }
 
     /// "今天 HH:mm" / "昨天 HH:mm" / "M月d日 HH:mm". `now` and the time zone are injected.

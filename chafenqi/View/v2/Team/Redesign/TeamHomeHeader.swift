@@ -19,6 +19,11 @@ struct TeamHomeHeader: View {
     let onShowRanking: () -> Void
     let onShowPending: () -> Void
     let onCopyCode: () -> Void
+    /// Coordinate space of the scroll container and the bottom edge of the navigation bar in it;
+    /// the inline nav title fades in as the card title scrolls under the bar.
+    let scrollSpace: String
+    let barBottom: CGFloat
+    @Binding var navTitleOpacity: Double
 
     private var info: TeamBasicInfo { team.info }
     private var leader: TeamMember? { team.members.first { $0.userId == info.leaderUserId } }
@@ -29,6 +34,10 @@ struct TeamHomeHeader: View {
                 .font(.system(size: 26, weight: .bold))
                 .lineLimit(2)
                 .accessibilityAddTraits(.isHeader)
+                .onGeometryChange(for: Double.self) { proxy in
+                    TeamHomeLogic.navTitleOpacity(
+                        titleMaxY: proxy.frame(in: .named(scrollSpace)).maxY, barBottom: barBottom)
+                } action: { navTitleOpacity = $0 }
             chips.padding(.top, 7)
             memberStack.padding(.top, 8)
             if !info.remarks.isEmpty {
