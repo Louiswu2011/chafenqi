@@ -51,6 +51,7 @@ struct TeamLobbyView: View {
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button("创建团队", systemImage: "plus") { showCreate = true }
+                    .disabled(team.teamLoadFailed)
                     .teamDebugID("team.create")
             }
         }
@@ -93,7 +94,7 @@ struct TeamLobbyView: View {
                 .buttonBorderShape(.capsule)
                 .tint(tint)
                 .foregroundStyle(theme.primaryButtonForegroundColor(for: colorScheme))
-                .disabled(code.count != 8 || isSearching)
+                .disabled(code.count != 8 || isSearching || team.teamLoadFailed)
                 .teamDebugID("team.search")
             }
             .padding(.top, 12)
@@ -218,6 +219,7 @@ struct TeamLobbyView: View {
             .padding(.vertical, 13)
         }
         .buttonStyle(TeamRowButtonStyle())
+        .disabled(team.teamLoadFailed)
         .accessibilityElement(children: .combine)
         .accessibilityHint("查看团队详情")
     }
@@ -244,6 +246,7 @@ struct TeamLobbyView: View {
                     subtitle: user.isPremium ? "成为队长，邀请好友并设置组曲挑战" : "需要查分器 PRO")
             }
             .buttonStyle(TeamRowButtonStyle())
+            .disabled(team.teamLoadFailed)
             TeamRowDivider(inset: 61)
             NavigationLink {
                 TeamLeaderboardPage(team: team, user: user)

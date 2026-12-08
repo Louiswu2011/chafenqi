@@ -27,10 +27,9 @@ struct TeamLandingPage: View {
             isJoined: isJoined, hasData: hasData)
     }
 
-    /// Joined view shows its own failure notice here; the lobby reports list failure inside the list.
-    private var showsRefreshNotice: Bool {
-        route == .joined && TeamLandingRoute.showsRefreshFailure(
-            isLoading: team.isLoading, loadFailed: team.teamLoadFailed, hasData: hasData)
+    private var notice: TeamRefreshNotice? {
+        TeamLandingRoute.refreshNotice(
+            route: route, isLoading: team.isLoading, teamLoadFailed: team.teamLoadFailed, hasData: hasData)
     }
 
     var body: some View {
@@ -56,9 +55,10 @@ struct TeamLandingPage: View {
             }
         }
         .safeAreaInset(edge: .top, spacing: 0) {
-            if showsRefreshNotice {
+            if let notice {
                 HStack(spacing: 8) {
-                    Label("团队数据刷新失败，显示的是上次内容", systemImage: "exclamationmark.triangle")
+                    Label(notice == .statusUnknown ? "无法确认团队状态" : "团队数据刷新失败，显示的是上次内容",
+                          systemImage: "exclamationmark.triangle")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                     Spacer(minLength: 8)

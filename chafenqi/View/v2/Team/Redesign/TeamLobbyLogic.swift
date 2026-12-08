@@ -10,6 +10,14 @@ import Observation
 
 // MARK: - Landing route (T1)
 
+/// In-page notice over existing content when the team (membership/details) refresh failed.
+enum TeamRefreshNotice: Equatable {
+    /// Joined view keeps showing the previous same-game team.
+    case staleContent
+    /// Lobby: whether the user already joined a team is unknown, so joining/creating must not be offered.
+    case statusUnknown
+}
+
 enum TeamLandingRoute: Equatable {
     case loading, failed, joined, lobby
 
@@ -21,6 +29,15 @@ enum TeamLandingRoute: Equatable {
             if isLoading { return .loading }
         }
         return isJoined ? .joined : .lobby
+    }
+
+    static func refreshNotice(route: TeamLandingRoute, isLoading: Bool, teamLoadFailed: Bool, hasData: Bool) -> TeamRefreshNotice? {
+        guard hasData, teamLoadFailed, !isLoading else { return nil }
+        switch route {
+        case .joined: return .staleContent
+        case .lobby: return .statusUnknown
+        case .loading, .failed: return nil
+        }
     }
 
     /// A failed refresh over same-game data shows an in-page notice with retry instead of replacing the page.

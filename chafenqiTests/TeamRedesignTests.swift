@@ -1070,7 +1070,8 @@ struct TeamActionStatusTests {
 
 // MARK: - TR1 per-game isolation
 
-private func isolationTeam(id: Int, points: Int = 0) -> TeamBasicInfo {
+extension TeamRedesignTests {
+private static func isolationTeam(id: Int, points: Int = 0) -> TeamBasicInfo {
     TeamBasicInfo(
         id: id, displayName: "team\(id)", nameLastModifiedAt: 0, teamCode: "", leaderUserId: 0,
         style: "", remarks: "", promotable: true, lastMonthActivityPoints: 0,
@@ -1080,6 +1081,24 @@ private func isolationTeam(id: Int, points: Int = 0) -> TeamBasicInfo {
         pinnedMessageId: nil, createdAt: 0, lastActivityAt: 0)
 }
 
+/// Holds callers until `open()`; waiting is not cancellable, so a cancelled request still finishes late.
+@MainActor
+private final class IsolationGate {
+    private var continuation: CheckedContinuation<Void, Never>?
+    private var isOpen = false
+
+    func wait() async {
+        if isOpen { return }
+        await withCheckedContinuation { continuation = $0 }
+    }
+
+    func open() {
+        isOpen = true
+        continuation?.resume()
+        continuation = nil
+    }
+}
+
 /// Team id is `mode + 1`; each mode lists teams `mode + 1` and `100 + mode`.
 /// Failure sets name the modes whose request fails.
 private final class IsolationScriptedFetcher: CFQTeamFetching {
@@ -1087,13 +1106,15 @@ private final class IsolationScriptedFetcher: CFQTeamFetching {
     var failInfo: Set<Int> = []
     var failList: Set<Int> = []
     var slowMode: Int?
+    /// While set, the slow mode's membership request waits here, ignoring cancellation.
+    var gate: IsolationGate?
 
     func fetchCurrentTeam(token: String, mode: Int) async -> Int? { mode + 1 }
     func fetchTeamInfo(token: String, mode: Int, teamId: Int) async -> TeamInfo? { nil }
     func fetchAllTeams(token: String, mode: Int) async -> [TeamBasicInfo] { [] }
 
     func loadCurrentTeam(token: String, mode: Int) async throws -> Int? {
-        if mode == slowMode { try? await Task.sleep(nanoseconds: 200_000_000) }
+        if mode == slowMode, let gate { await gate.wait() }
         if failMembership.contains(mode) { throw TeamServerError.badStatus(500) }
         return mode + 1
     }
@@ -1203,16 +1224,34 @@ struct TeamIsolationTests {
 
     @Test func supersededRefreshWritesNothing() async {
         let fetcher = IsolationScriptedFetcher()
+        let gate = IsolationGate()
         fetcher.slowMode = 0
+        fetcher.gate = gate
         let team = CFQTeam(fetcher: fetcher)
         let old = team.refresh(token: "t", mode: 0)
         let new = team.refresh(token: "t", mode: 1)
-        await old.value
         await new.value
         #expect(team.current.info.id == 2)
+
+        // The old request only completes now, after the new refresh has written.
+        gate.open()
+        await old.value
+        #expect(team.current.info.id == 2)
+        #expect(team.currentTeamId == 2)
         #expect(team.list.map(\.id) == [2, 101])
         #expect(team.hasData(forMode: 1))
         #expect(!team.hasData(forMode: 0))
+        #expect(!team.isLoading)
+    }
+
+    @Test func lobbyWithFailedMembershipShowsStatusUnknownNotice() {
+        // Switched game, membership/details failed, list succeeded: route is .lobby with data.
+        #expect(TeamLandingRoute.refreshNotice(route: .lobby, isLoading: false, teamLoadFailed: true, hasData: true) == .statusUnknown)
+        #expect(TeamLandingRoute.refreshNotice(route: .joined, isLoading: false, teamLoadFailed: true, hasData: true) == .staleContent)
+        #expect(TeamLandingRoute.refreshNotice(route: .lobby, isLoading: false, teamLoadFailed: false, hasData: true) == nil)
+        #expect(TeamLandingRoute.refreshNotice(route: .lobby, isLoading: true, teamLoadFailed: true, hasData: true) == nil)
+        #expect(TeamLandingRoute.refreshNotice(route: .failed, isLoading: false, teamLoadFailed: true, hasData: false) == nil)
+        #expect(TeamLandingRoute.refreshNotice(route: .loading, isLoading: true, teamLoadFailed: false, hasData: false) == nil)
     }
 
     @Test func refreshFailureNoticeOnlyOverExistingData() {
@@ -1221,4 +1260,5 @@ struct TeamIsolationTests {
         #expect(!TeamLandingRoute.showsRefreshFailure(isLoading: true, loadFailed: true, hasData: true))
         #expect(!TeamLandingRoute.showsRefreshFailure(isLoading: false, loadFailed: false, hasData: true))
     }
+}
 }
