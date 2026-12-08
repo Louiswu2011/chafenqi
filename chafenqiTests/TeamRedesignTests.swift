@@ -56,6 +56,16 @@ private func activity(_ id: Int, _ time: Int, userId: Int, _ text: String) -> Te
     TeamActivity(id: id, timestamp: time, userId: userId, activity: text)
 }
 
+private func bulletin(_ id: Int, _ time: Int, userId: Int, _ content: String = "hi") -> TeamBulletinBoardEntry {
+    TeamBulletinBoardEntry(id: id, timestamp: time, userId: userId, content: content)
+}
+
+private func pending(_ userId: Int, _ nickname: String) -> TeamPendingMember {
+    TeamPendingMember(
+        id: userId, userId: userId, nickname: nickname, avatar: "", trophy: "", rating: "0",
+        timestamp: 0, status: "pending", message: "")
+}
+
 /// Namespace so `-only-testing:chafenqiTests/TeamRedesignTests` selects every suite below.
 @Suite enum TeamRedesignTests {}
 
@@ -639,6 +649,122 @@ struct TeamFloatingBarTests {
 
     @Test func toleranceOfTwoPoints() {
         #expect(TeamFloatingBar.isRowFullyVisible(CGRect(x: 0, y: 98.5, width: 300, height: 66), visibleTop: 100, visibleBottom: 800))
+    }
+}
+
+// MARK: - Batch C: team home
+
+struct TeamMenuLogicTests {
+    @Test func leaderMenuHasManageAndPendingAndHelp() {
+        #expect(TeamHomeLogic.menuItems(isLeader: true) == [.manage, .pending, .help])
+    }
+
+    @Test func memberMenuHasHelpAndLeave() {
+        #expect(TeamHomeLogic.menuItems(isLeader: false) == [.help, .leave])
+    }
+
+    @Test func pendingSubtitleListsFirstThreeNames() {
+        let list = [pending(1, "a"), pending(2, "b"), pending(3, "c"), pending(4, "d")]
+        #expect(TeamHomeLogic.pendingSubtitle(list) == "a、b、c")
+        #expect(TeamHomeLogic.pendingSubtitle([]) == "")
+    }
+}
+
+struct TeamExpandLogicTests {
+    @Test func shortTextDoesNotNeedExpansion() {
+        #expect(!TeamHomeLogic.needsExpansion("欢迎加入", lineLimit: 2))
+    }
+
+    @Test func longTextNeedsExpansion() {
+        #expect(TeamHomeLogic.needsExpansion(String(repeating: "字", count: 60), lineLimit: 2))
+        #expect(!TeamHomeLogic.needsExpansion(String(repeating: "字", count: 60), lineLimit: 5))
+    }
+
+    @Test func explicitNewlinesCountAsLines() {
+        #expect(TeamHomeLogic.needsExpansion("a\nb\nc\nd\ne\nf", lineLimit: 5))
+        #expect(!TeamHomeLogic.needsExpansion("a\nb\nc\nd\ne", lineLimit: 5))
+    }
+}
+
+struct TeamBulletinLogicTests {
+    @Test func everyoneCanCopyOnly() {
+        let actions = TeamBulletinLogic.actions(userId: 5, authorId: 9, leaderUserId: 1, isPinned: false)
+        #expect(actions == [.copy])
+    }
+
+    @Test func authorCanDeleteButNotPin() {
+        let actions = TeamBulletinLogic.actions(userId: 5, authorId: 5, leaderUserId: 1, isPinned: false)
+        #expect(actions == [.copy, .delete])
+    }
+
+    @Test func leaderCanPinAndDeleteOthers() {
+        #expect(TeamBulletinLogic.actions(userId: 1, authorId: 9, leaderUserId: 1, isPinned: false) == [.copy, .pin, .delete])
+    }
+
+    @Test func leaderSeesUnpinOnPinnedPost() {
+        #expect(TeamBulletinLogic.actions(userId: 1, authorId: 9, leaderUserId: 1, isPinned: true) == [.copy, .unpin, .delete])
+    }
+
+    @Test func deleteMessageNamesAuthorOnlyForOthers() {
+        #expect(TeamBulletinLogic.deleteMessage(authorName: "小王", isOwn: true) == "删除后无法恢复。")
+        #expect(TeamBulletinLogic.deleteMessage(authorName: "小王", isOwn: false) == "将删除 小王 的留言，删除后无法恢复。")
+    }
+
+    @Test func layoutSeparatesPinnedAndSortsRestNewestFirst() {
+        let members = [member(1, nickname: "A"), member(2, nickname: "B")]
+        let entries = [bulletin(1, 100, userId: 1), bulletin(2, 300, userId: 2), bulletin(3, 200, userId: 1)]
+        let layout = TeamBulletinLogic.layout(entries, pinnedId: 3, members: members)
+        #expect(layout.pinned?.entry.id == 3)
+        #expect(layout.rest.map(\.entry.id) == [2, 1])
+    }
+
+    @Test func layoutIgnoresMissingPinnedId() {
+        let layout = TeamBulletinLogic.layout([bulletin(1, 100, userId: 1)], pinnedId: 99, members: [member(1)])
+        #expect(layout.pinned == nil)
+        #expect(layout.rest.count == 1)
+    }
+
+    @Test func departedAuthorIsKeptWithPlaceholder() {
+        let layout = TeamBulletinLogic.layout([bulletin(1, 100, userId: 42)], pinnedId: nil, members: [member(1)])
+        #expect(layout.rest.count == 1)
+        #expect(layout.rest[0].authorName == "一位已离队成员")
+        #expect(layout.rest[0].member == nil)
+    }
+}
+
+struct TeamAvatarLogicTests {
+    @Test func initialIsFirstCharacter() {
+        #expect(TeamAvatarLogic.initial(of: "  小王") == "小")
+        #expect(TeamAvatarLogic.initial(of: "abc") == "A")
+        #expect(TeamAvatarLogic.initial(of: "") == "?")
+    }
+
+    @Test func paletteIndexIsStableAndInRange() {
+        for id in [0, 1, 7, 12345, -3] {
+            let index = TeamAvatarLogic.paletteIndex(userId: id, count: 8)
+            #expect((0..<8).contains(index))
+            #expect(index == TeamAvatarLogic.paletteIndex(userId: id, count: 8))
+        }
+    }
+}
+
+struct TeamMemberCaptionTests {
+    @Test func captionMatchesSort() {
+        let m = member(1, rating: "16.5", points: 80)
+        #expect(TeamMemberSort.contribution.caption(for: m, mode: 0) == "Rating 16.5")
+        #expect(TeamMemberSort.contribution.caption(for: m, mode: 1) == "DX Rating 16.5")
+        #expect(TeamMemberSort.rating.caption(for: m, mode: 0) == "贡献 80")
+        #expect(TeamMemberSort.joinDate.caption(for: m, mode: 0) == "加入")
+        #expect(TeamMemberSort.recentPlay.caption(for: m, mode: 0) == "最近游玩")
+    }
+}
+
+struct TeamDayTimeTextTests {
+    @Test func todayYesterdayAndOlder() {
+        let now = date(2026, 12, 8, 15, 0)
+        #expect(TeamHomeLogic.dayTimeText(timestamp: ts(2026, 12, 8, 9, 5), now: now, timeZone: shanghai) == "今天 09:05")
+        #expect(TeamHomeLogic.dayTimeText(timestamp: ts(2026, 12, 7, 20, 0), now: now, timeZone: shanghai) == "昨天 20:00")
+        #expect(TeamHomeLogic.dayTimeText(timestamp: ts(2026, 12, 1, 8, 30), now: now, timeZone: shanghai) == "12月1日 08:30")
     }
 }
 }

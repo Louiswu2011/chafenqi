@@ -40,7 +40,7 @@ struct TeamLandingPage: View {
                 .navigationTitle("团队")
                 .navigationBarTitleDisplayMode(.inline)
             case .joined:
-                TeamInfoPage(team: team, user: user)
+                TeamHomePage(team: team, user: user)
             case .lobby:
                 TeamLobbyView(team: team, user: user)
             }
