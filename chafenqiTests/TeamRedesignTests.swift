@@ -688,6 +688,26 @@ struct TeamSeasonTests {
     }
 }
 
+struct TeamSegmentPinTests {
+    @Test func belowNavBarIsNotPinned() {
+        #expect(!TeamHomeLogic.isSegmentPinned(segmentTop: 320, segmentHeight: 52, barBottom: 97.7))
+    }
+
+    @Test func touchingOrPastNavBarIsPinned() {
+        #expect(TeamHomeLogic.isSegmentPinned(segmentTop: 97.7, segmentHeight: 52, barBottom: 97.7))
+        #expect(TeamHomeLogic.isSegmentPinned(segmentTop: 97.9, segmentHeight: 52, barBottom: 97.7))
+        #expect(TeamHomeLogic.isSegmentPinned(segmentTop: 60, segmentHeight: 52, barBottom: 97.7))
+    }
+
+    @Test func justUnderNavBarIsNotPinned() {
+        #expect(!TeamHomeLogic.isSegmentPinned(segmentTop: 98.5, segmentHeight: 52, barBottom: 97.7))
+    }
+
+    @Test func unmeasuredIsNotPinned() {
+        #expect(!TeamHomeLogic.isSegmentPinned(segmentTop: 0, segmentHeight: 0, barBottom: 97.7))
+    }
+}
+
 struct TeamFloatingBarTests {
     @Test func fullyVisibleRowHidesBar() {
         let frame = CGRect(x: 0, y: 200, width: 300, height: 66)

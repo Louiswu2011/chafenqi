@@ -33,6 +33,12 @@ enum TeamHomeLogic {
         (navTitleOpacity(titleMaxY: titleMaxY, barBottom: barBottom) * 10).rounded() / 10
     }
 
+    /// True once the segmented bar's top edge has reached the navigation bar's bottom edge (0.5pt tolerance),
+    /// i.e. while the bar is pinned. An unmeasured bar (height 0) is never pinned.
+    static func isSegmentPinned(segmentTop: CGFloat, segmentHeight: CGFloat, barBottom: CGFloat) -> Bool {
+        segmentHeight > 0 && segmentTop <= barBottom + 0.5
+    }
+
     /// Nicknames of the first three applicants, joined with "、".
     static func pendingSubtitle(_ pending: [TeamPendingMember]) -> String {
         pending.prefix(3).map { $0.nickname.transformingHalfwidthFullwidth() }.joined(separator: "、")

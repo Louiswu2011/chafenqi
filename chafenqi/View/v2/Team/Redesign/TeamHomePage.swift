@@ -34,6 +34,8 @@ struct TeamHomePage: View {
 
     @State private var viewport = TeamViewport()
     @State private var segmentHeight: CGFloat = 0
+    /// Whether the segmented bar is stuck under the navigation bar (only this Boolean is written while scrolling).
+    @State private var segmentPinned = false
     /// Measured height of the floating course bar; the scroll content leaves exactly this much room.
     @State private var dockHeight: CGFloat = 0
     /// Whether the user's course row is completely visible; the row writes only this Boolean.
@@ -87,8 +89,13 @@ struct TeamHomePage: View {
                         TeamSegmentedBar(selection: $tab)
                             .padding(.horizontal, 16)
                             .padding(.vertical, 4)
-                            .teamBarBackground()
+                            .teamPinnedBarBackground(pinned: segmentPinned)
                             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { segmentHeight = $0 }
+                            .onGeometryChange(for: Bool.self) { [barBottom = viewport.top] proxy in
+                                TeamHomeLogic.isSegmentPinned(
+                                    segmentTop: proxy.frame(in: .global).minY,
+                                    segmentHeight: proxy.size.height, barBottom: barBottom)
+                            } action: { segmentPinned = $0 }
                     }
                 }
                 // Card, segmented control and rows share one centered column on iPad.

@@ -35,6 +35,30 @@ extension View {
     func teamBarBackground() -> some View {
         background { Rectangle().fill(.bar).frame(width: 4000).ignoresSafeArea() }
     }
+
+    /// Like a navigation bar's scroll edge: transparent (the page background shows through) until the view
+    /// is pinned, then the bar material fades in with a hairline at the bottom. The animation lives on the
+    /// background only, so it never touches the scroll view's own layout.
+    func teamPinnedBarBackground(pinned: Bool) -> some View {
+        modifier(TeamPinnedBarBackground(pinned: pinned))
+    }
+}
+
+private struct TeamPinnedBarBackground: ViewModifier {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let pinned: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .background {
+                ZStack(alignment: .bottom) {
+                    Rectangle().fill(.bar).frame(width: 4000).ignoresSafeArea()
+                    Divider().frame(width: 4000)
+                }
+                .opacity(pinned ? 1 : 0)
+                .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: pinned)
+            }
+    }
 }
 
 /// Inset-grouped style container (12pt radius) for rows that are not part of a `List`.
