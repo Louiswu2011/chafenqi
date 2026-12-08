@@ -168,7 +168,7 @@ struct TeamLobbyView: View {
     }
 
     private func recommendedRow(_ item: TeamBasicInfo) -> some View {
-        let applied = tracker.hasApplied(game: user.currentMode, teamId: item.id)
+        let applied = tracker.hasApplied(account: user.teamAccountID, game: user.currentMode, teamId: item.id)
         let metrics = "本月 \(item.currentActivityPoints) 分 · \(TeamActiveText.describe(lastActivityAt: item.lastActivityAt, now: .now))"
         return Button {
             previewTeam = item

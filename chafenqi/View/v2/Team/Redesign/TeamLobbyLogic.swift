@@ -42,23 +42,54 @@ enum TeamApplyOutcome: Equatable {
     }
 }
 
-/// Teams the user applied to during this app session (the backend has no "my applications" endpoint).
+/// Identity of the logged-in account for scoping session-local team state.
+/// Prefers the server user id; while it is still unknown (0 or -1, e.g. before the profile loads)
+/// falls back to the token, which is unique per login. nil means nobody is logged in.
+struct TeamAccountID: Hashable {
+    private let raw: String
+
+    init?(userId: Int, token: String) {
+        if userId > 0 {
+            raw = "u\(userId)"
+        } else if !token.isEmpty {
+            raw = "t\(token)"
+        } else {
+            return nil
+        }
+    }
+}
+
+/// Teams the current account applied to during this app session (the backend has no "my applications" endpoint).
+/// Keys include the account so a different login on the same device never inherits them.
 @MainActor
 @Observable
 final class TeamApplicationTracker {
     static let shared = TeamApplicationTracker()
 
-    private var keys: Set<String> = []
+    private struct Key: Hashable { let account: TeamAccountID; let game: Int; let teamId: Int }
+    private var keys: Set<Key> = []
 
-    func hasApplied(game: Int, teamId: Int) -> Bool {
-        keys.contains(Self.key(game, teamId))
+    func hasApplied(account: TeamAccountID?, game: Int, teamId: Int) -> Bool {
+        guard let account else { return false }
+        return keys.contains(Key(account: account, game: game, teamId: teamId))
     }
 
-    func markApplied(game: Int, teamId: Int) {
-        keys.insert(Self.key(game, teamId))
+    /// No-op when nobody is logged in.
+    func markApplied(account: TeamAccountID?, game: Int, teamId: Int) {
+        guard let account else { return }
+        keys.insert(Key(account: account, game: game, teamId: teamId))
     }
 
-    private static func key(_ game: Int, _ teamId: Int) -> String { "\(game)-\(teamId)" }
+    /// Records a finished application only when the account that submitted it is still the current one.
+    /// Returns whether it was recorded; a response arriving after an account switch or logout is dropped.
+    @discardableResult
+    func recordApplied(submittedBy: TeamAccountID?, current: TeamAccountID?, game: Int, teamId: Int) -> Bool {
+        guard let submittedBy, submittedBy == current else { return false }
+        markApplied(account: submittedBy, game: game, teamId: teamId)
+        return true
+    }
+
+    func reset() { keys.removeAll() }
 }
 
 enum TeamActiveText {

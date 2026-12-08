@@ -577,11 +577,53 @@ struct TeamApplyOutcomeTests {
 
     @MainActor @Test func trackerIsPerGameAndTeam() {
         let tracker = TeamApplicationTracker()
-        #expect(!tracker.hasApplied(game: 1, teamId: 7))
-        tracker.markApplied(game: 1, teamId: 7)
-        #expect(tracker.hasApplied(game: 1, teamId: 7))
-        #expect(!tracker.hasApplied(game: 0, teamId: 7))
-        #expect(!tracker.hasApplied(game: 1, teamId: 8))
+        let a = TeamAccountID(userId: 1, token: "ta")
+        #expect(!tracker.hasApplied(account: a, game: 1, teamId: 7))
+        tracker.markApplied(account: a, game: 1, teamId: 7)
+        #expect(tracker.hasApplied(account: a, game: 1, teamId: 7))
+        #expect(!tracker.hasApplied(account: a, game: 0, teamId: 7))
+        #expect(!tracker.hasApplied(account: a, game: 1, teamId: 8))
+    }
+
+    @MainActor @Test func appliedStateDoesNotLeakToAnotherAccount() {
+        let tracker = TeamApplicationTracker()
+        let a = TeamAccountID(userId: 1, token: "ta")
+        let b = TeamAccountID(userId: 2, token: "tb")
+        tracker.markApplied(account: a, game: 1, teamId: 7)
+        #expect(!tracker.hasApplied(account: b, game: 1, teamId: 7))
+        tracker.markApplied(account: b, game: 1, teamId: 7)
+        #expect(tracker.hasApplied(account: b, game: 1, teamId: 7))
+    }
+
+    @Test func accountIdFallsBackToTokenWhenUserIdUnknown() {
+        #expect(TeamAccountID(userId: 0, token: "x") == TeamAccountID(userId: -1, token: "x"))
+        #expect(TeamAccountID(userId: 0, token: "x") != TeamAccountID(userId: 0, token: "y"))
+        #expect(TeamAccountID(userId: 5, token: "x") == TeamAccountID(userId: 5, token: "y"))
+        #expect(TeamAccountID(userId: 0, token: "") == nil)
+    }
+
+    @MainActor @Test func resetClearsEveryAccount() {
+        let tracker = TeamApplicationTracker()
+        let a = TeamAccountID(userId: 1, token: "ta")
+        tracker.markApplied(account: a, game: 1, teamId: 7)
+        tracker.reset()
+        #expect(!tracker.hasApplied(account: a, game: 1, teamId: 7))
+    }
+
+    @MainActor @Test func callbackAfterAccountSwitchRecordsNothing() {
+        let tracker = TeamApplicationTracker()
+        let a = TeamAccountID(userId: 1, token: "ta")
+        let b = TeamAccountID(userId: 2, token: "tb")
+        // A submitted, user switched to B before the response arrived.
+        let recorded = tracker.recordApplied(submittedBy: a, current: b, game: 1, teamId: 7)
+        #expect(!recorded)
+        #expect(!tracker.hasApplied(account: a, game: 1, teamId: 7))
+        #expect(!tracker.hasApplied(account: b, game: 1, teamId: 7))
+        // Logged out entirely.
+        #expect(!tracker.recordApplied(submittedBy: a, current: nil, game: 1, teamId: 7))
+        // Same account still records.
+        #expect(tracker.recordApplied(submittedBy: a, current: a, game: 1, teamId: 7))
+        #expect(tracker.hasApplied(account: a, game: 1, teamId: 7))
     }
 }
 

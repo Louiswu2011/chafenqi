@@ -27,7 +27,7 @@ struct TeamPreviewSheet: View {
     private let tracker = TeamApplicationTracker.shared
 
     private var theme: SongGameTheme { SongGameTheme(currentMode: user.currentMode) }
-    private var applied: Bool { tracker.hasApplied(game: user.currentMode, teamId: info.id) }
+    private var applied: Bool { tracker.hasApplied(account: user.teamAccountID, game: user.currentMode, teamId: info.id) }
     private var messageState: TeamFormValidation.Text { TeamFormValidation.applyMessage(message) }
 
     var body: some View {
@@ -159,16 +159,19 @@ struct TeamPreviewSheet: View {
         isSending = true
         errorText = nil
         let token = user.jwtToken
+        let submitter = user.teamAccountID
         let game = user.currentMode
         let teamId = info.id
         let text = message
         Task {
             let outcome = await CFQTeamServer.applyForTeam(
                 authToken: token, game: game, teamId: teamId, message: text)
+            // The account changed while the request was in flight: the result belongs to nobody on screen.
+            guard submitter == user.teamAccountID else { return }
             isSending = false
             switch outcome {
             case .applied:
-                tracker.markApplied(game: game, teamId: teamId)
+                tracker.recordApplied(submittedBy: submitter, current: user.teamAccountID, game: game, teamId: teamId)
                 sendCount += 1
                 AlertToastModel.shared.toast = AlertToast(
                     displayMode: .hud, type: .complete(.green), title: "已发送申请",
