@@ -46,8 +46,7 @@ struct TeamMemberSheet: View {
                 .padding(.horizontal, 16)
                 .padding(.bottom, 24)
             }
-            .background(alignment: .top) { ambient }
-            .background(Color(.systemGroupedBackground))
+            .background { ambient }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -58,18 +57,34 @@ struct TeamMemberSheet: View {
         }
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
+        .presentationBackground(Color(.systemGroupedBackground))
     }
 
+    /// Blurred avatar over the whole sheet (any detent, under the navigation bar). The avatar is scaled to
+    /// cover the container, then a grouped-background gradient fades it out toward the bottom so the cards
+    /// and text below stay readable.
     private var ambient: some View {
-        ZStack {
-            TeamAvatarView(member: member, size: 300)
-                .scaleEffect(1.4)
-                .blur(radius: 40)
-                .opacity(colorScheme == .dark ? 0.45 : 0.55)
+        let fadeEnd = colorScheme == .dark ? 0.9 : 0.85
+        return GeometryReader { proxy in
+            // The avatar view is a circle: its diameter must reach the container's corners.
+            let side = (proxy.size.width * proxy.size.width + proxy.size.height * proxy.size.height).squareRoot()
+            ZStack {
+                Color(.systemGroupedBackground)
+                TeamAvatarView(member: member, size: side)
+                    .frame(width: side, height: side)
+                    .blur(radius: 40)
+                    .opacity(colorScheme == .dark ? 0.55 : 0.65)
+                    .position(x: proxy.size.width / 2, y: proxy.size.height / 2)
+                LinearGradient(
+                    stops: [
+                        .init(color: Color(.systemGroupedBackground).opacity(0), location: 0),
+                        .init(color: Color(.systemGroupedBackground).opacity(fadeEnd), location: 1),
+                    ],
+                    startPoint: .top, endPoint: .bottom)
+            }
+            .frame(width: proxy.size.width, height: proxy.size.height)
+            .clipped()
         }
-        .frame(height: 300)
-        .clipped()
-        .mask(LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom))
         .ignoresSafeArea()
         .accessibilityHidden(true)
     }
