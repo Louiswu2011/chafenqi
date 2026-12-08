@@ -773,6 +773,52 @@ struct TeamFloatingBarTests {
         #expect(TeamFloatingBar.isRowFullyVisible(CGRect(x: 0, y: 171, width: 402, height: 60), in: bounds))
     }
 
+    /// F4: on a Chunithm leaderboard the large title and the floating bar kept toggling each other. The own
+    /// row (66pt, 44.6pt below the scroll top) and the viewport top moved together by one large-title height
+    /// (149.67 <-> 97.67), but the two measurements arrived in different passes, so the row was judged
+    /// against the other state's top (142.3 vs 149.67) for a moment. A visible row must survive that.
+    @Test func staleViewportTopDoesNotFlipVisibleRow() {
+        let bounds = TeamViewport(top: 149.67, bottom: 769)
+        let row = CGRect(x: 16, y: 142.33, width: 361, height: 66)
+        // Strict check flips (this is the measured oscillation) ...
+        #expect(!TeamFloatingBar.isRowFullyVisible(row, in: bounds))
+        // ... the sticky check keeps a row that was visible visible.
+        #expect(TeamFloatingBar.isRowVisible(row, in: bounds, wasVisible: true))
+    }
+
+    @Test func hiddenRowNeedsToBeFullyInsideToHideBar() {
+        let bounds = TeamViewport(top: 149.67, bottom: 769)
+        // Row hangs 7pt over the top: a bar that is showing stays.
+        #expect(!TeamFloatingBar.isRowVisible(CGRect(x: 16, y: 142.33, width: 361, height: 66), in: bounds, wasVisible: false))
+        #expect(TeamFloatingBar.isRowVisible(CGRect(x: 16, y: 150, width: 361, height: 66), in: bounds, wasVisible: false))
+    }
+
+    @Test func visibleRowFarOutsideStillShowsBar() {
+        let bounds = TeamViewport(top: 149.67, bottom: 769)
+        #expect(!TeamFloatingBar.isRowVisible(CGRect(x: 16, y: 100, width: 361, height: 66), in: bounds, wasVisible: true))
+        #expect(!TeamFloatingBar.isRowVisible(CGRect(x: 16, y: 760, width: 361, height: 66), in: bounds, wasVisible: true))
+        #expect(!TeamFloatingBar.isRowVisible(.zero, in: bounds, wasVisible: true))
+        #expect(!TeamFloatingBar.isRowVisible(CGRect(x: 16, y: 200, width: 361, height: 66), in: nil, wasVisible: true))
+    }
+
+    /// Replays the measured sequence: the answer may change at most once while the title bounces.
+    @Test func measuredTitleBounceSequenceIsStable() {
+        let tops: [CGFloat] = [149.67, 97.67, 149.67, 97.67, 149.67]
+        var visible = true
+        var flips = 0
+        for (index, top) in tops.enumerated() {
+            let rowY = top + 44.67
+            // Row and bounds of the previous state are mixed in on every other step.
+            let staleTop = index == 0 ? top : tops[index - 1]
+            let next = TeamFloatingBar.isRowVisible(
+                CGRect(x: 16, y: rowY, width: 361, height: 66),
+                in: TeamViewport(top: staleTop, bottom: 769), wasVisible: visible)
+            if next != visible { flips += 1 }
+            visible = next
+        }
+        #expect(flips == 0)
+    }
+
     @Test func bottomInsetFollowsMeasuredBarHeight() {
         #expect(TeamFloatingBar.bottomInset(barHeight: 81, barShown: true, spacing: 28, hidden: 28) == 109)
         #expect(TeamFloatingBar.bottomInset(barHeight: 81, barShown: false, spacing: 28, hidden: 24) == 24)

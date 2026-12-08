@@ -35,7 +35,7 @@ private struct TeamMineRowVisibility: ViewModifier {
     }
 
     private func update() {
-        let visible = TeamFloatingBar.isRowFullyVisible(box.frame, in: bounds)
+        let visible = TeamFloatingBar.isRowVisible(box.frame, in: bounds, wasVisible: fullyVisible)
         if visible != fullyVisible { fullyVisible = visible }
     }
 }

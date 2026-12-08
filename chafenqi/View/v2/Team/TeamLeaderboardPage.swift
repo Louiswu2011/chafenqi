@@ -75,16 +75,20 @@ struct TeamLeaderboardPage: View {
         }
         .background(Color(.systemGroupedBackground))
         .overlay(alignment: .bottom) {
-            if showDock, let mine {
-                TeamLeaderboardDock(
-                    entry: mine,
-                    standing: TeamLeaderboardLogic.standing(of: mine.team.id, in: entries),
-                    theme: theme)
-                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { dockHeight = $0 }
-                .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
+            // The animation lives on the bar itself. Attached to the scroll view it also animated the
+            // navigation bar's large title, whose geometry fed back into `showDock` (F4 freeze).
+            ZStack {
+                if showDock, let mine {
+                    TeamLeaderboardDock(
+                        entry: mine,
+                        standing: TeamLeaderboardLogic.standing(of: mine.team.id, in: entries),
+                        theme: theme)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { dockHeight = $0 }
+                    .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
+                }
             }
+            .animation(reduceMotion ? nil : .snappy, value: showDock)
         }
-        .animation(reduceMotion ? nil : .snappy, value: showDock)
         .sensoryFeedback(.selection, trigger: scope)
         .refreshable {
             await team.refresh(token: user.jwtToken, mode: user.currentMode).value

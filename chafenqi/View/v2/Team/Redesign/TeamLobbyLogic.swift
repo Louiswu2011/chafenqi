@@ -188,6 +188,19 @@ enum TeamFloatingBar {
         return isRowFullyVisible(frame, visibleTop: bounds.top, visibleBottom: bounds.bottom)
     }
 
+    /// Extra room a row that already counts as visible keeps before the bar comes back. Row frame and viewport
+    /// are measured in separate passes while the large title collapses or expands (about 52pt), so for a moment
+    /// they disagree by a few points; without this margin the bar and the title toggled each other forever.
+    static let stickyMargin: CGFloat = 12
+
+    /// `isRowFullyVisible` with hysteresis: becoming visible needs the row fully inside, staying visible
+    /// tolerates `stickyMargin` of overhang. An unmeasured row or missing bounds is never visible.
+    static func isRowVisible(_ frame: CGRect, in bounds: TeamViewport?, wasVisible: Bool) -> Bool {
+        guard let bounds, frame.height > 0, frame.width > 0, bounds.bottom > bounds.top else { return false }
+        let slack = wasVisible ? stickyMargin : 2
+        return frame.minY >= bounds.top - slack && frame.maxY <= bounds.bottom + slack
+    }
+
     /// The range a row must lie in to be seen: below the nav bar and the pinned header (if any), above the
     /// floating bar while it is on screen, otherwise above the viewport bottom. `nil` when a needed
     /// measurement is still missing (pinned header of height 0, shown bar of height 0, empty viewport).

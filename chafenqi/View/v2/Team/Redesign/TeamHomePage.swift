@@ -105,15 +105,18 @@ struct TeamHomePage: View {
         }
         .background { pageBackground }
         .overlay(alignment: .bottom) {
-            if showCourseDock {
-                TeamCourseDock(
-                    standing: courseStanding, records: current.courseRecords,
-                    userId: user.userId, mode: user.currentMode, theme: theme)
-                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { dockHeight = $0 }
-                .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
+            // Animation scoped to the bar: on the scroll view it also animated the large title (see F4).
+            ZStack {
+                if showCourseDock {
+                    TeamCourseDock(
+                        standing: courseStanding, records: current.courseRecords,
+                        userId: user.userId, mode: user.currentMode, theme: theme)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { dockHeight = $0 }
+                    .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
+                }
             }
+            .animation(reduceMotion ? nil : .snappy, value: showCourseDock)
         }
-        .animation(reduceMotion ? nil : .snappy, value: showCourseDock)
         .refreshable {
             await team.refresh(token: user.jwtToken, mode: user.currentMode).value
         }
