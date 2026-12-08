@@ -969,7 +969,6 @@ struct TeamSongSearchTests {
     }
 }
 }
-
 // MARK: - TR2: action results by HTTP status
 
 private actor RequestLog {
@@ -990,6 +989,7 @@ private func stubLoader(
 
 private let offlineLoader: TeamDataLoader = { _ in throw URLError(.notConnectedToInternet) }
 
+extension TeamRedesignTests {
 struct TeamActionStatusTests {
     @Test func applySendsUTF8MessageBody() async throws {
         let log = RequestLog()
@@ -1066,6 +1066,7 @@ struct TeamActionStatusTests {
             authToken: "t", game: 0, teamId: 1, entryId: 3, loader: offlineLoader)
         #expect(result == .failure("网络连接失败，请稍后重试"))
     }
+}
 }
 
 // MARK: - TR1 per-game isolation
