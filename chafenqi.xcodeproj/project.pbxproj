@@ -7,6 +7,8 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		CF0900000000000000000002 /* TeamRedesignLogic.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF0900000000000000000001 /* TeamRedesignLogic.swift */; };
+		CF0900000000000000000004 /* TeamRedesignTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF0900000000000000000003 /* TeamRedesignTests.swift */; };
 		CF0A0001B2AD054EC15C4F97 /* MaimaiSkinTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF0A000164AF1CB59C804437 /* MaimaiSkinTests.swift */; };
 		CF0A00015FF8EF9CE0F94207 /* MaimaiSkinZip.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF0A0001E0512AA85C15403D /* MaimaiSkinZip.swift */; };
 		CF7BA1000000000000000003 /* CFQNUserServices.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF7AA1000000000000000003 /* CFQNUserServices.swift */; };
@@ -390,6 +392,8 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		CF0900000000000000000001 /* TeamRedesignLogic.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TeamRedesignLogic.swift; sourceTree = "<group>"; };
+		CF0900000000000000000003 /* TeamRedesignTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TeamRedesignTests.swift; sourceTree = "<group>"; };
 		CF0A000164AF1CB59C804437 /* MaimaiSkinTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MaimaiSkinTests.swift; sourceTree = "<group>"; };
 		CF0A0001E0512AA85C15403D /* MaimaiSkinZip.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MaimaiSkinZip.swift; sourceTree = "<group>"; };
 		CF7AA1000000000000000003 /* CFQNUserServices.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CFQNUserServices.swift; sourceTree = "<group>"; };
@@ -1372,6 +1376,7 @@
 			isa = PBXGroup;
 			children = (
 				CF0300000000000000000001 /* HomeRedesignTests.swift */,
+				CF0900000000000000000003 /* TeamRedesignTests.swift */,
 				CF020000000000000000000A /* SettingsRedesignTests.swift */,
 				CF0B020000000000000000A1 /* MaimaiPreviewStorageTests.swift */,
 				CF0B010000000000000000A1 /* SettingsBatchBTests.swift */,
@@ -1465,11 +1470,20 @@
 			path = Team;
 			sourceTree = "<group>";
 		};
+		CF0900000000000000000005 /* Redesign */ = {
+			isa = PBXGroup;
+			children = (
+				CF0900000000000000000001 /* TeamRedesignLogic.swift */,
+			);
+			path = Redesign;
+			sourceTree = "<group>";
+		};
 		BFF936CC2D1AD27400679F8A /* Team */ = {
 			isa = PBXGroup;
 			children = (
 				BFB2C2272D281A17003D84EA /* Info */,
 				BF26D8B12D23028C0056CFB3 /* Setting */,
+				CF0900000000000000000005 /* Redesign */,
 				BFF936CF2D1AD2F000679F8A /* TeamLandingPage.swift */,
 				BFF936D32D1AD31600679F8A /* TeamIntroductionPage.swift */,
 				BFB2C2282D281A35003D84EA /* TeamLeaderboardPage.swift */,
@@ -1903,6 +1917,7 @@
 				CF030000000000000000000C /* HomeRefreshPill.swift in Sources */,
 				CF030000000000000000000E /* HomeSectionHeader.swift in Sources */,
 				CF0300000000000000000010 /* HomeShimmerBlock.swift in Sources */,
+				CF0900000000000000000002 /* TeamRedesignLogic.swift in Sources */,
 				CF0300000000000000000012 /* HomeUtilityStrips.swift in Sources */,
 				CF0200000000000000000009 /* CFQPersistentData+UpdateTime.swift in Sources */,
 				CF0200000000000000000007 /* SettingsChartPreviewView.swift in Sources */,
@@ -2100,6 +2115,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				CF0300000000000000000002 /* HomeRedesignTests.swift in Sources */,
+				CF0900000000000000000004 /* TeamRedesignTests.swift in Sources */,
 				CF020000000000000000000B /* SettingsRedesignTests.swift in Sources */,
 				CF0B020000000000000000A2 /* MaimaiPreviewStorageTests.swift in Sources */,
 				CF0B010000000000000000A2 /* SettingsBatchBTests.swift in Sources */,

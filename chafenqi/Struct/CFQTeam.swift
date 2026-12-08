@@ -12,6 +12,28 @@ protocol CFQTeamFetching {
     func fetchCurrentTeam(token: String, mode: Int) async -> Int?
     func fetchTeamInfo(token: String, mode: Int, teamId: Int) async -> TeamInfo?
     func fetchAllTeams(token: String, mode: Int) async -> [TeamBasicInfo]
+
+    /// Throwing variants used by `CFQTeam.refresh` so failures can be told apart from "no team".
+    func loadCurrentTeam(token: String, mode: Int) async throws -> Int?
+    func loadTeamInfo(token: String, mode: Int, teamId: Int) async throws -> TeamInfo
+    func loadAllTeams(token: String, mode: Int) async throws -> [TeamBasicInfo]
+}
+
+extension CFQTeamFetching {
+    func loadCurrentTeam(token: String, mode: Int) async throws -> Int? {
+        await fetchCurrentTeam(token: token, mode: mode)
+    }
+
+    func loadTeamInfo(token: String, mode: Int, teamId: Int) async throws -> TeamInfo {
+        guard let info = await fetchTeamInfo(token: token, mode: mode, teamId: teamId) else {
+            throw TeamServerError.badStatus(0)
+        }
+        return info
+    }
+
+    func loadAllTeams(token: String, mode: Int) async throws -> [TeamBasicInfo] {
+        await fetchAllTeams(token: token, mode: mode)
+    }
 }
 
 struct LiveCFQTeamFetcher: CFQTeamFetching {
@@ -26,11 +48,25 @@ struct LiveCFQTeamFetcher: CFQTeamFetching {
     func fetchAllTeams(token: String, mode: Int) async -> [TeamBasicInfo] {
         await CFQTeamServer.fetchAllTeamInfos(authToken: token, game: mode)
     }
+
+    func loadCurrentTeam(token: String, mode: Int) async throws -> Int? {
+        try await CFQTeamServer.loadCurrentTeam(authToken: token, game: mode)
+    }
+
+    func loadTeamInfo(token: String, mode: Int, teamId: Int) async throws -> TeamInfo {
+        try await CFQTeamServer.loadTeamInfo(authToken: token, game: mode, teamId: teamId)
+    }
+
+    func loadAllTeams(token: String, mode: Int) async throws -> [TeamBasicInfo] {
+        try await CFQTeamServer.loadAllTeamInfos(authToken: token, game: mode)
+    }
 }
 
 @MainActor
 class CFQTeam: ObservableObject {
     @Published var isLoading: Bool = false
+    /// True when the last refresh failed; already shown data is kept.
+    @Published var loadFailed: Bool = false
     
     @Published var currentTeamId: Int? = nil
     @Published var current: TeamInfo = TeamInfo.empty
@@ -56,29 +92,38 @@ class CFQTeam: ObservableObject {
         // A newer refresh supersedes the previous one: it must not write anything anymore.
         refreshTask?.cancel()
         isLoading = true
+        loadFailed = false
         let fetcher = self.fetcher
         let task = Task {
-            let currentTeamId = await fetcher.fetchCurrentTeam(token: token, mode: mode)
-            if Task.isCancelled { return }
-            let allTeams = await fetcher.fetchAllTeams(token: token, mode: mode)
-            if Task.isCancelled { return }
-            var currentTeam: TeamInfo?
-            if let currentTeamId = currentTeamId {
-                currentTeam = await fetcher.fetchTeamInfo(token: token, mode: mode, teamId: currentTeamId)
-                if Task.isCancelled { return }
-            }
-
-            if currentTeamId != nil {
-                if let currentTeam = currentTeam {
-                    self.currentTeamId = currentTeamId
-                    self.current = currentTeam
+            do {
+                let currentTeamId = try await fetcher.loadCurrentTeam(token: token, mode: mode)
+                try Task.checkCancellation()
+                let allTeams = try await fetcher.loadAllTeams(token: token, mode: mode)
+                try Task.checkCancellation()
+                var currentTeam: TeamInfo?
+                if let currentTeamId = currentTeamId {
+                    currentTeam = try await fetcher.loadTeamInfo(token: token, mode: mode, teamId: currentTeamId)
+                    try Task.checkCancellation()
                 }
-            } else {
-                self.current = TeamInfo.empty
+
+                if currentTeamId != nil {
+                    if let currentTeam = currentTeam {
+                        self.currentTeamId = currentTeamId
+                        self.current = currentTeam
+                    }
+                } else {
+                    self.current = TeamInfo.empty
+                }
+                self.list = allTeams
+                self.sortedList = allTeams.sorted { $0.currentActivityPoints > $1.currentActivityPoints }
+                self.isLoading = false
+            } catch is CancellationError {
+                return
+            } catch {
+                if Task.isCancelled { return }
+                self.loadFailed = true
+                self.isLoading = false
             }
-            self.list = allTeams
-            self.sortedList = allTeams.sorted { $0.currentActivityPoints > $1.currentActivityPoints }
-            self.isLoading = false
         }
         refreshTask = task
         return task

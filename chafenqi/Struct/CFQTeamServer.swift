@@ -13,6 +13,10 @@ enum TeamSearchResult {
     case failure(String)
 }
 
+enum TeamServerError: Error {
+    case badStatus(Int)
+}
+
 struct CFQTeamServer {
     static let session = URLSession(configuration: .default)
     static let encoder = JSONEncoder()
@@ -81,6 +85,48 @@ struct CFQTeamServer {
         )
     }
     
+    /// Maximum characters of an application message.
+    static let applyMessageLimit = 60
+
+    /// Request body of `POST …/apply`: the backend stores it verbatim as the message.
+    static func applyMessageBody(_ message: String) -> Data {
+        let trimmed = message.trimmingCharacters(in: .whitespacesAndNewlines)
+        return Data(String(trimmed.prefix(applyMessageLimit)).utf8)
+    }
+
+    /// `/current` answers with the team id, or an empty / non-positive body when not in a team.
+    static func parseCurrentTeamId(_ text: String) -> Int? {
+        guard let id = Int(text.trimmingCharacters(in: .whitespacesAndNewlines)), id > 0 else { return nil }
+        return id
+    }
+
+    private static func requireOK(_ response: URLResponse) throws {
+        let code = response.statusCode()
+        guard code == 200 else { throw TeamServerError.badStatus(code) }
+    }
+
+    /// Throwing variant of `fetchCurrentTeam`: network errors and non-200 answers throw.
+    static func loadCurrentTeam(authToken: String, game: Int) async throws -> Int? {
+        let (data, response) = try await fetchFromServer(
+            method: "GET", path: "\(game.gameString())/current", token: authToken)
+        try requireOK(response)
+        return parseCurrentTeamId(String(decoding: data, as: UTF8.self))
+    }
+
+    static func loadTeamInfo(authToken: String, game: Int, teamId: Int) async throws -> TeamInfo {
+        let (data, response) = try await fetchFromServer(
+            method: "GET", path: "\(game.gameString())/\(teamId)", token: authToken)
+        try requireOK(response)
+        return try decoder.decode(TeamInfo.self, from: data)
+    }
+
+    static func loadAllTeamInfos(authToken: String, game: Int) async throws -> [TeamBasicInfo] {
+        let (data, response) = try await fetchFromServer(
+            method: "GET", path: "\(game.gameString())", token: authToken)
+        try requireOK(response)
+        return try decoder.decode([TeamBasicInfo].self, from: data)
+    }
+
     static func fetchCurrentTeam(
         authToken: String,
         game: Int
@@ -202,7 +248,8 @@ struct CFQTeamServer {
                 game: game,
                 teamId: teamId,
                 method: "POST",
-                path: "apply"
+                path: "apply",
+                payload: applyMessageBody(message)
             )
             return decodeTextResponse(data)
         } catch {

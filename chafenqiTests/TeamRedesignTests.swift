@@ -1,0 +1,491 @@
+//
+//  TeamRedesignTests.swift
+//  chafenqiTests
+//
+
+import Foundation
+import Testing
+@testable import chafenqi
+
+// MARK: - Fixtures
+
+private let shanghai = TimeZone(secondsFromGMT: 8 * 3600)!
+private let day: Int = 86_400
+
+private func ts(_ y: Int, _ m: Int, _ d: Int, _ h: Int = 0, _ min: Int = 0) -> Int {
+    var cal = Calendar(identifier: .gregorian)
+    cal.timeZone = shanghai
+    let date = cal.date(from: DateComponents(year: y, month: m, day: d, hour: h, minute: min))!
+    return Int(date.timeIntervalSince1970)
+}
+
+private func date(_ y: Int, _ m: Int, _ d: Int, _ h: Int = 0, _ min: Int = 0) -> Date {
+    Date(timeIntervalSince1970: TimeInterval(ts(y, m, d, h, min)))
+}
+
+private func member(
+    _ userId: Int, nickname: String? = nil, rating: String = "0", joinAt: Int = 0,
+    points: Int = 0, playCount: Int = 0, lastActivityAt: Int = 0, trophy: String = ""
+) -> TeamMember {
+    TeamMember(
+        id: userId, userId: userId, nickname: nickname ?? "u\(userId)", avatar: "", trophy: trophy,
+        rating: rating, joinAt: joinAt, activityPoints: points, playCount: playCount,
+        lastActivityAt: lastActivityAt)
+}
+
+private func team(
+    id: Int, current: Int = 0, last: Int = 0, nameModified: Int = 0, courseModified: Int = 0,
+    penalties: (Int, Int, Int) = (0, 0, 0)
+) -> TeamBasicInfo {
+    TeamBasicInfo(
+        id: id, displayName: "t\(id)", nameLastModifiedAt: nameModified, teamCode: "", leaderUserId: 0,
+        style: "", remarks: "", promotable: false, lastMonthActivityPoints: last,
+        currentActivityPoints: current, courseName: "", courseTrack1: "", courseTrack2: "",
+        courseTrack3: "", courseHealth: 0, coursePrimaryErrorPenalty: penalties.0,
+        courseSecondaryErrorPenalty: penalties.1, courseTertiaryErrorPenalty: penalties.2,
+        courseLastModifiedAt: courseModified, pinnedMessageId: nil, createdAt: 0, lastActivityAt: 0)
+}
+
+private func record(_ userId: Int, scores: [String], cleared: Bool = true) -> TeamCourseRecord {
+    TeamCourseRecord(
+        id: userId, timestamp: 0, userId: userId,
+        trackRecords: scores.map { .init(score: $0, damage: 0) }, cleared: cleared)
+}
+
+private func activity(_ id: Int, _ time: Int, userId: Int, _ text: String) -> TeamActivity {
+    TeamActivity(id: id, timestamp: time, userId: userId, activity: text)
+}
+
+/// Namespace so `-only-testing:chafenqiTests/TeamRedesignTests` selects every suite below.
+@Suite enum TeamRedesignTests {}
+
+extension TeamRedesignTests {
+// MARK: - 1. apply message body
+
+struct TeamApplyMessageTests {
+    @Test func trimsWhitespace() {
+        #expect(CFQTeamServer.applyMessageBody("  hi  ") == Data("hi".utf8))
+    }
+
+    @Test func truncatesTo60Characters() {
+        let body = CFQTeamServer.applyMessageBody(String(repeating: "字", count: 61))
+        #expect(String(decoding: body, as: UTF8.self) == String(repeating: "字", count: 60))
+    }
+
+    @Test func emptyMessageGivesEmptyData() {
+        #expect(CFQTeamServer.applyMessageBody("   ").isEmpty)
+    }
+}
+
+// MARK: - 2. load failure
+
+private struct FlakyError: Error {}
+
+private actor FailSwitch {
+    var shouldFail = true
+    func set(_ value: Bool) { shouldFail = value }
+}
+
+private struct FlakyFetcher: CFQTeamFetching {
+    let toggle: FailSwitch
+
+    func fetchCurrentTeam(token: String, mode: Int) async -> Int? { 1 }
+    func fetchTeamInfo(token: String, mode: Int, teamId: Int) async -> TeamInfo? { nil }
+    func fetchAllTeams(token: String, mode: Int) async -> [TeamBasicInfo] { [] }
+
+    func loadCurrentTeam(token: String, mode: Int) async throws -> Int? {
+        if await toggle.shouldFail { throw FlakyError() }
+        return 1
+    }
+    func loadTeamInfo(token: String, mode: Int, teamId: Int) async throws -> TeamInfo {
+        TeamInfo(
+            info: team(id: teamId), members: [], pendingMembers: [], activities: [],
+            bulletinBoard: [], courseRecords: [])
+    }
+    func loadAllTeams(token: String, mode: Int) async throws -> [TeamBasicInfo] {
+        [team(id: 1, current: 3)]
+    }
+}
+
+@MainActor
+struct TeamLoadFailureTests {
+    @Test func throwingFetcherSetsLoadFailed() async {
+        let toggle = FailSwitch()
+        let model = CFQTeam(fetcher: FlakyFetcher(toggle: toggle))
+        await model.refresh(token: "t", mode: 0).value
+        #expect(model.loadFailed)
+        #expect(!model.isLoading)
+    }
+
+    @Test func retrySuccessClearsLoadFailedAndKeepsDataOnFailure() async {
+        let toggle = FailSwitch()
+        let model = CFQTeam(fetcher: FlakyFetcher(toggle: toggle))
+        await model.refresh(token: "t", mode: 0).value
+        #expect(model.loadFailed)
+
+        await toggle.set(false)
+        await model.refresh(token: "t", mode: 0).value
+        #expect(!model.loadFailed)
+        #expect(model.currentTeamId == 1)
+        #expect(model.list.count == 1)
+
+        // A later failure keeps what is already shown.
+        await toggle.set(true)
+        await model.refresh(token: "t", mode: 0).value
+        #expect(model.loadFailed)
+        #expect(model.currentTeamId == 1)
+        #expect(model.list.count == 1)
+    }
+
+    @Test func currentTeamResponseParsing() {
+        #expect(CFQTeamServer.parseCurrentTeamId("12") == 12)
+        #expect(CFQTeamServer.parseCurrentTeamId("") == nil)
+        #expect(CFQTeamServer.parseCurrentTeamId("0") == nil)
+        #expect(CFQTeamServer.parseCurrentTeamId("-1") == nil)
+        #expect(CFQTeamServer.parseCurrentTeamId(" 7\n") == 7)
+    }
+}
+
+// MARK: - 3. member sort
+
+struct TeamMemberSortTests {
+    let members = [
+        member(1, rating: "12000", joinAt: 300, points: 10, lastActivityAt: 50),
+        member(2, rating: "13000", joinAt: 100, points: 30, lastActivityAt: 90),
+        member(3, rating: "garbage", joinAt: 200, points: 30, lastActivityAt: 70),
+        member(4, rating: "11000", joinAt: 200, points: 20, lastActivityAt: 70),
+    ]
+
+    @Test func contributionDescendingTieByUserId() {
+        #expect(TeamMemberSort.contribution.sorted(members, mode: 1).map(\.userId) == [2, 3, 4, 1])
+    }
+
+    @Test func maimaiRatingIsIntegerAndUnparsableLast() {
+        #expect(TeamMemberSort.rating.sorted(members, mode: 1).map(\.userId) == [2, 1, 4, 3])
+    }
+
+    @Test func chunithmRatingIsDecimal() {
+        let list = [
+            member(1, rating: "16.9"), member(2, rating: "16.25"),
+            member(3, rating: "x"), member(4, rating: "17.01"),
+        ]
+        #expect(TeamMemberSort.rating.sorted(list, mode: 0).map(\.userId) == [4, 1, 2, 3])
+    }
+
+    @Test func joinDateEarliestFirstTieByUserId() {
+        #expect(TeamMemberSort.joinDate.sorted(members, mode: 1).map(\.userId) == [2, 3, 4, 1])
+    }
+
+    @Test func recentPlayLatestFirst() {
+        #expect(TeamMemberSort.recentPlay.sorted(members, mode: 1).map(\.userId) == [2, 3, 4, 1])
+    }
+
+    @Test func valueTexts() {
+        let now = date(2026, 5, 10, 12)
+        let m = member(1, rating: "12345", joinAt: ts(2026, 5, 7, 8), points: 42, lastActivityAt: ts(2026, 5, 10, 9))
+        #expect(TeamMemberSort.contribution.valueText(for: m, mode: 1, now: now) == "42")
+        #expect(TeamMemberSort.rating.valueText(for: m, mode: 1, now: now) == "12345")
+        #expect(TeamMemberSort.joinDate.valueText(for: m, mode: 1, now: now) == "3 天")
+        #expect(TeamMemberSort.recentPlay.valueText(for: m, mode: 1, now: now) == "今天")
+        #expect(TeamMemberSort.contribution.unit == "分")
+    }
+}
+
+// MARK: - 4. manage sort
+
+struct TeamManageSortTests {
+    let members = [
+        member(1, joinAt: 300, playCount: 5, lastActivityAt: 10),
+        member(2, joinAt: 100, playCount: 6, lastActivityAt: 30),
+        member(3, joinAt: 200, playCount: 7, lastActivityAt: 20),
+    ]
+
+    @Test func leaderAlwaysFirst() {
+        #expect(TeamManageSort.joinDate.sorted(members, leaderUserId: 1).map(\.userId) == [1, 2, 3])
+        #expect(TeamManageSort.recentActive.sorted(members, leaderUserId: 1).map(\.userId) == [1, 2, 3])
+        #expect(TeamManageSort.longestInactive.sorted(members, leaderUserId: 3).map(\.userId) == [3, 1, 2])
+    }
+
+    @Test func activeSortsDifferFromJoin() {
+        #expect(TeamManageSort.recentActive.sorted(members, leaderUserId: 9).map(\.userId) == [2, 3, 1])
+        #expect(TeamManageSort.longestInactive.sorted(members, leaderUserId: 9).map(\.userId) == [1, 3, 2])
+        #expect(TeamManageSort.joinDate.sorted(members, leaderUserId: 9).map(\.userId) == [2, 3, 1])
+    }
+
+    @Test func subtitleSwitchesForActivitySorts() {
+        let now = date(2026, 5, 10, 12)
+        let m = member(1, playCount: 120, lastActivityAt: ts(2026, 5, 7, 8), trophy: "称号")
+        #expect(TeamManageSort.joinDate.subtitle(for: m, now: now) == "称号")
+        #expect(TeamManageSort.recentActive.subtitle(for: m, now: now) == "最近游玩 3 天前 · 共游玩 120 次")
+        #expect(TeamManageSort.longestInactive.subtitle(for: m, now: now) == "最近游玩 3 天前 · 共游玩 120 次")
+    }
+}
+
+// MARK: - 5. card
+
+struct TeamCardLogicTests {
+    @Test func avatarRowLeaderFirstThenPointsMax5WithOverflow() {
+        let members = [
+            member(1, points: 5), member(2, points: 50), member(3, points: 40), member(4, points: 30),
+            member(5, points: 20), member(6, points: 10), member(7, points: 1),
+        ]
+        let row = TeamCardLogic.avatarRow(members: members, leaderUserId: 1)
+        #expect(row.shown.map(\.userId) == [1, 2, 3, 4, 5])
+        #expect(row.overflow == 2)
+    }
+
+    @Test func avatarRowSmallTeamHasNoOverflow() {
+        let row = TeamCardLogic.avatarRow(members: [member(1), member(2, points: 3)], leaderUserId: 1)
+        #expect(row.shown.map(\.userId) == [1, 2])
+        #expect(row.overflow == 0)
+    }
+
+    @Test func teamRank() {
+        let sorted = [team(id: 5), team(id: 3), team(id: 9)]
+        #expect(TeamCardLogic.teamRank(of: 3, in: sorted) == 2)
+        #expect(TeamCardLogic.teamRank(of: 77, in: sorted) == nil)
+    }
+
+    @Test func memberContribution() {
+        let members = [member(1, points: 30), member(2, points: 10), member(3, points: 60)]
+        let c = TeamCardLogic.contribution(of: 1, in: members)
+        #expect(c?.rank == 2)
+        #expect(c?.share == 0.3)
+        #expect(TeamCardLogic.contribution(of: 99, in: members) == nil)
+    }
+
+    @Test func contributionShareIsZeroWhenTotalZero() {
+        let c = TeamCardLogic.contribution(of: 1, in: [member(1), member(2)])
+        #expect(c?.share == 0)
+        #expect(c?.rank == 1)
+    }
+}
+
+// MARK: - 6. lock dates
+
+struct TeamLockTests {
+    @Test func unlockDates() {
+        let info = team(id: 1, nameModified: 1_000_000, courseModified: 2_000_000)
+        #expect(info.nameUnlockDate == Date(timeIntervalSince1970: TimeInterval(1_000_000 + 30 * day)))
+        #expect(info.courseUnlockDate == Date(timeIntervalSince1970: TimeInterval(2_000_000 + 7 * day)))
+    }
+
+    @Test func zeroTimestampMeansUnlocked() {
+        let info = team(id: 1)
+        #expect(info.nameUnlockDate == nil)
+        #expect(info.courseUnlockDate == nil)
+        #expect(TeamLock.daysLeft(until: info.nameUnlockDate, now: Date()) == 0)
+    }
+
+    @Test func daysLeftRoundsUpAndClampsToZero() {
+        let now = Date(timeIntervalSince1970: 1_000_000)
+        #expect(TeamLock.daysLeft(until: now.addingTimeInterval(1), now: now) == 1)
+        #expect(TeamLock.daysLeft(until: now.addingTimeInterval(Double(day)), now: now) == 1)
+        #expect(TeamLock.daysLeft(until: now.addingTimeInterval(Double(day) + 1), now: now) == 2)
+        #expect(TeamLock.daysLeft(until: now.addingTimeInterval(-5), now: now) == 0)
+    }
+}
+
+// MARK: - 7. course
+
+struct TeamCourseLogicTests {
+    @Test func penaltyLabels() {
+        let info = team(id: 1, penalties: (2, 3, 5))
+        #expect(TeamCourseLogic.penaltyLabels(mode: 1, info: info) == ["GREAT −2", "GOOD −3", "MISS −5"])
+        #expect(TeamCourseLogic.penaltyLabels(mode: 0, info: info) == ["JUSTICE −2", "ATTACK −3", "MISS −5"])
+    }
+
+    @Test func healthText() {
+        #expect(TeamCourseLogic.healthText(-1) == "无限制")
+        #expect(TeamCourseLogic.healthText(0) == "无限制")
+        #expect(TeamCourseLogic.healthText(200) == "200")
+    }
+
+    @Test func rankingAndGapMaimai() {
+        let records = [
+            record(1, scores: ["100.5000%", "100.0000%", "99.0000%"]),
+            record(2, scores: ["99.0000%", "99.0000%", "99.0000%"]),
+            record(3, scores: ["98.0000%", "98.0000%", "98.0000%"]),
+        ]
+        #expect(TeamCourseLogic.ranking(records).map(\.userId) == [1, 2, 3])
+        let standing = TeamCourseLogic.standing(of: 3, in: records)
+        #expect(standing == .ranked(rank: 3, gapToPrevious: 3.0))
+        #expect(TeamCourseLogic.gapText(3.0, mode: 1) == "3.0000%")
+        #expect(TeamCourseLogic.standing(of: 1, in: records) == .ranked(rank: 1, gapToPrevious: nil))
+    }
+
+    @Test func gapChunithmIsInteger() {
+        let records = [
+            record(1, scores: ["1005000", "1000000", "990000"]),
+            record(2, scores: ["1000000", "1000000", "990000"]),
+        ]
+        #expect(TeamCourseLogic.standing(of: 2, in: records) == .ranked(rank: 2, gapToPrevious: 5000))
+        #expect(TeamCourseLogic.gapText(5000, mode: 0) == "5000")
+    }
+
+    @Test func notChallenged() {
+        #expect(TeamCourseLogic.standing(of: 9, in: [record(1, scores: ["1"])]) == .notChallenged)
+        #expect(TeamCourseLogic.standing(of: 9, in: []) == .notChallenged)
+    }
+
+    @Test func passRate() {
+        let records = [
+            record(1, scores: [], cleared: true), record(2, scores: [], cleared: false),
+            record(3, scores: [], cleared: true), record(4, scores: [], cleared: true),
+        ]
+        let rate = TeamCourseLogic.passRate(records)
+        #expect(rate.passed == 3)
+        #expect(rate.challenged == 4)
+        #expect(rate.ratio == 0.75)
+        #expect(TeamCourseLogic.passRate([]).ratio == 0)
+    }
+}
+
+// MARK: - 8. leaderboard
+
+struct TeamLeaderboardLogicTests {
+    let teams = [
+        team(id: 1, current: 100, last: 0),
+        team(id: 2, current: 0, last: 50),
+        team(id: 3, current: 300, last: 20),
+        team(id: 4, current: 0, last: 0),
+        team(id: 5, current: 250, last: 70),
+    ]
+
+    @Test func thisMonthOrderAndRanks() {
+        let entries = TeamLeaderboardLogic.entries(teams, scope: .thisMonth)
+        #expect(entries.map(\.team.id) == [3, 5, 1, 2, 4])
+        #expect(entries.map(\.rank) == [1, 2, 3, nil, nil])
+        #expect(entries.map(\.participated) == [true, true, true, false, false])
+    }
+
+    @Test func lastMonthUsesLastMonthPoints() {
+        let entries = TeamLeaderboardLogic.entries(teams, scope: .lastMonth)
+        #expect(entries.map(\.team.id) == [5, 2, 3, 1, 4])
+        #expect(entries.map(\.rank) == [1, 2, 3, nil, nil])
+        #expect(entries.first?.points == 70)
+    }
+
+    @Test func standingAndGap() {
+        let entries = TeamLeaderboardLogic.entries(teams, scope: .thisMonth)
+        #expect(TeamLeaderboardLogic.standing(of: 1, in: entries) == .init(rank: 3, gapToPrevious: 150))
+        #expect(TeamLeaderboardLogic.standing(of: 3, in: entries) == .init(rank: 1, gapToPrevious: nil))
+        #expect(TeamLeaderboardLogic.standing(of: 2, in: entries) == .init(rank: nil, gapToPrevious: nil))
+        #expect(TeamLeaderboardLogic.standing(of: 99, in: entries) == .init(rank: nil, gapToPrevious: nil))
+    }
+}
+
+// MARK: - 9. activities
+
+struct TeamActivityLogicTests {
+    @Test func classification() {
+        typealias C = TeamActivityCategory
+        #expect(C.classify("加入了团队") == .join)
+        #expect(C.classify("将成员 abc 移出了团队") == .leave)
+        #expect(C.classify("离开了团队") == .leave)
+        #expect(C.classify("更新了组曲") == .course)
+        #expect(C.classify("置顶了一条留言") == .pinned)
+        #expect(C.classify("修改了团队名称为 X") == .profile)
+        #expect(C.classify("将团队设置为 可见") == .profile)
+        #expect(C.classify("将队长转让给了 Y") == .other)
+    }
+
+    @Test func groupsByDayWithTitlesAndTimes() {
+        let now = date(2026, 5, 10, 12)
+        let list = [
+            activity(1, ts(2026, 5, 10, 9, 5), userId: 1, "加入了团队"),
+            activity(2, ts(2026, 5, 9, 23, 59), userId: 1, "更新了组曲"),
+            activity(3, ts(2026, 5, 10, 11, 30), userId: 2, "修改了团队名称为 X"),
+            activity(4, ts(2026, 5, 3, 8, 0), userId: 1, "加入了团队"),
+        ]
+        let groups = TeamActivityLogic.groups(list, members: [member(1, nickname: "A"), member(2, nickname: "B")], now: now, timeZone: shanghai)
+        #expect(groups.map(\.title) == ["今天", "昨天", "5月3日"])
+        #expect(groups[0].rows.map(\.activity.id) == [3, 1])
+        #expect(groups[0].rows.map(\.timeText) == ["11:30", "09:05"])
+        #expect(groups[1].rows.map(\.timeText) == ["23:59"])
+        #expect(groups[0].rows.map(\.authorName) == ["B", "A"])
+    }
+
+    /// Regression: the old view skipped entries whose author had already left the team.
+    @Test func unknownAuthorIsKeptWithPlaceholderName() {
+        let now = date(2026, 5, 10, 12)
+        let list = [activity(1, ts(2026, 5, 10, 9), userId: 404, "加入了团队")]
+        let groups = TeamActivityLogic.groups(list, members: [member(1)], now: now, timeZone: shanghai)
+        #expect(groups.count == 1)
+        #expect(groups[0].rows.count == 1)
+        #expect(groups[0].rows[0].authorName == "一位已离队成员")
+        #expect(groups[0].rows[0].member == nil)
+    }
+
+    @Test func dayBoundaryUsesInjectedTimeZone() {
+        // 2026-05-09 17:00 UTC is already 05-10 01:00 in Shanghai.
+        let now = Date(timeIntervalSince1970: TimeInterval(ts(2026, 5, 10, 1)))
+        let list = [activity(1, ts(2026, 5, 10, 0, 30), userId: 1, "加入了团队")]
+        let groups = TeamActivityLogic.groups(list, members: [], now: now, timeZone: shanghai)
+        #expect(groups.map(\.title) == ["今天"])
+    }
+}
+
+// MARK: - 10. team code
+
+struct TeamCodeTests {
+    @Test(arguments: [
+        ("ab12cd34", "AB12CD34"),
+        ("AB12-CD34", "AB12CD34"),
+        ("  ab 12 ", "AB12"),
+        ("ABCDEFGHIJKL", "ABCDEFGH"),
+        ("中文abc", "ABC"),
+        ("", ""),
+    ])
+    func sanitize(input: String, expected: String) {
+        #expect(sanitizeTeamCode(input) == expected)
+    }
+}
+
+// MARK: - 11. validation
+
+struct TeamFormValidationTests {
+    @Test func profileLimits() {
+        let ok = TeamFormValidation.profile(name: "名", style: "方针", remarks: "介绍")
+        #expect(ok.canSubmit && !ok.nameOver && !ok.styleOver && !ok.remarksOver)
+
+        let over = TeamFormValidation.profile(
+            name: String(repeating: "a", count: 25), style: String(repeating: "a", count: 17),
+            remarks: String(repeating: "a", count: 121))
+        #expect(over.nameOver && over.styleOver && over.remarksOver)
+        #expect(!over.canSubmit)
+    }
+
+    @Test func profileBoundaryIsInclusive() {
+        let edge = TeamFormValidation.profile(
+            name: String(repeating: "a", count: 24), style: String(repeating: "a", count: 16),
+            remarks: String(repeating: "a", count: 120))
+        #expect(edge.canSubmit)
+    }
+
+    @Test func blankNameCannotSubmit() {
+        let v = TeamFormValidation.profile(name: "   ", style: "", remarks: "")
+        #expect(v.nameEmpty)
+        #expect(!v.canSubmit)
+    }
+
+    @Test func nameIsTrimmedBeforeLimit() {
+        let v = TeamFormValidation.profile(name: " " + String(repeating: "a", count: 24) + " ", style: "", remarks: "")
+        #expect(!v.nameOver)
+        #expect(v.canSubmit)
+    }
+
+    @Test func bulletin() {
+        #expect(!TeamFormValidation.bulletin("   ").canSubmit)
+        #expect(TeamFormValidation.bulletin(String(repeating: "a", count: 500)).canSubmit)
+        let over = TeamFormValidation.bulletin(String(repeating: "a", count: 501))
+        #expect(over.isOver && !over.canSubmit)
+    }
+
+    @Test func applyMessageOptionalButLimited() {
+        #expect(TeamFormValidation.applyMessage("").canSubmit)
+        #expect(TeamFormValidation.applyMessage(String(repeating: "a", count: 60)).canSubmit)
+        #expect(TeamFormValidation.applyMessage(String(repeating: "a", count: 61)).isOver)
+    }
+}
+}
