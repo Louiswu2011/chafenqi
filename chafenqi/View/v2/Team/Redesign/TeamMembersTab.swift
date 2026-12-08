@@ -18,16 +18,23 @@ struct TeamMembersTab: View {
     @Binding var sort: TeamMemberSort
     let onSelect: (TeamMember) -> Void
 
+    /// Count and sort menu share a line; at accessibility sizes the menu moves below the count.
+    private var headerLayout: AnyLayout {
+        dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0))
+            : AnyLayout(HStackLayout())
+    }
+
     var body: some View {
         let sorted = sort.sorted(members, mode: mode)
         VStack(spacing: 0) {
-            HStack {
+            headerLayout {
                 Text("\(members.count) 名成员")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                     .monospacedDigit()
                     .accessibilityAddTraits(.isHeader)
-                Spacer()
+                if !dynamicTypeSize.isAccessibilitySize { Spacer() }
                 Menu {
                     Picker("排序方式", selection: $sort) {
                         ForEach(TeamMemberSort.allCases) { Text($0.title).tag($0) }
@@ -66,13 +73,19 @@ struct TeamMembersTab: View {
                 HStack(spacing: 12) {
                     TeamAvatarView(member: member, size: 44)
                     VStack(alignment: .leading, spacing: 2) {
-                        HStack(spacing: 6) {
+                        // Role tags drop below the name at accessibility sizes so the name keeps the width.
+                        let nameLayout = stacked
+                            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+                            : AnyLayout(HStackLayout(spacing: 6))
+                        nameLayout {
                             Text(member.nickname.transformingHalfwidthFullwidth())
                                 .font(.callout.weight(.semibold))
                                 .foregroundStyle(.primary)
-                                .lineLimit(stacked ? 2 : 1)
-                            if member.userId == leaderUserId { TeamRoleTag(kind: .leader, theme: theme) }
-                            if member.userId == myUserId { TeamRoleTag(kind: .me, theme: theme) }
+                                .lineLimit(stacked ? 3 : 1)
+                            HStack(spacing: 6) {
+                                if member.userId == leaderUserId { TeamRoleTag(kind: .leader, theme: theme) }
+                                if member.userId == myUserId { TeamRoleTag(kind: .me, theme: theme) }
+                            }
                         }
                         if !member.trophy.isEmpty {
                             Text(member.trophy)

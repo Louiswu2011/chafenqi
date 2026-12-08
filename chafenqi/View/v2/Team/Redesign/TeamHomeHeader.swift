@@ -60,7 +60,11 @@ struct TeamHomeHeader: View {
     // MARK: Chips
 
     private var chips: some View {
-        HStack(spacing: 6) {
+        // Long style / leader names stack at accessibility sizes instead of truncating side by side.
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
+            : AnyLayout(HStackLayout(spacing: 6))
+        return layout {
             if !info.style.isEmpty {
                 TeamChip(text: info.style, tone: .tint(theme))
             }

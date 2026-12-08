@@ -29,6 +29,14 @@ extension View {
     }
 }
 
+extension View {
+    /// Bar material that runs edge to edge (the scroll view or screen clips it) while the content
+    /// stays in its column; like `.background(.bar)` it extends under the safe areas.
+    func teamBarBackground() -> some View {
+        background { Rectangle().fill(.bar).frame(width: 4000).ignoresSafeArea() }
+    }
+}
+
 /// Inset-grouped style container (12pt radius) for rows that are not part of a `List`.
 struct TeamGroupedCard<Content: View>: View {
     @ViewBuilder var content: Content
@@ -122,6 +130,7 @@ struct TeamChip: View {
     }
 
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     let text: String
     var tone: Tone = .neutral
@@ -133,7 +142,7 @@ struct TeamChip: View {
             if let systemImage {
                 Image(systemName: systemImage).imageScale(.small)
             }
-            Text(text).lineLimit(1)
+            Text(text).lineLimit(dynamicTypeSize.isAccessibilitySize ? 2 : 1)
         }
         .font((compact ? Font.caption2 : Font.caption).weight(.semibold).monospacedDigit())
         .foregroundStyle(foreground)

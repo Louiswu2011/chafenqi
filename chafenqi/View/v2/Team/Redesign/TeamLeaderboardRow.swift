@@ -18,20 +18,28 @@ struct TeamLeaderboardRow: View {
 
     var body: some View {
         let stacked = TeamLayoutLogic.stacksRowValue(for: dynamicTypeSize)
+        let innerLayout = stacked
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+            : AnyLayout(HStackLayout(spacing: 12))
         let layout = stacked
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
             : AnyLayout(HStackLayout(spacing: 12))
         return Button(action: onTap) {
             layout {
-                HStack(spacing: 12) {
+                // At accessibility sizes the rank sits above the name so "#12" is never cut off.
+                innerLayout {
                     rankView
-                        .frame(width: 44, alignment: .leading)
+                        .frame(minWidth: 44, alignment: .leading)
+                        .fixedSize(horizontal: true, vertical: false)
                     VStack(alignment: .leading, spacing: 2) {
-                        HStack(spacing: 6) {
+                        let nameLayout = stacked
+                            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+                            : AnyLayout(HStackLayout(spacing: 6))
+                        nameLayout {
                             Text(entry.team.displayName)
                                 .font(.callout.weight(.semibold))
                                 .foregroundStyle(.primary)
-                                .lineLimit(stacked ? 2 : 1)
+                                .lineLimit(stacked ? 3 : 1)
                             if isMine {
                                 Text("我的团队")
                                     .font(.caption2.weight(.bold))
@@ -58,10 +66,10 @@ struct TeamLeaderboardRow: View {
                             .contentTransition(.numericText())
                         Text("积分").font(.caption).foregroundStyle(.secondary)
                     }
-                    .padding(.leading, stacked ? 56 : 0)
+                    
                 } else {
                     Text("未参加").font(.footnote).foregroundStyle(.tertiary)
-                        .padding(.leading, stacked ? 56 : 0)
+                        
                 }
             }
             .padding(.horizontal, 16)
@@ -123,9 +131,11 @@ struct TeamLeaderboardDock: View {
         .padding(.horizontal, 16)
         .padding(.top, 10)
         .padding(.bottom, 8)
-        .background(.bar)
+        .teamContentColumn()
+        .teamBarBackground()
         .overlay(alignment: .top) { Divider() }
         .accessibilityElement(children: .combine)
+        .accessibilityShowsLargeContentViewer()
         // A floating bar must not eat the screen: cap its text at the largest standard size.
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
     }

@@ -87,7 +87,7 @@ struct TeamHomePage: View {
                         TeamSegmentedBar(selection: $tab)
                             .padding(.horizontal, 16)
                             .padding(.vertical, 4)
-                            .background(.bar)
+                            .teamBarBackground()
                             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { segmentHeight = $0 }
                     }
                 }

@@ -57,6 +57,7 @@ struct TeamSegmentedBar: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityAddTraits(selection == tab ? .isSelected : [])
+                .accessibilityShowsLargeContentViewer { Text(tab.title) }
                 .teamDebugID("team.segment.\(tab.rawValue)")
             }
         }
@@ -68,6 +69,9 @@ struct TeamSegmentedBar: View {
         }
         .animation(reduceMotion ? nil : .snappy(duration: 0.25), value: selection)
         .sensoryFeedback(.selection, trigger: selection)
+        // Like the system segmented control: four labels cannot grow past the largest standard size
+        // (the large content viewer shows the full label).
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
     }
 }
 
@@ -174,10 +178,11 @@ struct TeamDockContainer<Content: View>: View {
             .padding(.horizontal, 16)
             .padding(.top, 10)
             .padding(.bottom, 8)
-            .frame(maxWidth: .infinity)
-            .background(.bar)
+            .teamContentColumn()
+            .teamBarBackground()
             .overlay(alignment: .top) { Divider() }
             .accessibilityElement(children: .combine)
+            .accessibilityShowsLargeContentViewer()
             // A floating bar must not eat the screen: cap its text at the largest standard size.
             .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
     }
