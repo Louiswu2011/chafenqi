@@ -1278,14 +1278,14 @@ extension TeamRedesignTests {
             #expect(TeamCardLogic.rankAccessibilityLabel(.notParticipating) == "团队本月未参加，查看团队排行榜")
         }
 
-        @Test func tiedTeamsRankIdenticallyRegardlessOfInputOrder() {
+        @Test func tiedTeamsRankIdenticallyRegardlessOfInputOrder() throws {
             let a = [team(id: 7, current: 40), team(id: 4, current: 40), team(id: 9, current: 90)]
             let b = Array(a.reversed())
             for teams in [a, b] {
                 let entries = TeamLeaderboardLogic.entries(teams, scope: .thisMonth)
                 for id in [7, 4, 9] {
-                    let board = TeamLeaderboardLogic.standing(of: id, in: entries).rank
-                    #expect(TeamCardLogic.rankDisplay(of: id, in: teams) == .ranked(board!))
+                    let board = try #require(TeamLeaderboardLogic.standing(of: id, in: entries).rank)
+                    #expect(TeamCardLogic.rankDisplay(of: id, in: teams) == .ranked(board))
                 }
             }
             #expect(TeamCardLogic.rankDisplay(of: 4, in: a) == .ranked(2))
@@ -1317,6 +1317,12 @@ extension TeamRedesignTests {
             #expect(layout.showsEmptyState == false)
         }
 
+        @Test func withoutPinnedTitleIsAllPosts() {
+            let entries = [bulletin(1, 100, userId: 1), bulletin(2, 200, userId: 1)]
+            let layout = TeamBulletinLogic.layout(entries, pinnedId: nil, members: members)
+            #expect(layout.restTitle == "全部留言 · 2")
+        }
+
         @Test func noPostsShowsEmptyState() {
             let layout = TeamBulletinLogic.layout([], pinnedId: nil, members: members)
             #expect(layout.restTitle == nil)
@@ -1337,6 +1343,41 @@ extension TeamRedesignTests {
         @Test func currentSeasonKeepsActivityBlock() {
             let season = TeamSeason.make(scope: .thisMonth, now: now, calendar: Calendar(identifier: .gregorian))
             #expect(season.showsActivityBlock)
+        }
+    }
+}
+
+extension TeamRedesignTests {
+    struct HomeTeamRankConsistencyTests {
+        private func joined(_ id: Int) -> TeamInfo {
+            TeamInfo(
+                info: team(id: id, current: 0), members: [member(1)], pendingMembers: [],
+                activities: [], bulletinBoard: [], courseRecords: [])
+        }
+
+        private func subtitle(_ id: Int, _ teams: [TeamBasicInfo]) -> String? {
+            let result = HomeTeamSummary.resolve(isLoading: false, current: joined(id), teams: teams)
+            if case .joined(_, let subtitle) = result { return subtitle }
+            return nil
+        }
+
+        @Test func zeroPointTeamIsNotParticipatingOnHomeAndCard() {
+            let teams = [team(id: 1, current: 50), team(id: 2, current: 0)]
+            #expect(TeamCardLogic.rankDisplay(of: 2, in: teams) == .notParticipating)
+            #expect(subtitle(2, teams) == "本月未参加 · 1 名成员")
+        }
+
+        @Test func tiedTeamsMatchCardInEitherInputOrder() {
+            let a = [team(id: 7, current: 40), team(id: 4, current: 40), team(id: 9, current: 90)]
+            for teams in [a, Array(a.reversed())] {
+                for id in [7, 4, 9] {
+                    guard case .ranked(let rank) = TeamCardLogic.rankDisplay(of: id, in: teams) else {
+                        Issue.record("expected ranked")
+                        continue
+                    }
+                    #expect(subtitle(id, teams) == "本月排名 #\(rank) · 1 名成员")
+                }
+            }
         }
     }
 }

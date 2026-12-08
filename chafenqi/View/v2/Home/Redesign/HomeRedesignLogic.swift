@@ -454,13 +454,13 @@ enum HomeTeamSummary: Equatable, Hashable, Sendable {
 
     @MainActor
     static func resolve(team: CFQTeam) -> HomeTeamSummary {
-        resolve(isLoading: team.isLoading, current: team.current, sortedList: team.sortedList)
+        resolve(isLoading: team.isLoading, current: team.current, teams: team.list)
     }
 
     static func resolve(
         isLoading: Bool,
         current: TeamInfo,
-        sortedList: [TeamBasicInfo]
+        teams: [TeamBasicInfo]
     ) -> HomeTeamSummary {
         if isLoading {
             return .loading
@@ -470,17 +470,19 @@ enum HomeTeamSummary: Equatable, Hashable, Sendable {
             return .notJoined
         }
         let memberCount = current.members.count
-        let rank: Int? = if current.info.id > 0 {
-            sortedList.firstIndex(where: { $0.id == current.info.id }).map { $0 + 1 }
+        let teamId: Int? = if current.info.id > 0 {
+            current.info.id
         } else {
-            sortedList.firstIndex(where: {
+            teams.first(where: {
                 $0.displayName.trimmingCharacters(in: .whitespacesAndNewlines) == name
-            }).map { $0 + 1 }
+            })?.id
         }
-        let subtitle = if let rank {
-            "本月排名 #\(rank) · \(memberCount) 名成员"
-        } else {
-            "\(memberCount) 名成员"
+        // Same ranking as the team card and the leaderboard.
+        let display = teamId.map { TeamCardLogic.rankDisplay(of: $0, in: teams) } ?? .unknown
+        let subtitle = switch display {
+        case .ranked(let rank): "本月排名 #\(rank) · \(memberCount) 名成员"
+        case .notParticipating: "本月未参加 · \(memberCount) 名成员"
+        case .unknown: "\(memberCount) 名成员"
         }
         return .joined(name: name, subtitle: subtitle)
     }

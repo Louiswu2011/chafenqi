@@ -107,7 +107,10 @@ enum TeamBulletinLogic {
         let rest: [Post]
 
         /// Title of the unpinned group; nil when it is empty (no empty group next to a pinned post).
-        var restTitle: String? { rest.isEmpty ? nil : "其他留言 · \(rest.count)" }
+        var restTitle: String? {
+            guard !rest.isEmpty else { return nil }
+            return "\(pinned == nil ? "全部留言" : "其他留言") · \(rest.count)"
+        }
         /// Only when there are no posts at all.
         var showsEmptyState: Bool { pinned == nil && rest.isEmpty }
     }

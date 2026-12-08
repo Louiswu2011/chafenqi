@@ -507,11 +507,11 @@ struct HomeRedesignTests {
         )
 
         #expect(
-            HomeTeamSummary.resolve(isLoading: true, current: myTeamInfo, sortedList: []) == .loading
+            HomeTeamSummary.resolve(isLoading: true, current: myTeamInfo, teams: []) == .loading
         )
 
         #expect(
-            HomeTeamSummary.resolve(isLoading: false, current: .empty, sortedList: [Self.makeTeamBasic(id: 1)]) == .notJoined
+            HomeTeamSummary.resolve(isLoading: false, current: .empty, teams: [Self.makeTeamBasic(id: 1)]) == .notJoined
         )
 
         let whitespaceTeam = TeamInfo(
@@ -523,27 +523,27 @@ struct HomeRedesignTests {
             courseRecords: []
         )
         #expect(
-            HomeTeamSummary.resolve(isLoading: false, current: whitespaceTeam, sortedList: []) == .notJoined
+            HomeTeamSummary.resolve(isLoading: false, current: whitespaceTeam, teams: []) == .notJoined
         )
 
         let firstRanked = HomeTeamSummary.resolve(
             isLoading: false,
             current: myTeamInfo,
-            sortedList: [Self.makeTeamBasic(id: 42, name: "星轨小队"), Self.makeTeamBasic(id: 7, name: "其他队")]
+            teams: [Self.makeTeamBasic(id: 42, name: "星轨小队", points: 200), Self.makeTeamBasic(id: 7, name: "其他队", points: 100)]
         )
         #expect(firstRanked == .joined(name: "星轨小队", subtitle: "本月排名 #1 · 3 名成员"))
 
         let secondRanked = HomeTeamSummary.resolve(
             isLoading: false,
             current: myTeamInfo,
-            sortedList: [Self.makeTeamBasic(id: 7, name: "其他队"), Self.makeTeamBasic(id: 42, name: "星轨小队")]
+            teams: [Self.makeTeamBasic(id: 7, name: "其他队", points: 200), Self.makeTeamBasic(id: 42, name: "星轨小队", points: 100)]
         )
         #expect(secondRanked == .joined(name: "星轨小队", subtitle: "本月排名 #2 · 3 名成员"))
 
         let missingFromLeaderboard = HomeTeamSummary.resolve(
             isLoading: false,
             current: myTeamInfo,
-            sortedList: [Self.makeTeamBasic(id: 7, name: "其他队")]
+            teams: [Self.makeTeamBasic(id: 7, name: "其他队")]
         )
         #expect(missingFromLeaderboard == .joined(name: "星轨小队", subtitle: "3 名成员"))
     }
@@ -560,7 +560,7 @@ struct HomeRedesignTests {
             bulletinBoard: [],
             courseRecords: []
         )
-        team.sortedList = [Self.makeTeamBasic(id: 10, name: "音游社")]
+        team.list = [Self.makeTeamBasic(id: 10, name: "音游社")]
         #expect(HomeTeamSummary.resolve(team: team) == .joined(name: "音游社", subtitle: "本月排名 #1 · 1 名成员"))
 
         team.isLoading = true
