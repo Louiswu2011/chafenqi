@@ -598,40 +598,55 @@ struct CFQTeamServer {
         }
     }
 
-    static func adminSetPinnedMessage(authToken: String, game: Int, teamId: Int, pinnedMessageId: Int) async -> String {
+    static func adminSetPinnedMessage(
+        authToken: String,
+        game: Int,
+        teamId: Int,
+        pinnedMessageId: Int,
+        loader: TeamDataLoader = CFQTeamServer.defaultLoader
+    ) async -> TeamActionResult {
         do {
             let payload = try JSONSerialization.data(
                 withJSONObject: ["id": pinnedMessageId],
                 options: []
             )
-            let (_, response) = try await CFQTeamServer.fetchFromTeam(
+            let (data, response) = try await CFQTeamServer.fetchFromTeam(
                 token: authToken,
                 game: game,
                 teamId: teamId,
                 method: "POST",
                 path: "admin/update/pinned",
-                payload: payload
+                payload: payload,
+                loader: loader
             )
-            return response.statusCode() == 200 ? "" : "未知错误，请联系开发者。"
+            return TeamActionResult.classify(
+                status: response.statusCode(), body: decodeTextResponse(data))
         } catch {
             print("CFQTeamServer: Failed to set pinned message: \(error)")
-            return error.localizedDescription
+            return .failure(TeamActionResult.networkFailureText)
         }
     }
 
-    static func adminResetPinnedMessage(authToken: String, game: Int, teamId: Int) async -> String {
+    static func adminResetPinnedMessage(
+        authToken: String,
+        game: Int,
+        teamId: Int,
+        loader: TeamDataLoader = CFQTeamServer.defaultLoader
+    ) async -> TeamActionResult {
         do {
-            let (_, response) = try await CFQTeamServer.fetchFromTeam(
+            let (data, response) = try await CFQTeamServer.fetchFromTeam(
                 token: authToken,
                 game: game,
                 teamId: teamId,
                 method: "DELETE",
-                path: "admin/update/pinned"
+                path: "admin/update/pinned",
+                loader: loader
             )
-            return response.statusCode() == 200 ? "" : "未知错误，请联系开发者。"
+            return TeamActionResult.classify(
+                status: response.statusCode(), body: decodeTextResponse(data))
         } catch {
             print("CFQTeamServer: Failed to reset pinned message: \(error)")
-            return error.localizedDescription
+            return .failure(TeamActionResult.networkFailureText)
         }
     }
 

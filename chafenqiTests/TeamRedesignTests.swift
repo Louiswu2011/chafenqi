@@ -1145,6 +1145,21 @@ struct TeamActionStatusTests {
         #expect(result == .failure("该团队已达人数上限"))
     }
 
+    @Test func pinAndUnpinSucceedOn200() async {
+        #expect(await CFQTeamServer.adminSetPinnedMessage(
+            authToken: "t", game: 0, teamId: 1, pinnedMessageId: 3, loader: stubLoader(status: 200)) == .success)
+        #expect(await CFQTeamServer.adminResetPinnedMessage(
+            authToken: "t", game: 0, teamId: 1, loader: stubLoader(status: 200)) == .success)
+    }
+
+    @Test func pinAndUnpinFailOnEmpty401() async {
+        let expected = TeamActionResult.failure("请求失败（HTTP 401）")
+        #expect(await CFQTeamServer.adminSetPinnedMessage(
+            authToken: "t", game: 0, teamId: 1, pinnedMessageId: 3, loader: stubLoader(status: 401)) == expected)
+        #expect(await CFQTeamServer.adminResetPinnedMessage(
+            authToken: "t", game: 0, teamId: 1, loader: stubLoader(status: 401)) == expected)
+    }
+
     @Test func networkErrorFails() async {
         let result = await CFQTeamServer.deleteTeamBulletinBoardEntry(
             authToken: "t", game: 0, teamId: 1, entryId: 3, loader: offlineLoader)
@@ -1190,6 +1205,8 @@ private final class IsolationScriptedFetcher: CFQTeamFetching {
     var failMembership: Set<Int> = []
     var failInfo: Set<Int> = []
     var failList: Set<Int> = []
+    /// Modes where the user is in no team (membership resolves to nil).
+    var noMembership: Set<Int> = []
     var slowMode: Int?
     /// While set, the slow mode's membership request waits here, ignoring cancellation.
     var gate: IsolationGate?
@@ -1201,6 +1218,7 @@ private final class IsolationScriptedFetcher: CFQTeamFetching {
     func loadCurrentTeam(token: String, mode: Int) async throws -> Int? {
         if mode == slowMode, let gate { await gate.wait() }
         if failMembership.contains(mode) { throw TeamServerError.badStatus(500) }
+        if noMembership.contains(mode) { return nil }
         return mode + 1
     }
 
@@ -1243,7 +1261,7 @@ struct TeamIsolationTests {
         let task = team.refresh(token: "t", mode: 0)
         #expect(team.currentTeamId == nil)
         #expect(team.list.isEmpty)
-        #expect(team.sortedList.isEmpty)
+        #expect(team.listSnapshot.thisMonth.isEmpty && team.listSnapshot.recommended.isEmpty)
         #expect(!team.hasData(forMode: 1))
         await task.value
     }
@@ -1262,6 +1280,43 @@ struct TeamIsolationTests {
         #expect(team.loadFailed)
         #expect(team.list.isEmpty)
         #expect(team.hasData(forMode: 0))
+    }
+
+    @Test func notJoinedWithListFailureStillHasDataAndRoutesToLobby() async {
+        let fetcher = IsolationScriptedFetcher()
+        fetcher.noMembership = [0]
+        fetcher.failList = [0]
+        let team = CFQTeam(fetcher: fetcher)
+        await team.refresh(token: "t", mode: 0).value
+
+        #expect(team.currentTeamId == nil)
+        #expect(team.listLoadFailed)
+        #expect(!team.teamLoadFailed)
+        #expect(team.hasData(forMode: 0))
+        #expect(TeamLandingRoute.resolve(
+            isLoading: team.isLoading, loadFailed: team.loadFailed, isJoined: false,
+            hasData: team.hasData(forMode: 0)) == .lobby)
+    }
+
+    @Test func membershipFailureAndListFailureHasNoData() async {
+        let fetcher = IsolationScriptedFetcher()
+        fetcher.failMembership = [0]
+        fetcher.failList = [0]
+        let team = CFQTeam(fetcher: fetcher)
+        await team.refresh(token: "t", mode: 0).value
+        #expect(!team.hasData(forMode: 0))
+    }
+
+    @Test func membershipResolvedIsClearedOnGameSwitch() async {
+        let fetcher = IsolationScriptedFetcher()
+        fetcher.noMembership = [0]
+        fetcher.failMembership = [1]
+        fetcher.failList = [0, 1]
+        let team = CFQTeam(fetcher: fetcher)
+        await team.refresh(token: "t", mode: 0).value
+        #expect(team.hasData(forMode: 0))
+        await team.refresh(token: "t", mode: 1).value
+        #expect(!team.hasData(forMode: 1))
     }
 
     @Test func membershipFailureCountsAsTeamFailureButListSucceeds() async {
@@ -1337,13 +1392,6 @@ struct TeamIsolationTests {
         #expect(TeamLandingRoute.refreshNotice(route: .lobby, isLoading: true, teamLoadFailed: true, hasData: true) == nil)
         #expect(TeamLandingRoute.refreshNotice(route: .failed, isLoading: false, teamLoadFailed: true, hasData: false) == nil)
         #expect(TeamLandingRoute.refreshNotice(route: .loading, isLoading: true, teamLoadFailed: false, hasData: false) == nil)
-    }
-
-    @Test func refreshFailureNoticeOnlyOverExistingData() {
-        #expect(TeamLandingRoute.showsRefreshFailure(isLoading: false, loadFailed: true, hasData: true))
-        #expect(!TeamLandingRoute.showsRefreshFailure(isLoading: false, loadFailed: true, hasData: false))
-        #expect(!TeamLandingRoute.showsRefreshFailure(isLoading: true, loadFailed: true, hasData: true))
-        #expect(!TeamLandingRoute.showsRefreshFailure(isLoading: false, loadFailed: false, hasData: true))
     }
 }
 }
@@ -1673,6 +1721,15 @@ struct TeamCodeRotationFlowTests {
         #expect(world.seenDuringRefresh == .loading)   // never the old code while refreshing
     }
 
+    @Test func concurrentRefreshReadingNewCodeDuringRequestStillShowsIt() async {
+        let world = World()
+        // A refresh triggered elsewhere (e.g. a toggle) already read the new code while the request is in flight.
+        world.onRequest = { world.code = "NEW456" }
+        let state = TeamCodeRotationState()
+        #expect(await run(world, state) == .awaitingRead)
+        #expect(state.display(currentCode: world.code, isRefreshing: false, teamLoadFailed: false) == .code("NEW456"))
+    }
+
     @Test func successAndTeamRefreshFailureShowsRetryNeverOldCode() async {
         let world = World()
         world.teamFailed = true
@@ -1759,11 +1816,6 @@ struct TeamCodeRotationTests {
         let shown = TeamCodeRotation.display(
             currentCode: "ABC", previousCode: nil, isRefreshing: false, teamLoadFailed: true)
         #expect(shown == .code("ABC"))
-    }
-
-    @Test func refreshOnlyWhenGameUnchanged() {
-        #expect(TeamCodeRotation.shouldRefresh(requestedMode: 0, currentMode: 0))
-        #expect(!TeamCodeRotation.shouldRefresh(requestedMode: 0, currentMode: 1))
     }
 }
 

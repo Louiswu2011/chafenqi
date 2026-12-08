@@ -305,10 +305,6 @@ struct TeamHomePage: View {
         }
     }
 
-    private func finish(_ result: String, success: String, failure: String) {
-        finish(result.isEmpty ? .success : .failure(result), success: success, failure: failure)
-    }
-
     private func finish(_ result: TeamActionResult, success: String, failure: String) {
         switch result {
         case .success:

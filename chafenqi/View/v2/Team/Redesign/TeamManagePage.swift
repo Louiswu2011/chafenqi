@@ -112,11 +112,6 @@ enum TeamCodeRotation {
         if teamLoadFailed || currentCode == previousCode { return .needsRetry }
         return .code(currentCode)
     }
-
-    /// A refresh re-tags team data with the requested game: skip it if the user switched games.
-    static func shouldRefresh(requestedMode: Int, currentMode: Int) -> Bool {
-        requestedMode == currentMode
-    }
 }
 
 /// The code-change flow: request, then (only if game and team are unchanged) refresh and read back.
@@ -141,10 +136,12 @@ final class TeamCodeRotationState {
         request: () async -> Bool,
         refresh: () async -> Void
     ) async -> Result {
+        // Read before awaiting: a concurrent refresh may replace the code while the request is in flight.
+        let before = currentCode()
         guard await request() else { return .failed }
         guard currentContext() == context else { return .dropped }
         // The cached code is stale from here on.
-        previousCode = currentCode()
+        previousCode = before
         await refresh()
         return .awaitingRead
     }

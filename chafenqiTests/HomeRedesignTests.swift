@@ -548,6 +548,23 @@ struct HomeRedesignTests {
         #expect(missingFromLeaderboard == .joined(name: "星轨小队", subtitle: "3 名成员"))
     }
 
+    @Test func teamSummaryIsUnavailableWhenLoadFailedAndNothingKnown() {
+        #expect(
+            HomeTeamSummary.resolve(isLoading: false, teamLoadFailed: true, current: .empty, teams: []) == .unavailable
+        )
+        // Loading wins, and a known same-game team is still shown despite a failed refresh.
+        #expect(
+            HomeTeamSummary.resolve(isLoading: true, teamLoadFailed: true, current: .empty, teams: []) == .loading
+        )
+        let known = TeamInfo(
+            info: Self.makeTeamBasic(id: 42, name: "星轨小队"), members: [], pendingMembers: [],
+            activities: [], bulletinBoard: [], courseRecords: [])
+        #expect(
+            HomeTeamSummary.resolve(isLoading: false, teamLoadFailed: true, current: known, teams: [])
+                == .joined(name: "星轨小队", subtitle: "0 名成员")
+        )
+    }
+
     @MainActor
     @Test func teamSummaryResolveFromCFQTeamObservable() {
         let team = CFQTeam()

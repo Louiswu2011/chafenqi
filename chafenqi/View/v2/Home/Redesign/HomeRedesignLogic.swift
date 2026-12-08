@@ -450,24 +450,42 @@ struct HomeNameplateMetrics: Equatable, Hashable, Sendable {
 enum HomeTeamSummary: Equatable, Hashable, Sendable {
     case loading
     case notJoined
+    /// Membership/details failed to load and nothing about the team is known: not "not joined".
+    case unavailable
     case joined(name: String, subtitle: String)
 
     @MainActor
     static func resolve(team: CFQTeam) -> HomeTeamSummary {
-        resolve(isLoading: team.isLoading, current: team.current, teams: team.list)
+        resolve(
+            isLoading: team.isLoading, teamLoadFailed: team.teamLoadFailed, current: team.current,
+            teams: team.list, entries: team.listSnapshot.thisMonth)
     }
 
     static func resolve(
         isLoading: Bool,
+        teamLoadFailed: Bool = false,
         current: TeamInfo,
         teams: [TeamBasicInfo]
+    ) -> HomeTeamSummary {
+        resolve(
+            isLoading: isLoading, teamLoadFailed: teamLoadFailed, current: current, teams: teams,
+            entries: TeamLeaderboardLogic.entries(teams, scope: .thisMonth))
+    }
+
+    /// `entries` is the already ranked this-month board of `teams` (`TeamListSnapshot.thisMonth`).
+    static func resolve(
+        isLoading: Bool,
+        teamLoadFailed: Bool,
+        current: TeamInfo,
+        teams: [TeamBasicInfo],
+        entries: [TeamLeaderboardLogic.Entry]
     ) -> HomeTeamSummary {
         if isLoading {
             return .loading
         }
         let name = current.info.displayName.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty else {
-            return .notJoined
+            return teamLoadFailed ? .unavailable : .notJoined
         }
         let memberCount = current.members.count
         let teamId: Int? = if current.info.id > 0 {
@@ -478,7 +496,7 @@ enum HomeTeamSummary: Equatable, Hashable, Sendable {
             })?.id
         }
         // Same ranking as the team card and the leaderboard.
-        let display = teamId.map { TeamCardLogic.rankDisplay(of: $0, in: teams) } ?? .unknown
+        let display = teamId.map { TeamCardLogic.rankDisplay(of: $0, entries: entries) } ?? .unknown
         let subtitle = switch display {
         case .ranked(let rank): "本月排名 #\(rank) · \(memberCount) 名成员"
         case .notParticipating: "本月未参加 · \(memberCount) 名成员"

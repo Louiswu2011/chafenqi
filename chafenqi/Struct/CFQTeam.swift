@@ -84,10 +84,11 @@ class CFQTeam: ObservableObject {
     }
     /// Rankings and the recommended list derived from `list`; rebuilt whenever it changes.
     private(set) var listSnapshot = TeamListSnapshot()
-    @Published var sortedList: [TeamBasicInfo] = []
     
     /// The game the published data belongs to; nil before the first refresh.
     private(set) var loadedMode: Int?
+    /// Whether membership (joined or not) was read successfully for `loadedMode`.
+    private(set) var membershipResolved = false
     
     private let fetcher: CFQTeamFetching
     private var refreshTask: Task<Void, Never>?
@@ -99,7 +100,7 @@ class CFQTeam: ObservableObject {
     /// Whether anything shown belongs to `mode` (data from another game never counts).
     func hasData(forMode mode: Int) -> Bool {
         guard loadedMode == mode else { return false }
-        return currentTeamId != nil || !list.isEmpty
+        return membershipResolved || !list.isEmpty
     }
     
     /// Starts a refresh for the user's current game.
@@ -117,7 +118,7 @@ class CFQTeam: ObservableObject {
             currentTeamId = nil
             current = TeamInfo.empty
             list = []
-            sortedList = []
+            membershipResolved = false
             loadedMode = mode
         }
         isLoading = true
@@ -133,6 +134,7 @@ class CFQTeam: ObservableObject {
 
             switch membership {
             case .success(let joined):
+                self.membershipResolved = true
                 self.currentTeamId = joined?.id
                 self.current = joined?.info ?? TeamInfo.empty
             case .failure:
@@ -142,7 +144,6 @@ class CFQTeam: ObservableObject {
             switch teams {
             case .success(let allTeams):
                 self.list = allTeams
-                self.sortedList = allTeams.sorted { $0.currentActivityPoints > $1.currentActivityPoints }
             case .failure:
                 self.listLoadFailed = true
             }

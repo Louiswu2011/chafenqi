@@ -14,12 +14,11 @@ struct TeamLandingPage: View {
     @ObservedObject var user: CFQNUser
 
     /// Only data that belongs to the current game counts.
-    private var isJoined: Bool {
-        team.hasData(forMode: user.currentMode)
-            && team.currentTeamId != nil && !team.current.info.displayName.isEmpty
-    }
-
     private var hasData: Bool { team.hasData(forMode: user.currentMode) }
+
+    private var isJoined: Bool {
+        hasData && team.currentTeamId != nil && !team.current.info.displayName.isEmpty
+    }
 
     private var route: TeamLandingRoute {
         TeamLandingRoute.resolve(

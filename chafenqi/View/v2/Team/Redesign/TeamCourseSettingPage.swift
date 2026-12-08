@@ -146,9 +146,12 @@ struct TeamCourseSettingPage: View {
         catalogFailed = false
         defer { catalogLoading = false }
         do {
-            user.data = try await (force
+            let data = try await (force
                 ? CFQPersistentData.forceRefresh(user: user)
                 : CFQPersistentData.loadFromCacheOrRefresh(user: user))
+            // The page was dismissed or the load superseded while waiting: do not write shared state.
+            guard !Task.isCancelled else { return }
+            user.data = data
             refreshSongList()
         } catch {
             catalogFailed = true
