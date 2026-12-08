@@ -19,9 +19,8 @@ struct TeamHomeHeader: View {
     let onShowRanking: () -> Void
     let onShowPending: () -> Void
     let onCopyCode: () -> Void
-    /// Coordinate space of the scroll container and the bottom edge of the navigation bar in it;
+    /// Bottom edge of the navigation bar in global coordinates (the scroll container's top);
     /// the inline nav title fades in as the card title scrolls under the bar.
-    let scrollSpace: String
     let barBottom: CGFloat
     @Binding var navTitleOpacity: Double
 
@@ -36,7 +35,7 @@ struct TeamHomeHeader: View {
                 .accessibilityAddTraits(.isHeader)
                 .onGeometryChange(for: Double.self) { proxy in
                     TeamHomeLogic.quantizedNavTitleOpacity(
-                        titleMaxY: proxy.frame(in: .named(scrollSpace)).maxY, barBottom: barBottom)
+                        titleMaxY: proxy.frame(in: .global).maxY, barBottom: barBottom)
                 } action: { navTitleOpacity = $0 }
             chips.padding(.top, 7)
             memberStack.padding(.top, 8)

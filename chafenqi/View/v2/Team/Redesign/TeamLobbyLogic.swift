@@ -215,7 +215,7 @@ enum TeamFloatingBar {
     }
 }
 
-/// Visible vertical range of a scroll view (below bars, above the home indicator), in its own coordinates.
+/// Visible vertical range of a scroll view (below bars, above the home indicator), in global (screen) coordinates.
 struct TeamViewport: Equatable {
     var top: CGFloat = 0
     var bottom: CGFloat = 0

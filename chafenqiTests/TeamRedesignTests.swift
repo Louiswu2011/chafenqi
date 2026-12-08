@@ -814,6 +814,12 @@ struct TeamNavTitleTests {
         #expect(value > 0 && value < 1)
         #expect(abs(value - 0.5) < 0.0001)
     }
+
+    /// Both values in global coordinates: bar bottom 116pt (iPhone 17 Pro), card title at rest below it.
+    @Test func globalCoordinatesAtRestAndScrolled() {
+        #expect(TeamHomeLogic.navTitleOpacity(titleMaxY: 160, barBottom: 116) == 0)
+        #expect(TeamHomeLogic.navTitleOpacity(titleMaxY: 90, barBottom: 116) == 1)
+    }
 }
 
 struct TeamBulletinLogicTests {

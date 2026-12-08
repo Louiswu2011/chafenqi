@@ -40,7 +40,6 @@ struct TeamHomePage: View {
     @State private var mineFullyVisible = false
     @State private var navTitleOpacity: Double = 0
 
-    private static let scrollSpace = "teamHomeScroll"
     private static let tabAnchor = "teamHomeTabAnchor"
 
     private var current: TeamInfo { team.current }
@@ -74,7 +73,7 @@ struct TeamHomePage: View {
                         onShowRanking: { route = .leaderboard },
                         onShowPending: { route = .pending },
                         onCopyCode: copyCode,
-                        scrollSpace: Self.scrollSpace, barBottom: viewport.top,
+                        barBottom: viewport.top,
                         navTitleOpacity: $navTitleOpacity)
                     Color.clear.frame(height: 0).id(Self.tabAnchor)
                     Section {
@@ -94,7 +93,6 @@ struct TeamHomePage: View {
                 }
             }
         }
-        .coordinateSpace(name: Self.scrollSpace)
         .onGeometryChange(for: TeamViewport.self) { proxy in
             // The scroll container's visible extent on screen (the system bars are already excluded),
             // in the same global space the own row is measured in.
