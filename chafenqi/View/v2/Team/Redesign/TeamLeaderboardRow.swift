@@ -91,48 +91,61 @@ struct TeamLeaderboardRow: View {
     }
 }
 
+/// Floating "my team" card of the team leaderboard, in the style of the song leaderboard's pinned bar.
 struct TeamLeaderboardDock: View {
-    @Environment(\.colorScheme) private var colorScheme
-
     let entry: TeamLeaderboardLogic.Entry
     let standing: TeamLeaderboardLogic.Standing
     let theme: SongGameTheme
+    let onTap: () -> Void
 
     var body: some View {
-        HStack(spacing: 12) {
-            Text(standing.rank.map(String.init) ?? "–")
-                .font(.subheadline.weight(.bold).monospacedDigit())
-                .frame(width: 34, height: 34)
-                .background(Color(.tertiarySystemFill), in: .circle)
-            VStack(alignment: .leading, spacing: 0) {
-                Text("我的团队 · \(entry.team.displayName)")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
+        Button(action: onTap) {
+            HStack(spacing: 10) {
+                Group {
+                    if let rank = standing.rank {
+                        LeaderboardRankBadge(rank: rank, isSelf: true, theme: theme)
+                    } else {
+                        Text("–").font(.subheadline.weight(.bold)).foregroundStyle(.tertiary)
+                            .accessibilityLabel("未参加")
+                    }
+                }
+                .frame(width: 44, alignment: .leading)
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(entry.team.displayName)
+                        .font(.subheadline.weight(.bold))
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                    if let rank = standing.rank, rank > 1, let gap = standing.gapToPrevious {
+                        Text("距第 \(rank - 1) 名 \(gap) 分")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+
                 if entry.participated {
                     HStack(alignment: .firstTextBaseline, spacing: 4) {
-                        Text("\(entry.points)").font(.headline.monospacedDigit())
-                        Text("积分").font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
+                        Text("\(entry.points)")
+                            .font(.subheadline.weight(.bold).monospacedDigit())
+                            .foregroundStyle(.primary)
+                        Text("积分").font(.caption).foregroundStyle(.secondary)
                     }
+                    .fixedSize()
                 } else {
-                    Text("未参加").font(.headline).foregroundStyle(.secondary)
+                    Text("未参加").font(.footnote).foregroundStyle(.secondary).fixedSize()
                 }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            if let rank = standing.rank, rank > 1, let gap = standing.gapToPrevious {
-                VStack(alignment: .trailing, spacing: 0) {
-                    Text("距第 \(rank - 1) 名").font(.caption).foregroundStyle(.secondary)
-                    Text("\(gap)").font(.subheadline.weight(.semibold).monospacedDigit()).foregroundStyle(.secondary)
-                }
-            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 13)
+            .modifier(LeaderboardFloatingCardStyle(theme: theme))
         }
-        .padding(.horizontal, 16)
-        .padding(.top, 10)
-        .padding(.bottom, 8)
-        .teamContentColumn()
-        .teamBarBackground()
-        .overlay(alignment: .top) { Divider() }
+        .buttonStyle(.plain)
         .accessibilityElement(children: .combine)
+        .accessibilityHint("轻点定位到排行榜中的我的团队")
+        .modifier(LeaderboardPinnedBarChrome())
         .accessibilityShowsLargeContentViewer()
         // A floating bar must not eat the screen: cap its text at the largest standard size.
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)

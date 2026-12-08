@@ -44,6 +44,7 @@ struct TeamLeaderboardPage: View {
             viewportTop: viewport.top, viewportBottom: viewport.bottom, pinnedHeaderHeight: nil,
             barHeight: dockHeight, barShown: showDock)
 
+        ScrollViewReader { scrollProxy in
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
                 seasonCard.padding(.horizontal, 16)
@@ -82,12 +83,17 @@ struct TeamLeaderboardPage: View {
                     TeamLeaderboardDock(
                         entry: mine,
                         standing: TeamLeaderboardLogic.standing(of: mine.team.id, in: entries),
-                        theme: theme)
+                        theme: theme) {
+                        withAnimation(reduceMotion ? nil : .spring(response: 0.45, dampingFraction: 0.86)) {
+                            scrollProxy.scrollTo(mine.team.id, anchor: .center)
+                        }
+                    }
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { dockHeight = $0 }
-                    .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
+                    .transition(.opacity)
                 }
             }
             .animation(reduceMotion ? nil : .snappy, value: showDock)
+        }
         }
         .sensoryFeedback(.selection, trigger: scope)
         .refreshable {
