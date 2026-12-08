@@ -65,8 +65,12 @@ struct LiveCFQTeamFetcher: CFQTeamFetching {
 @MainActor
 class CFQTeam: ObservableObject {
     @Published var isLoading: Bool = false
-    /// True when the last refresh failed; already shown data is kept.
+    /// Aggregate of `teamLoadFailed` and `listLoadFailed`; already shown same-game data is kept.
     @Published var loadFailed: Bool = false
+    /// Membership or team details failed to load in the last refresh.
+    @Published var teamLoadFailed: Bool = false
+    /// The recommended list failed to load in the last refresh.
+    @Published var listLoadFailed: Bool = false
     
     @Published var currentTeamId: Int? = nil
     @Published var current: TeamInfo = TeamInfo.empty
@@ -74,11 +78,20 @@ class CFQTeam: ObservableObject {
     @Published var list: [TeamBasicInfo] = []
     @Published var sortedList: [TeamBasicInfo] = []
     
+    /// The game the published data belongs to; nil before the first refresh.
+    private(set) var loadedMode: Int?
+    
     private let fetcher: CFQTeamFetching
     private var refreshTask: Task<Void, Never>?
     
     init(fetcher: CFQTeamFetching = LiveCFQTeamFetcher()) {
         self.fetcher = fetcher
+    }
+    
+    /// Whether anything shown belongs to `mode` (data from another game never counts).
+    func hasData(forMode mode: Int) -> Bool {
+        guard loadedMode == mode else { return false }
+        return currentTeamId != nil || !list.isEmpty
     }
     
     /// Starts a refresh for the user's current game.
@@ -91,45 +104,74 @@ class CFQTeam: ObservableObject {
     func refresh(token: String, mode: Int) -> Task<Void, Never> {
         // A newer refresh supersedes the previous one: it must not write anything anymore.
         refreshTask?.cancel()
+        if loadedMode != mode {
+            // Another game's data must never be shown for this game, not even for a frame.
+            currentTeamId = nil
+            current = TeamInfo.empty
+            list = []
+            sortedList = []
+            loadedMode = mode
+        }
         isLoading = true
         loadFailed = false
+        teamLoadFailed = false
+        listLoadFailed = false
         let fetcher = self.fetcher
         let task = Task {
-            do {
-                let currentTeamId = try await fetcher.loadCurrentTeam(token: token, mode: mode)
-                try Task.checkCancellation()
-                let allTeams = try await fetcher.loadAllTeams(token: token, mode: mode)
-                try Task.checkCancellation()
-                var currentTeam: TeamInfo?
-                if let currentTeamId = currentTeamId {
-                    do {
-                        currentTeam = try await fetcher.loadTeamInfo(token: token, mode: mode, teamId: currentTeamId)
-                    } catch TeamServerError.badStatus(404) {
-                        // The team was dissolved or the user was removed: treat as not joined.
-                        currentTeam = nil
-                    }
-                    try Task.checkCancellation()
-                }
+            async let teamResult = Self.loadMembership(fetcher: fetcher, token: token, mode: mode)
+            async let listResult = Self.loadList(fetcher: fetcher, token: token, mode: mode)
+            let (membership, teams) = await (teamResult, listResult)
+            if Task.isCancelled { return }
 
-                if let currentTeamId = currentTeamId, let currentTeam = currentTeam {
-                    self.currentTeamId = currentTeamId
-                    self.current = currentTeam
-                } else {
-                    self.currentTeamId = nil
-                    self.current = TeamInfo.empty
-                }
+            switch membership {
+            case .success(let joined):
+                self.currentTeamId = joined?.id
+                self.current = joined?.info ?? TeamInfo.empty
+            case .failure:
+                // Keep same-game data; another game's was already cleared above.
+                self.teamLoadFailed = true
+            }
+            switch teams {
+            case .success(let allTeams):
                 self.list = allTeams
                 self.sortedList = allTeams.sorted { $0.currentActivityPoints > $1.currentActivityPoints }
-                self.isLoading = false
-            } catch is CancellationError {
-                return
-            } catch {
-                if Task.isCancelled { return }
-                self.loadFailed = true
-                self.isLoading = false
+            case .failure:
+                self.listLoadFailed = true
             }
+            self.loadFailed = self.teamLoadFailed || self.listLoadFailed
+            self.isLoading = false
         }
         refreshTask = task
         return task
+    }
+    
+    /// nil result = not in a team (including a dissolved team). Membership failure also fails the details.
+    private nonisolated static func loadMembership(
+        fetcher: CFQTeamFetching, token: String, mode: Int
+    ) async -> Result<(id: Int, info: TeamInfo)?, Error> {
+        do {
+            guard let teamId = try await fetcher.loadCurrentTeam(token: token, mode: mode) else {
+                return .success(nil)
+            }
+            do {
+                let info = try await fetcher.loadTeamInfo(token: token, mode: mode, teamId: teamId)
+                return .success((teamId, info))
+            } catch TeamServerError.badStatus(404) {
+                // The team was dissolved or the user was removed: treat as not joined.
+                return .success(nil)
+            }
+        } catch {
+            return .failure(error)
+        }
+    }
+    
+    private nonisolated static func loadList(
+        fetcher: CFQTeamFetching, token: String, mode: Int
+    ) async -> Result<[TeamBasicInfo], Error> {
+        do {
+            return .success(try await fetcher.loadAllTeams(token: token, mode: mode))
+        } catch {
+            return .failure(error)
+        }
     }
 }

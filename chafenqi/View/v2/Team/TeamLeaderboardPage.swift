@@ -127,7 +127,7 @@ struct TeamLeaderboardPage: View {
     @ViewBuilder
     private func list(_ entries: [TeamLeaderboardLogic.Entry]) -> some View {
         if entries.isEmpty {
-            if team.loadFailed && !team.isLoading {
+            if team.listLoadFailed && !team.isLoading {
                 ContentUnavailableView {
                     Label("无法加载排行榜", systemImage: "wifi.exclamationmark")
                 } description: {

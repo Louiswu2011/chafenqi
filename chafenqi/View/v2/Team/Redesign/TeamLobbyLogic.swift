@@ -22,6 +22,11 @@ enum TeamLandingRoute: Equatable {
         }
         return isJoined ? .joined : .lobby
     }
+
+    /// A failed refresh over same-game data shows an in-page notice with retry instead of replacing the page.
+    static func showsRefreshFailure(isLoading: Bool, loadFailed: Bool, hasData: Bool) -> Bool {
+        hasData && loadFailed && !isLoading
+    }
 }
 
 // MARK: - Applying (T2)

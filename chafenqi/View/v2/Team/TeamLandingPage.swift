@@ -13,14 +13,24 @@ struct TeamLandingPage: View {
     @ObservedObject var team: CFQTeam
     @ObservedObject var user: CFQNUser
 
+    /// Only data that belongs to the current game counts.
     private var isJoined: Bool {
-        team.currentTeamId != nil && !team.current.info.displayName.isEmpty
+        team.hasData(forMode: user.currentMode)
+            && team.currentTeamId != nil && !team.current.info.displayName.isEmpty
     }
+
+    private var hasData: Bool { team.hasData(forMode: user.currentMode) }
 
     private var route: TeamLandingRoute {
         TeamLandingRoute.resolve(
             isLoading: team.isLoading, loadFailed: team.loadFailed,
-            isJoined: isJoined, hasData: isJoined || !team.list.isEmpty)
+            isJoined: isJoined, hasData: hasData)
+    }
+
+    /// Joined view shows its own failure notice here; the lobby reports list failure inside the list.
+    private var showsRefreshNotice: Bool {
+        route == .joined && TeamLandingRoute.showsRefreshFailure(
+            isLoading: team.isLoading, loadFailed: team.teamLoadFailed, hasData: hasData)
     }
 
     var body: some View {
@@ -43,6 +53,21 @@ struct TeamLandingPage: View {
                 TeamHomePage(team: team, user: user)
             case .lobby:
                 TeamLobbyView(team: team, user: user)
+            }
+        }
+        .safeAreaInset(edge: .top, spacing: 0) {
+            if showsRefreshNotice {
+                HStack(spacing: 8) {
+                    Label("团队数据刷新失败，显示的是上次内容", systemImage: "exclamationmark.triangle")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                    Spacer(minLength: 8)
+                    Button("重试") { team.refresh(user: user) }
+                        .font(.footnote.weight(.semibold))
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 8)
+                .background(.bar)
             }
         }
         .task {

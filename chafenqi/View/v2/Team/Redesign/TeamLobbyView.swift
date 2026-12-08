@@ -152,7 +152,17 @@ struct TeamLobbyView: View {
     @ViewBuilder
     private var recommendedList: some View {
         TeamGroupedCard {
-            if recommended.isEmpty {
+            if recommended.isEmpty && team.listLoadFailed && !team.isLoading {
+                VStack(spacing: 8) {
+                    Text("推荐团队加载失败")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                    Button("重试", systemImage: "arrow.clockwise") { team.refresh(user: user) }
+                        .buttonStyle(.bordered)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 18)
+            } else if recommended.isEmpty {
                 Text(team.isLoading ? "正在加载…" : "暂无推荐团队")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)

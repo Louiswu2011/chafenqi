@@ -1067,3 +1067,158 @@ struct TeamActionStatusTests {
         #expect(result == .failure("网络连接失败，请稍后重试"))
     }
 }
+
+// MARK: - TR1 per-game isolation
+
+private func isolationTeam(id: Int, points: Int = 0) -> TeamBasicInfo {
+    TeamBasicInfo(
+        id: id, displayName: "team\(id)", nameLastModifiedAt: 0, teamCode: "", leaderUserId: 0,
+        style: "", remarks: "", promotable: true, lastMonthActivityPoints: 0,
+        currentActivityPoints: points, courseName: "", courseTrack1: "", courseTrack2: "",
+        courseTrack3: "", courseHealth: 0, coursePrimaryErrorPenalty: 0,
+        courseSecondaryErrorPenalty: 0, courseTertiaryErrorPenalty: 0, courseLastModifiedAt: 0,
+        pinnedMessageId: nil, createdAt: 0, lastActivityAt: 0)
+}
+
+/// Team id is `mode + 1`; each mode lists teams `mode + 1` and `100 + mode`.
+/// Failure sets name the modes whose request fails.
+private final class IsolationScriptedFetcher: CFQTeamFetching {
+    var failMembership: Set<Int> = []
+    var failInfo: Set<Int> = []
+    var failList: Set<Int> = []
+    var slowMode: Int?
+
+    func fetchCurrentTeam(token: String, mode: Int) async -> Int? { mode + 1 }
+    func fetchTeamInfo(token: String, mode: Int, teamId: Int) async -> TeamInfo? { nil }
+    func fetchAllTeams(token: String, mode: Int) async -> [TeamBasicInfo] { [] }
+
+    func loadCurrentTeam(token: String, mode: Int) async throws -> Int? {
+        if mode == slowMode { try? await Task.sleep(nanoseconds: 200_000_000) }
+        if failMembership.contains(mode) { throw TeamServerError.badStatus(500) }
+        return mode + 1
+    }
+
+    func loadTeamInfo(token: String, mode: Int, teamId: Int) async throws -> TeamInfo {
+        if failInfo.contains(mode) { throw TeamServerError.badStatus(500) }
+        return TeamInfo(
+            info: isolationTeam(id: teamId), members: [], pendingMembers: [], activities: [],
+            bulletinBoard: [], courseRecords: [])
+    }
+
+    func loadAllTeams(token: String, mode: Int) async throws -> [TeamBasicInfo] {
+        if failList.contains(mode) { throw TeamServerError.badStatus(500) }
+        return [isolationTeam(id: mode + 1, points: 5), isolationTeam(id: 100 + mode, points: 9)]
+    }
+}
+
+@MainActor
+struct TeamIsolationTests {
+    @Test func switchingGameWithFailedDetailsShowsNoOldGameTeam() async {
+        let fetcher = IsolationScriptedFetcher()
+        let team = CFQTeam(fetcher: fetcher)
+        await team.refresh(token: "t", mode: 1).value
+        #expect(team.current.info.id == 2)
+
+        fetcher.failInfo = [0]
+        await team.refresh(token: "t", mode: 0).value
+        #expect(team.currentTeamId == nil)
+        #expect(team.current.info.id != 2)
+        #expect(team.teamLoadFailed)
+        #expect(!team.listLoadFailed)
+        #expect(team.loadFailed)
+        #expect(team.list.map(\.id) == [1, 100])
+    }
+
+    @Test func switchingGameClearsSynchronouslyBeforeAnyAwait() async {
+        let fetcher = IsolationScriptedFetcher()
+        let team = CFQTeam(fetcher: fetcher)
+        await team.refresh(token: "t", mode: 1).value
+
+        let task = team.refresh(token: "t", mode: 0)
+        #expect(team.currentTeamId == nil)
+        #expect(team.list.isEmpty)
+        #expect(team.sortedList.isEmpty)
+        #expect(!team.hasData(forMode: 1))
+        await task.value
+    }
+
+    @Test func listFailureStillShowsNewGameJoinedTeam() async {
+        let fetcher = IsolationScriptedFetcher()
+        fetcher.failList = [0]
+        let team = CFQTeam(fetcher: fetcher)
+        await team.refresh(token: "t", mode: 1).value
+        await team.refresh(token: "t", mode: 0).value
+
+        #expect(team.currentTeamId == 1)
+        #expect(team.current.info.id == 1)
+        #expect(team.listLoadFailed)
+        #expect(!team.teamLoadFailed)
+        #expect(team.loadFailed)
+        #expect(team.list.isEmpty)
+        #expect(team.hasData(forMode: 0))
+    }
+
+    @Test func membershipFailureCountsAsTeamFailureButListSucceeds() async {
+        let fetcher = IsolationScriptedFetcher()
+        fetcher.failMembership = [0]
+        let team = CFQTeam(fetcher: fetcher)
+        await team.refresh(token: "t", mode: 0).value
+
+        #expect(team.currentTeamId == nil)
+        #expect(team.teamLoadFailed)
+        #expect(!team.listLoadFailed)
+        #expect(team.list.map(\.id) == [1, 100])
+    }
+
+    @Test func sameGameFailureKeepsOldDataAndFlagsFailure() async {
+        let fetcher = IsolationScriptedFetcher()
+        let team = CFQTeam(fetcher: fetcher)
+        await team.refresh(token: "t", mode: 1).value
+        #expect(!team.loadFailed)
+
+        fetcher.failInfo = [1]
+        fetcher.failList = [1]
+        await team.refresh(token: "t", mode: 1).value
+        #expect(team.currentTeamId == 2)
+        #expect(team.current.info.id == 2)
+        #expect(team.list.map(\.id) == [2, 101])
+        #expect(team.teamLoadFailed)
+        #expect(team.listLoadFailed)
+        #expect(team.loadFailed)
+        #expect(!team.isLoading)
+        #expect(team.hasData(forMode: 1))
+    }
+
+    @Test func successfulRefreshClearsFailureFlags() async {
+        let fetcher = IsolationScriptedFetcher()
+        fetcher.failList = [1]
+        let team = CFQTeam(fetcher: fetcher)
+        await team.refresh(token: "t", mode: 1).value
+        #expect(team.listLoadFailed)
+
+        fetcher.failList = []
+        await team.refresh(token: "t", mode: 1).value
+        #expect(!team.listLoadFailed && !team.teamLoadFailed && !team.loadFailed)
+    }
+
+    @Test func supersededRefreshWritesNothing() async {
+        let fetcher = IsolationScriptedFetcher()
+        fetcher.slowMode = 0
+        let team = CFQTeam(fetcher: fetcher)
+        let old = team.refresh(token: "t", mode: 0)
+        let new = team.refresh(token: "t", mode: 1)
+        await old.value
+        await new.value
+        #expect(team.current.info.id == 2)
+        #expect(team.list.map(\.id) == [2, 101])
+        #expect(team.hasData(forMode: 1))
+        #expect(!team.hasData(forMode: 0))
+    }
+
+    @Test func refreshFailureNoticeOnlyOverExistingData() {
+        #expect(TeamLandingRoute.showsRefreshFailure(isLoading: false, loadFailed: true, hasData: true))
+        #expect(!TeamLandingRoute.showsRefreshFailure(isLoading: false, loadFailed: true, hasData: false))
+        #expect(!TeamLandingRoute.showsRefreshFailure(isLoading: true, loadFailed: true, hasData: true))
+        #expect(!TeamLandingRoute.showsRefreshFailure(isLoading: false, loadFailed: false, hasData: true))
+    }
+}
