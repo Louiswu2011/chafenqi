@@ -102,16 +102,20 @@ class CFQTeam: ObservableObject {
                 try Task.checkCancellation()
                 var currentTeam: TeamInfo?
                 if let currentTeamId = currentTeamId {
-                    currentTeam = try await fetcher.loadTeamInfo(token: token, mode: mode, teamId: currentTeamId)
+                    do {
+                        currentTeam = try await fetcher.loadTeamInfo(token: token, mode: mode, teamId: currentTeamId)
+                    } catch TeamServerError.badStatus(404) {
+                        // The team was dissolved or the user was removed: treat as not joined.
+                        currentTeam = nil
+                    }
                     try Task.checkCancellation()
                 }
 
-                if currentTeamId != nil {
-                    if let currentTeam = currentTeam {
-                        self.currentTeamId = currentTeamId
-                        self.current = currentTeam
-                    }
+                if let currentTeamId = currentTeamId, let currentTeam = currentTeam {
+                    self.currentTeamId = currentTeamId
+                    self.current = currentTeam
                 } else {
+                    self.currentTeamId = nil
                     self.current = TeamInfo.empty
                 }
                 self.list = allTeams

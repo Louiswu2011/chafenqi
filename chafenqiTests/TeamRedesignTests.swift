@@ -146,6 +146,40 @@ struct TeamLoadFailureTests {
     }
 }
 
+private struct DissolvedTeamFetcher: CFQTeamFetching {
+    let status: Int
+
+    func fetchCurrentTeam(token: String, mode: Int) async -> Int? { 5 }
+    func fetchTeamInfo(token: String, mode: Int, teamId: Int) async -> TeamInfo? { nil }
+    func fetchAllTeams(token: String, mode: Int) async -> [TeamBasicInfo] { [] }
+
+    func loadCurrentTeam(token: String, mode: Int) async throws -> Int? { 5 }
+    func loadTeamInfo(token: String, mode: Int, teamId: Int) async throws -> TeamInfo {
+        throw TeamServerError.badStatus(status)
+    }
+    func loadAllTeams(token: String, mode: Int) async throws -> [TeamBasicInfo] { [team(id: 1, current: 3)] }
+}
+
+@MainActor
+struct TeamDissolvedTests {
+    /// Team id exists but the team info answers 404 (dissolved / removed): not joined, not a failure.
+    @Test func teamInfo404MeansNotJoined() async {
+        let model = CFQTeam(fetcher: DissolvedTeamFetcher(status: 404))
+        await model.refresh(token: "t", mode: 0).value
+        #expect(!model.loadFailed)
+        #expect(!model.isLoading)
+        #expect(model.currentTeamId == nil)
+        #expect(model.current.info.displayName.isEmpty)
+        #expect(model.list.count == 1)
+    }
+
+    @Test func teamInfoOtherStatusStillFails() async {
+        let model = CFQTeam(fetcher: DissolvedTeamFetcher(status: 500))
+        await model.refresh(token: "t", mode: 0).value
+        #expect(model.loadFailed)
+    }
+}
+
 // MARK: - 3. member sort
 
 struct TeamMemberSortTests {
@@ -486,6 +520,125 @@ struct TeamFormValidationTests {
         #expect(TeamFormValidation.applyMessage("").canSubmit)
         #expect(TeamFormValidation.applyMessage(String(repeating: "a", count: 60)).canSubmit)
         #expect(TeamFormValidation.applyMessage(String(repeating: "a", count: 61)).isOver)
+    }
+}
+// MARK: - Batch B: landing, lobby, leaderboard
+
+struct TeamLandingRouteTests {
+    @Test func loadingOnlyWithoutData() {
+        #expect(TeamLandingRoute.resolve(isLoading: true, loadFailed: false, isJoined: false, hasData: false) == .loading)
+        #expect(TeamLandingRoute.resolve(isLoading: true, loadFailed: false, isJoined: false, hasData: true) == .lobby)
+        #expect(TeamLandingRoute.resolve(isLoading: true, loadFailed: false, isJoined: true, hasData: true) == .joined)
+    }
+
+    @Test func failureOnlyWithoutData() {
+        #expect(TeamLandingRoute.resolve(isLoading: false, loadFailed: true, isJoined: false, hasData: false) == .failed)
+        #expect(TeamLandingRoute.resolve(isLoading: false, loadFailed: true, isJoined: true, hasData: true) == .joined)
+    }
+
+    @Test func idleRoutes() {
+        #expect(TeamLandingRoute.resolve(isLoading: false, loadFailed: false, isJoined: false, hasData: false) == .lobby)
+        #expect(TeamLandingRoute.resolve(isLoading: false, loadFailed: false, isJoined: true, hasData: true) == .joined)
+    }
+}
+
+struct TeamApplyOutcomeTests {
+    @Test func emptyIsApplied() {
+        #expect(TeamApplyOutcome.classify("") == .applied)
+        #expect(TeamApplyOutcome.classify("  \n") == .applied)
+    }
+
+    @Test func duplicateCountsAsApplied() {
+        #expect(TeamApplyOutcome.classify("已申请加入该团队") == .applied)
+    }
+
+    @Test func otherMessagesAreFailures() {
+        #expect(TeamApplyOutcome.classify("该团队已达人数上限") == .failure("该团队已达人数上限"))
+    }
+
+    @MainActor @Test func trackerIsPerGameAndTeam() {
+        let tracker = TeamApplicationTracker()
+        #expect(!tracker.hasApplied(game: 1, teamId: 7))
+        tracker.markApplied(game: 1, teamId: 7)
+        #expect(tracker.hasApplied(game: 1, teamId: 7))
+        #expect(!tracker.hasApplied(game: 0, teamId: 7))
+        #expect(!tracker.hasApplied(game: 1, teamId: 8))
+    }
+}
+
+struct TeamActiveTextTests {
+    private let now = Date(timeIntervalSince1970: 1_800_000_000)
+
+    @Test func neverActive() {
+        #expect(TeamActiveText.describe(lastActivityAt: 0, now: now) == "暂无活动")
+    }
+
+    @Test func relativeBuckets() {
+        let t = Int(now.timeIntervalSince1970)
+        #expect(TeamActiveText.describe(lastActivityAt: t - 10, now: now) == "1 分钟前活跃")
+        #expect(TeamActiveText.describe(lastActivityAt: t - 30 * 60, now: now) == "30 分钟前活跃")
+        #expect(TeamActiveText.describe(lastActivityAt: t - 3 * 3600, now: now) == "3 小时前活跃")
+        #expect(TeamActiveText.describe(lastActivityAt: t - 30 * 3600, now: now) == "昨天活跃")
+        #expect(TeamActiveText.describe(lastActivityAt: t - 5 * 86_400, now: now) == "5 天前活跃")
+    }
+
+    @Test func futureTimestampIsTreatedAsJustNow() {
+        let t = Int(now.timeIntervalSince1970)
+        #expect(TeamActiveText.describe(lastActivityAt: t + 500, now: now) == "1 分钟前活跃")
+    }
+}
+
+struct TeamSeasonTests {
+    private var calendar: Calendar {
+        var c = Calendar(identifier: .gregorian)
+        c.timeZone = shanghai
+        return c
+    }
+
+    @Test func currentMonth() {
+        let s = TeamSeason.make(scope: .thisMonth, now: date(2026, 12, 8, 12), calendar: calendar)
+        #expect(s.title == "2026 年 12 月赛季")
+        #expect(s.rangeText == "12/01 – 12/31")
+        #expect(s.daysLeft == 23)
+        #expect(s.subtitle == "12/01 – 12/31 · 还剩 23 天")
+        #expect(abs(s.progress - 8.0 / 31.0) < 0.0001)
+    }
+
+    @Test func lastMonthIsFinished() {
+        let s = TeamSeason.make(scope: .lastMonth, now: date(2026, 12, 8, 12), calendar: calendar)
+        #expect(s.title == "2026 年 11 月赛季")
+        #expect(s.subtitle == "11/01 – 11/30 · 已结束")
+        #expect(s.daysLeft == nil)
+        #expect(s.progress == 1)
+    }
+
+    @Test func lastMonthCrossesYear() {
+        let s = TeamSeason.make(scope: .lastMonth, now: date(2027, 1, 3, 12), calendar: calendar)
+        #expect(s.title == "2026 年 12 月赛季")
+        #expect(s.rangeText == "12/01 – 12/31")
+    }
+
+    @Test func lastDayOfMonthHasZeroDaysLeft() {
+        let s = TeamSeason.make(scope: .thisMonth, now: date(2026, 2, 28, 23), calendar: calendar)
+        #expect(s.daysLeft == 0)
+        #expect(s.rangeText == "02/01 – 02/28")
+    }
+}
+
+struct TeamFloatingBarTests {
+    @Test func fullyVisibleRowHidesBar() {
+        let frame = CGRect(x: 0, y: 200, width: 300, height: 66)
+        #expect(TeamFloatingBar.isRowFullyVisible(frame, visibleTop: 100, visibleBottom: 800))
+    }
+
+    @Test func rowBelowOrAboveShowsBar() {
+        #expect(!TeamFloatingBar.isRowFullyVisible(CGRect(x: 0, y: 790, width: 300, height: 66), visibleTop: 100, visibleBottom: 800))
+        #expect(!TeamFloatingBar.isRowFullyVisible(CGRect(x: 0, y: 60, width: 300, height: 66), visibleTop: 100, visibleBottom: 800))
+        #expect(!TeamFloatingBar.isRowFullyVisible(CGRect(x: 0, y: -300, width: 300, height: 66), visibleTop: 100, visibleBottom: 800))
+    }
+
+    @Test func toleranceOfTwoPoints() {
+        #expect(TeamFloatingBar.isRowFullyVisible(CGRect(x: 0, y: 98.5, width: 300, height: 66), visibleTop: 100, visibleBottom: 800))
     }
 }
 }

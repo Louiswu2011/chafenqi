@@ -100,7 +100,7 @@ private func runSelfRowPulse(isPulsing: Binding<Bool>, task: Binding<Task<Void, 
     }
 }
 
-private struct LeaderboardRankBadge: View {
+struct LeaderboardRankBadge: View {
     @Environment(\.colorScheme) private var colorScheme
 
     let rank: Int

@@ -1,0 +1,130 @@
+//
+//  TeamLobbyLogic.swift
+//  chafenqi
+//
+//  Pure logic for the landing, lobby and leaderboard screens. Time is always injected.
+//
+
+import Foundation
+import Observation
+
+// MARK: - Landing route (T1)
+
+enum TeamLandingRoute: Equatable {
+    case loading, failed, joined, lobby
+
+    /// Skeleton and failure only replace the screen while nothing is shown yet;
+    /// already loaded data stays on screen during a refresh or after a failed refresh.
+    static func resolve(isLoading: Bool, loadFailed: Bool, isJoined: Bool, hasData: Bool) -> TeamLandingRoute {
+        if !hasData {
+            if loadFailed && !isLoading { return .failed }
+            if isLoading { return .loading }
+        }
+        return isJoined ? .joined : .lobby
+    }
+}
+
+// MARK: - Applying (T2)
+
+enum TeamApplyOutcome: Equatable {
+    case applied
+    case failure(String)
+
+    /// The backend answers an empty body on success and 409 "已申请加入该团队" on a duplicate.
+    static func classify(_ response: String) -> TeamApplyOutcome {
+        let text = response.trimmingCharacters(in: .whitespacesAndNewlines)
+        if text.isEmpty || text == "已申请加入该团队" { return .applied }
+        return .failure(text)
+    }
+}
+
+/// Teams the user applied to during this app session (the backend has no "my applications" endpoint).
+@MainActor
+@Observable
+final class TeamApplicationTracker {
+    static let shared = TeamApplicationTracker()
+
+    private var keys: Set<String> = []
+
+    func hasApplied(game: Int, teamId: Int) -> Bool {
+        keys.contains(Self.key(game, teamId))
+    }
+
+    func markApplied(game: Int, teamId: Int) {
+        keys.insert(Self.key(game, teamId))
+    }
+
+    private static func key(_ game: Int, _ teamId: Int) -> String { "\(game)-\(teamId)" }
+}
+
+enum TeamActiveText {
+    /// "1 小时前" style text; nil when the team has never been active.
+    static func relative(lastActivityAt: Int, now: Date) -> String? {
+        guard lastActivityAt > 0 else { return nil }
+        let delta = max(0, Int(now.timeIntervalSince1970) - lastActivityAt)
+        if delta < 3600 { return "\(max(1, delta / 60)) 分钟前" }
+        if delta < 86_400 { return "\(delta / 3600) 小时前" }
+        let days = delta / 86_400
+        return days == 1 ? "昨天" : "\(days) 天前"
+    }
+
+    /// "1 小时前活跃" for the recommended list.
+    static func describe(lastActivityAt: Int, now: Date) -> String {
+        relative(lastActivityAt: lastActivityAt, now: now).map { $0 + "活跃" } ?? "暂无活动"
+    }
+}
+
+extension TeamBasicInfo: Identifiable {}
+
+// MARK: - Season card (T14)
+
+struct TeamSeason: Equatable {
+    let title: String
+    let rangeText: String
+    /// nil once the season is over.
+    let daysLeft: Int?
+    /// 0...1 share of the month that has passed.
+    let progress: Double
+
+    var subtitle: String {
+        if let daysLeft { return "\(rangeText) · 还剩 \(daysLeft) 天" }
+        return "\(rangeText) · 已结束"
+    }
+
+    static func make(scope: TeamLeaderboardScope, now: Date, calendar: Calendar) -> TeamSeason {
+        var anchor = now
+        if scope == .lastMonth {
+            anchor = calendar.date(byAdding: .month, value: -1, to: calendar.dateInterval(of: .month, for: now)?.start ?? now) ?? now
+        }
+        let parts = calendar.dateComponents([.year, .month], from: anchor)
+        let dayCount = calendar.range(of: .day, in: .month, for: anchor)?.count ?? 30
+        let month = parts.month ?? 1
+        let mm = String(format: "%02d", month)
+        let range = "\(mm)/01 – \(mm)/\(String(format: "%02d", dayCount))"
+        let title = "\(parts.year ?? 0) 年 \(month) 月赛季"
+        switch scope {
+        case .lastMonth:
+            return TeamSeason(title: title, rangeText: range, daysLeft: nil, progress: 1)
+        case .thisMonth:
+            let day = calendar.component(.day, from: now)
+            return TeamSeason(
+                title: title, rangeText: range, daysLeft: dayCount - day,
+                progress: Double(day) / Double(dayCount))
+        }
+    }
+}
+
+// MARK: - Floating "mine" bar
+
+enum TeamFloatingBar {
+    /// True when `frame` sits completely between `visibleTop` and `visibleBottom` (2pt tolerance).
+    static func isRowFullyVisible(_ frame: CGRect, visibleTop: CGFloat, visibleBottom: CGFloat) -> Bool {
+        frame.minY >= visibleTop - 2 && frame.maxY <= visibleBottom + 2
+    }
+}
+
+/// Visible vertical range of a scroll view (below bars, above the home indicator), in its own coordinates.
+struct TeamViewport: Equatable {
+    var top: CGFloat = 0
+    var bottom: CGFloat = 0
+}
