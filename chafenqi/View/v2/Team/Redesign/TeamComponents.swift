@@ -20,6 +20,15 @@ extension View {
     }
 }
 
+extension View {
+    /// Centers the content in a column of at most `TeamLayoutLogic.columnMaxWidth` (iPad, regular width);
+    /// compact widths are unaffected. A frame does not turn a lazy stack into an eager one.
+    func teamContentColumn() -> some View {
+        frame(maxWidth: TeamLayoutLogic.columnMaxWidth)
+            .frame(maxWidth: .infinity)
+    }
+}
+
 /// Inset-grouped style container (12pt radius) for rows that are not part of a `List`.
 struct TeamGroupedCard<Content: View>: View {
     @ViewBuilder var content: Content

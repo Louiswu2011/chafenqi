@@ -10,6 +10,9 @@ import SwiftUI
 
 struct TeamHomeHeader: View {
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    /// 26pt at the default size; scales with Dynamic Type like a title.
+    @ScaledMetric(relativeTo: .title) private var titleSize: CGFloat = 26
 
     let team: TeamInfo
     let rank: TeamCardLogic.RankDisplay
@@ -30,8 +33,9 @@ struct TeamHomeHeader: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Text(info.displayName)
-                .font(.system(size: 26, weight: .bold))
-                .lineLimit(2)
+                .font(.system(size: titleSize, weight: .bold))
+                .lineLimit(dynamicTypeSize.isAccessibilitySize ? 4 : 2)
+                .minimumScaleFactor(0.7)
                 .accessibilityAddTraits(.isHeader)
                 .onGeometryChange(for: Double.self) { proxy in
                     TeamHomeLogic.quantizedNavTitleOpacity(
@@ -70,30 +74,40 @@ struct TeamHomeHeader: View {
 
     private var memberStack: some View {
         let row = TeamCardLogic.avatarRow(members: team.members, leaderUserId: info.leaderUserId)
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
+            : AnyLayout(HStackLayout(spacing: 10))
         return Button(action: onShowMembers) {
-            HStack(spacing: 10) {
-                HStack(spacing: -9) {
-                    ForEach(row.shown) { member in
-                        TeamAvatarView(member: member, size: 34)
-                            .overlay { Circle().strokeBorder(Color(.systemGroupedBackground), lineWidth: 2.5) }
+            layout {
+                HStack(spacing: 4) {
+                    HStack(spacing: -9) {
+                        ForEach(row.shown) { member in
+                            TeamAvatarView(member: member, size: 34)
+                                .overlay { Circle().strokeBorder(Color(.systemGroupedBackground), lineWidth: 2.5) }
+                        }
                     }
                     if row.overflow > 0 {
+                        // Grows with the text so "+13" is never cut off.
                         Text("+\(row.overflow)")
                             .font(.caption.weight(.bold).monospacedDigit())
                             .foregroundStyle(.secondary)
-                            .frame(width: 34, height: 34)
-                            .background(Color(.tertiarySystemFill), in: .circle)
-                            .overlay { Circle().strokeBorder(Color(.systemGroupedBackground), lineWidth: 2.5) }
+                            .lineLimit(1)
+                            .fixedSize()
+                            .padding(.horizontal, 6)
+                            .frame(minWidth: 34, minHeight: 34)
+                            .background(Color(.tertiarySystemFill), in: .capsule)
                     }
                 }
-                Text("\(team.members.count) 名成员")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .monospacedDigit()
-                Image(systemName: "chevron.right")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.tertiary)
-                Spacer(minLength: 0)
+                HStack(spacing: 10) {
+                    Text("\(team.members.count) 名成员")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .monospacedDigit()
+                    Image(systemName: "chevron.right")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.tertiary)
+                    Spacer(minLength: 0)
+                }
             }
             .frame(minHeight: 44)
             .contentShape(.rect)
@@ -106,56 +120,93 @@ struct TeamHomeHeader: View {
 
     private var kpiCard: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 0) {
-                kpi(label: "本月积分") {
-                    Text("\(info.currentActivityPoints)")
-                        .contentTransition(.numericText())
-                }
-                Divider().frame(height: 40)
-                Button(action: onShowRanking) {
-                    kpi(label: "团队排名", chevron: true) {
-                        HStack(alignment: .firstTextBaseline, spacing: 2) {
-                            Text(TeamCardLogic.rankText(rank))
-                                .font(rank == .notParticipating ? .headline : nil)
-                                .foregroundStyle(rank == .notParticipating ? .secondary : .primary)
-                        }
-                    }
-                    .contentShape(.rect)
-                }
-                .buttonStyle(TeamRowButtonStyle())
-                .accessibilityLabel(TeamCardLogic.rankAccessibilityLabel(rank))
-                Divider().frame(height: 40)
-                kpi(label: "成员") {
-                    HStack(alignment: .firstTextBaseline, spacing: 2) {
-                        Text("\(team.members.count)")
-                        Text("/\(TeamHomeLayout.memberLimit)").font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
-                    }
-                }
-            }
+            kpiRow
             Divider()
-            HStack(spacing: 10) {
-                Text("团队代码").font(.subheadline).foregroundStyle(.secondary)
-                Text(info.teamCode)
-                    .font(.system(.body, design: .monospaced).weight(.semibold))
-                    .textSelection(.enabled)
-                Spacer()
-                Button(action: onCopyCode) {
-                    Label("复制", systemImage: "doc.on.doc")
-                        .font(.footnote.weight(.semibold))
-                        .padding(.horizontal, 10)
-                        .frame(minHeight: 30)
-                        .background(theme.softTintColor(for: colorScheme), in: .capsule)
-                        .foregroundStyle(theme.primaryColor(for: colorScheme))
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("复制团队代码")
-            }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 8)
+            codeRow
+                .padding(.horizontal, 16)
+                .padding(.vertical, 2)
         }
         .frame(maxWidth: .infinity)
         .background(Color(.secondarySystemGroupedBackground))
         .clipShape(.rect(cornerRadius: 20, style: .continuous))
+    }
+
+    /// Three KPIs side by side; at accessibility sizes they stack so every value stays whole.
+    private var kpiRow: some View {
+        let stacked = TeamLayoutLogic.stacksKPIs(for: dynamicTypeSize)
+        let layout = stacked ? AnyLayout(VStackLayout(spacing: 0)) : AnyLayout(HStackLayout(spacing: 0))
+        return layout {
+            kpi(label: "本月积分") {
+                Text("\(info.currentActivityPoints)")
+                    .contentTransition(.numericText())
+            }
+            Divider().frame(height: stacked ? nil : 40)
+            Button(action: onShowRanking) {
+                kpi(label: "团队排名", chevron: true) {
+                    Text(TeamCardLogic.rankText(rank))
+                        .font(rank == .notParticipating ? .headline : nil)
+                        .foregroundStyle(rank == .notParticipating ? .secondary : .primary)
+                }
+                .contentShape(.rect)
+            }
+            .buttonStyle(TeamRowButtonStyle())
+            .accessibilityLabel(TeamCardLogic.rankAccessibilityLabel(rank))
+            Divider().frame(height: stacked ? nil : 40)
+            kpi(label: "成员") {
+                HStack(alignment: .firstTextBaseline, spacing: 2) {
+                    Text("\(team.members.count)")
+                    Text("/\(TeamHomeLayout.memberLimit)").font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
+                }
+            }
+        }
+    }
+
+    private var codeRow: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 10) {
+                codeLabel
+                codeText
+                Spacer(minLength: 0)
+                copyButton
+            }
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(spacing: 10) {
+                    codeLabel
+                    Spacer(minLength: 0)
+                }
+                codeText
+                copyButton.frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+    }
+
+    private var codeLabel: some View {
+        Text("团队代码").font(.subheadline).foregroundStyle(.secondary)
+    }
+
+    private var codeText: some View {
+        Text(info.teamCode)
+            .font(.system(.body, design: .monospaced).weight(.semibold))
+            .lineLimit(1)
+            .minimumScaleFactor(0.5)
+            .textSelection(.enabled)
+    }
+
+    /// 30pt pill inside a 44pt tap area.
+    private var copyButton: some View {
+        Button(action: onCopyCode) {
+            Label("复制", systemImage: "doc.on.doc")
+                .font(.footnote.weight(.semibold))
+                .lineLimit(1)
+                .padding(.horizontal, 10)
+                .frame(minHeight: 30)
+                .background(theme.softTintColor(for: colorScheme), in: .capsule)
+                .foregroundStyle(theme.primaryColor(for: colorScheme))
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("复制团队代码")
     }
 
     private func kpi<Value: View>(label: String, chevron: Bool = false, @ViewBuilder value: () -> Value) -> some View {

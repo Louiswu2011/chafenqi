@@ -9,6 +9,9 @@ import SwiftUI
 
 struct TeamSongPickerSheet: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    /// Narrowest chip the adaptive grid may use; grows with the text so a chip stays on one line.
+    @ScaledMetric(relativeTo: .caption) private var chipMinWidth: CGFloat = 62
 
     let items: [TeamSongPickerItem]
     let catalogState: TeamSongCatalogState
@@ -71,17 +74,24 @@ struct TeamSongPickerSheet: View {
         HStack(alignment: .top, spacing: 12) {
             SongCoverView(coverURL: item.coverURL, size: 52, cornerRadius: 8, withShadow: false)
             VStack(alignment: .leading, spacing: 2) {
-                Text(item.title).font(.callout.weight(.semibold)).lineLimit(1)
+                Text(item.title).font(.callout.weight(.semibold)).lineLimit(dynamicTypeSize.isAccessibilitySize ? 3 : 1)
                 Text(item.artist).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 62), spacing: 6)], alignment: .leading, spacing: 6) {
+                LazyVGrid(columns: chipColumns, alignment: .leading, spacing: 0) {
                     ForEach(item.options) { option in
                         chip(option, item: item)
                     }
                 }
-                .padding(.top, 4)
+                .padding(.top, 2)
             }
         }
         .padding(.vertical, 4)
+    }
+
+    private var chipColumns: [GridItem] {
+        if let count = TeamLayoutLogic.difficultyColumnCount(for: dynamicTypeSize) {
+            return Array(repeating: GridItem(.flexible(), spacing: 6), count: count)
+        }
+        return [GridItem(.adaptive(minimum: chipMinWidth), spacing: 6)]
     }
 
     private func chip(_ option: SongDifficultyOption, item: TeamSongPickerItem) -> some View {
@@ -91,10 +101,14 @@ struct TeamSongPickerSheet: View {
             selectionCount += 1
             dismiss()
         } label: {
+            // Name and level are one unit: never split across lines.
             HStack(spacing: 4) {
                 Text(option.shortName).font(.caption2.weight(.bold))
                 Text(option.levelString).font(.caption.weight(.bold).monospacedDigit())
             }
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
+            .fixedSize(horizontal: false, vertical: true)
             .foregroundStyle(theme.difficultySolidForegroundColor(for: option.levelIndex))
             .padding(.horizontal, 8)
             .frame(minHeight: 28)
@@ -103,6 +117,9 @@ struct TeamSongPickerSheet: View {
             .overlay {
                 if isCurrent { Capsule().strokeBorder(.primary, lineWidth: 2) }
             }
+            // The chip stays 28pt; the tap area is 44pt.
+            .padding(.vertical, 8)
+            .contentShape(.rect)
         }
         .buttonStyle(.borderless)
         .accessibilityLabel("\(option.fullName) \(option.levelString)")

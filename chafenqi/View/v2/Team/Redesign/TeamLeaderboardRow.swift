@@ -9,6 +9,7 @@ import SwiftUI
 
 struct TeamLeaderboardRow: View {
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     let entry: TeamLeaderboardLogic.Entry
     let isMine: Bool
@@ -16,45 +17,55 @@ struct TeamLeaderboardRow: View {
     let onTap: () -> Void
 
     var body: some View {
-        Button(action: onTap) {
-            HStack(spacing: 12) {
-                rankView
-                    .frame(width: 44, alignment: .leading)
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: 6) {
-                        Text(entry.team.displayName)
-                            .font(.callout.weight(.semibold))
-                            .foregroundStyle(.primary)
-                            .lineLimit(1)
-                        if isMine {
-                            Text("我的团队")
-                                .font(.caption2.weight(.bold))
-                                .foregroundStyle(theme.primaryColor(for: colorScheme))
-                                .padding(.horizontal, 5)
-                                .padding(.vertical, 1)
-                                .background(theme.softTintColor(for: colorScheme), in: .rect(cornerRadius: 5, style: .continuous))
-                                .fixedSize()
+        let stacked = TeamLayoutLogic.stacksRowValue(for: dynamicTypeSize)
+        let layout = stacked
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
+            : AnyLayout(HStackLayout(spacing: 12))
+        return Button(action: onTap) {
+            layout {
+                HStack(spacing: 12) {
+                    rankView
+                        .frame(width: 44, alignment: .leading)
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(spacing: 6) {
+                            Text(entry.team.displayName)
+                                .font(.callout.weight(.semibold))
+                                .foregroundStyle(.primary)
+                                .lineLimit(stacked ? 2 : 1)
+                            if isMine {
+                                Text("我的团队")
+                                    .font(.caption2.weight(.bold))
+                                    .foregroundStyle(theme.primaryColor(for: colorScheme))
+                                    .padding(.horizontal, 5)
+                                    .padding(.vertical, 1)
+                                    .background(theme.softTintColor(for: colorScheme), in: .rect(cornerRadius: 5, style: .continuous))
+                                    .fixedSize()
+                            }
                         }
+                        Text(entry.team.remarks)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(stacked ? 2 : 1)
                     }
-                    Text(entry.team.remarks)
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
                 if entry.participated {
-                    VStack(alignment: .trailing, spacing: 0) {
+                    VStack(alignment: stacked ? .leading : .trailing, spacing: 0) {
                         Text("\(entry.points)")
                             .font(.headline.monospacedDigit())
                             .foregroundStyle(.primary)
+                            .lineLimit(1)
                             .contentTransition(.numericText())
                         Text("积分").font(.caption).foregroundStyle(.secondary)
                     }
+                    .padding(.leading, stacked ? 56 : 0)
                 } else {
                     Text("未参加").font(.footnote).foregroundStyle(.tertiary)
+                        .padding(.leading, stacked ? 56 : 0)
                 }
             }
             .padding(.horizontal, 16)
+            .padding(.vertical, stacked ? 10 : 0)
             .frame(minHeight: 66)
             .background(isMine ? theme.primaryColor(for: colorScheme).opacity(0.07) : Color.clear)
         }
@@ -115,5 +126,7 @@ struct TeamLeaderboardDock: View {
         .background(.bar)
         .overlay(alignment: .top) { Divider() }
         .accessibilityElement(children: .combine)
+        // A floating bar must not eat the screen: cap its text at the largest standard size.
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
     }
 }

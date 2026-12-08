@@ -4,6 +4,7 @@
 //
 
 import Foundation
+import SwiftUI
 import Testing
 @testable import chafenqi
 
@@ -1919,4 +1920,35 @@ struct TeamCurrentSnapshotTests {
         #expect(model.currentSnapshot.courseRanking.isEmpty)
     }
 }
+
+struct TeamLayoutLogicTests {
+    @Test func difficultyChipsFlowAdaptivelyUpToTheLargestStandardSize() {
+        for size in DynamicTypeSize.allCases where !size.isAccessibilitySize {
+            #expect(TeamLayoutLogic.difficultyColumnCount(for: size) == nil)
+        }
+    }
+
+    @Test func difficultyChipsUseOneColumnAtAccessibilitySizes() {
+        for size in DynamicTypeSize.allCases where size.isAccessibilitySize {
+            #expect(TeamLayoutLogic.difficultyColumnCount(for: size) == 1)
+        }
+    }
+
+    @Test func kpiCardStacksOnlyAtAccessibilitySizes() {
+        #expect(!TeamLayoutLogic.stacksKPIs(for: .large))
+        #expect(!TeamLayoutLogic.stacksKPIs(for: .xxxLarge))
+        #expect(TeamLayoutLogic.stacksKPIs(for: .accessibility1))
+        #expect(TeamLayoutLogic.stacksKPIs(for: .accessibility5))
+    }
+
+    @Test func memberRowStacksOnlyAtAccessibilitySizes() {
+        #expect(!TeamLayoutLogic.stacksRowValue(for: .xxxLarge))
+        #expect(TeamLayoutLogic.stacksRowValue(for: .accessibility3))
+    }
+
+    @Test func contentColumnIsCappedAt680() {
+        #expect(TeamLayoutLogic.columnMaxWidth == 680)
+    }
+}
+
 }

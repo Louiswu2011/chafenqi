@@ -86,11 +86,13 @@ struct TeamHomePage: View {
                     } header: {
                         TeamSegmentedBar(selection: $tab)
                             .padding(.horizontal, 16)
-                            .padding(.vertical, 8)
+                            .padding(.vertical, 4)
                             .background(.bar)
                             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { segmentHeight = $0 }
                     }
                 }
+                // Card, segmented control and rows share one centered column on iPad.
+                .teamContentColumn()
             }
         }
         .onGeometryChange(for: TeamViewport.self) { proxy in

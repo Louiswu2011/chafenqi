@@ -104,7 +104,7 @@ struct TeamPendingPage: View {
                     showRejectConfirm = true
                 }
                 .buttonStyle(.bordered)
-                .tint(.secondary)
+                .tint(.red)
                 Button("通过", systemImage: "checkmark") { accept(applicant) }
                     .buttonStyle(.borderedProminent)
                     .tint(theme.primaryColor(for: colorScheme))

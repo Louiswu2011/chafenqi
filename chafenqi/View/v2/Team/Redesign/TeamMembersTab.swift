@@ -8,6 +8,8 @@
 import SwiftUI
 
 struct TeamMembersTab: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
     let members: [TeamMember]
     let leaderUserId: Int
     let myUserId: Int
@@ -34,7 +36,9 @@ struct TeamMembersTab: View {
                     Label("按\(sort.title)", systemImage: "chevron.up.chevron.down")
                         .labelStyle(TrailingIconLabelStyle())
                         .font(.footnote.weight(.medium))
-                        .frame(minHeight: 32)
+                        .lineLimit(1)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(.rect)
                 }
             }
             .padding(.horizontal, 16)
@@ -51,32 +55,39 @@ struct TeamMembersTab: View {
     }
 
     private func row(_ member: TeamMember) -> some View {
-        Button {
+        let stacked = TeamLayoutLogic.stacksRowValue(for: dynamicTypeSize)
+        let layout = stacked
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
+            : AnyLayout(HStackLayout(spacing: 12))
+        return Button {
             onSelect(member)
         } label: {
-            HStack(spacing: 12) {
-                TeamAvatarView(member: member, size: 44)
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: 6) {
-                        Text(member.nickname.transformingHalfwidthFullwidth())
-                            .font(.callout.weight(.semibold))
-                            .foregroundStyle(.primary)
-                            .lineLimit(1)
-                        if member.userId == leaderUserId { TeamRoleTag(kind: .leader, theme: theme) }
-                        if member.userId == myUserId { TeamRoleTag(kind: .me, theme: theme) }
+            layout {
+                HStack(spacing: 12) {
+                    TeamAvatarView(member: member, size: 44)
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(spacing: 6) {
+                            Text(member.nickname.transformingHalfwidthFullwidth())
+                                .font(.callout.weight(.semibold))
+                                .foregroundStyle(.primary)
+                                .lineLimit(stacked ? 2 : 1)
+                            if member.userId == leaderUserId { TeamRoleTag(kind: .leader, theme: theme) }
+                            if member.userId == myUserId { TeamRoleTag(kind: .me, theme: theme) }
+                        }
+                        if !member.trophy.isEmpty {
+                            Text(member.trophy)
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(stacked ? 2 : 1)
+                        }
                     }
-                    if !member.trophy.isEmpty {
-                        Text(member.trophy)
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                VStack(alignment: .trailing, spacing: 1) {
+                VStack(alignment: stacked ? .leading : .trailing, spacing: 1) {
                     Text(sort.valueText(for: member, mode: mode, now: .now) + sort.unit)
                         .font(.headline.monospacedDigit())
                         .foregroundStyle(.primary)
+                        .lineLimit(1)
                         .contentTransition(.numericText())
                     if let caption = sort.caption(for: member, mode: mode) {
                         Text(caption)
@@ -84,8 +95,10 @@ struct TeamMembersTab: View {
                             .foregroundStyle(.secondary)
                     }
                 }
+                .padding(.leading, stacked ? 56 : 0)
             }
             .padding(.horizontal, 16)
+            .padding(.vertical, stacked ? 10 : 0)
             .frame(minHeight: 64)
         }
         .buttonStyle(TeamRowButtonStyle())

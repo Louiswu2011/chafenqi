@@ -61,6 +61,7 @@ struct TeamLeaderboardPage: View {
                 Color.clear.frame(height: 14)
                 list(entries, bounds: bounds)
             }
+            .teamContentColumn()
             .padding(.bottom, TeamFloatingBar.bottomInset(
                 barHeight: dockHeight, barShown: mine != nil, spacing: 24, hidden: 24))
         }

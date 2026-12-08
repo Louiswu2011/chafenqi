@@ -38,6 +38,7 @@ struct TeamLobbyView: View {
                 TeamSectionTitle(text: "自己带队").padding(.horizontal, 16)
                 ownTeamRows.padding(.horizontal, 16)
             }
+            .teamContentColumn()
             .padding(.bottom, 24)
         }
         .scrollDismissesKeyboard(.interactively)

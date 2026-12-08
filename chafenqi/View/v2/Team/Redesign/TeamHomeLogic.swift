@@ -7,6 +7,7 @@
 
 import CoreGraphics
 import Foundation
+import SwiftUI
 
 enum TeamHomeLogic {
     enum MenuItem: Equatable {
@@ -132,4 +133,22 @@ enum TeamBulletinLogic {
         let pinned = pinnedId.flatMap { id in sorted.first { $0.id == id } }
         return Layout(pinned: pinned.map(post), rest: sorted.filter { $0.id != pinned?.id }.map(post))
     }
+}
+
+/// Layout decisions that depend on the content size category or the screen width.
+enum TeamLayoutLogic {
+    /// Widest the scroll content of the team screens gets; on iPad it is centered at this width.
+    static let columnMaxWidth: CGFloat = 680
+
+    /// Song picker difficulty chips: `nil` keeps the adaptive grid, an accessibility size gets one
+    /// chip per line so "Re:M / 14" is never split.
+    static func difficultyColumnCount(for size: DynamicTypeSize) -> Int? {
+        size.isAccessibilitySize ? 1 : nil
+    }
+
+    /// Name card: the three KPIs stack vertically instead of sharing one row.
+    static func stacksKPIs(for size: DynamicTypeSize) -> Bool { size.isAccessibilitySize }
+
+    /// Member rows: the value block moves below the name instead of sitting at the trailing edge.
+    static func stacksRowValue(for size: DynamicTypeSize) -> Bool { size.isAccessibilitySize }
 }

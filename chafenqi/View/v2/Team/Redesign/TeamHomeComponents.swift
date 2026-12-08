@@ -40,6 +40,8 @@ struct TeamSegmentedBar: View {
                     Text(tab.title)
                         .font(.subheadline.weight(selection == tab ? .semibold : .regular))
                         .foregroundStyle(.primary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
                         .frame(maxWidth: .infinity, minHeight: 32)
                         .background {
                             if selection == tab {
@@ -49,6 +51,8 @@ struct TeamSegmentedBar: View {
                                     .matchedGeometryEffect(id: "thumb", in: thumbSpace)
                             }
                         }
+                        // The pill stays 32pt; the tap area is the full 44pt row.
+                        .frame(minHeight: 44)
                         .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
@@ -56,8 +60,12 @@ struct TeamSegmentedBar: View {
                 .teamDebugID("team.segment.\(tab.rawValue)")
             }
         }
-        .padding(2)
-        .background(Color(.tertiarySystemFill), in: .rect(cornerRadius: 9, style: .continuous))
+        .padding(.horizontal, 2)
+        .background {
+            RoundedRectangle(cornerRadius: 9, style: .continuous)
+                .fill(Color(.tertiarySystemFill))
+                .frame(height: 36)
+        }
         .animation(reduceMotion ? nil : .snappy(duration: 0.25), value: selection)
         .sensoryFeedback(.selection, trigger: selection)
     }
@@ -140,7 +148,8 @@ struct TeamExpandableText: View {
                 }
                 .font(font)
                 .buttonStyle(.borderless)
-                .frame(minHeight: 28)
+                .frame(minWidth: 44, minHeight: 44, alignment: .leading)
+                .contentShape(.rect)
                 .accessibilityHint(expanded ? "收起全文" : "显示全文")
             }
         }
@@ -169,5 +178,7 @@ struct TeamDockContainer<Content: View>: View {
             .background(.bar)
             .overlay(alignment: .top) { Divider() }
             .accessibilityElement(children: .combine)
+            // A floating bar must not eat the screen: cap its text at the largest standard size.
+            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
     }
 }
