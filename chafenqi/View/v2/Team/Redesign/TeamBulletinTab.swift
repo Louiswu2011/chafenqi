@@ -25,15 +25,17 @@ struct TeamBulletinTab: View {
                 TeamSectionTitle(text: "置顶")
                 TeamGroupedCard { postRow(pinned, isPinned: true) }
             }
-            TeamSectionTitle(text: "全部留言 · \(layout.rest.count)")
-            if layout.rest.isEmpty {
+            if let title = layout.restTitle {
+                TeamSectionTitle(text: title)
+            }
+            if layout.showsEmptyState {
                 TeamGroupedCard {
                     ContentUnavailableView(
                         "还没有留言", systemImage: "message",
                         description: Text("约拼机、分享手元，都可以写在这里。"))
                         .padding(.vertical, 12)
                 }
-            } else {
+            } else if !layout.rest.isEmpty {
                 TeamGroupedCard {
                     ForEach(Array(layout.rest.enumerated()), id: \.element.entry.id) { index, post in
                         if index > 0 { TeamRowDivider() }

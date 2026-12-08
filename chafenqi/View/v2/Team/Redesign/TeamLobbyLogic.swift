@@ -143,6 +143,9 @@ struct TeamSeason: Equatable {
     /// 0...1 share of the month that has passed.
     let progress: Double
 
+    /// Only a running season can have point activities; an ended one shows dates and status only.
+    var showsActivityBlock: Bool { daysLeft != nil }
+
     var subtitle: String {
         if let daysLeft { return "\(rangeText) · 还剩 \(daysLeft) 天" }
         return "\(rangeText) · 已结束"

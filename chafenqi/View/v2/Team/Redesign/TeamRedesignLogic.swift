@@ -147,9 +147,37 @@ enum TeamCardLogic {
         return (shown, members.count - shown.count)
     }
 
-    /// 1-based rank of the team in `sortedList`; nil when absent (UI shows "–").
-    static func teamRank(of teamId: Int, in sortedList: [TeamBasicInfo]) -> Int? {
-        sortedList.firstIndex { $0.id == teamId }.map { $0 + 1 }
+    enum RankDisplay: Equatable {
+        case ranked(Int)
+        /// In the list but without points this month; same wording as the leaderboard row.
+        case notParticipating
+        /// Not in the list (not loaded yet).
+        case unknown
+    }
+
+    /// This month's rank, computed by `TeamLeaderboardLogic` so the card, the leaderboard and
+    /// VoiceOver always agree (positive points only, ties broken by team id).
+    static func rankDisplay(of teamId: Int, in teams: [TeamBasicInfo]) -> RankDisplay {
+        let entries = TeamLeaderboardLogic.entries(teams, scope: .thisMonth)
+        guard entries.contains(where: { $0.team.id == teamId }) else { return .unknown }
+        guard let rank = TeamLeaderboardLogic.standing(of: teamId, in: entries).rank else { return .notParticipating }
+        return .ranked(rank)
+    }
+
+    static func rankText(_ display: RankDisplay) -> String {
+        switch display {
+        case .ranked(let rank): "#\(rank)"
+        case .notParticipating: "未参加"
+        case .unknown: "–"
+        }
+    }
+
+    static func rankAccessibilityLabel(_ display: RankDisplay) -> String {
+        switch display {
+        case .ranked(let rank): "团队排名第 \(rank)，查看团队排行榜"
+        case .notParticipating: "团队本月未参加，查看团队排行榜"
+        case .unknown: "团队暂无排名，查看团队排行榜"
+        }
     }
 
     struct Contribution: Equatable {

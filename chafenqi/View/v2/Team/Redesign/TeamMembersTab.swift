@@ -78,9 +78,11 @@ struct TeamMembersTab: View {
                         .font(.headline.monospacedDigit())
                         .foregroundStyle(.primary)
                         .contentTransition(.numericText())
-                    Text(sort.caption(for: member, mode: mode))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                    if let caption = sort.caption(for: member, mode: mode) {
+                        Text(caption)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
                 }
             }
             .padding(.horizontal, 16)

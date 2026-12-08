@@ -109,11 +109,13 @@ struct TeamLeaderboardPage: View {
                 ProgressMeter(progress: season.progress, color: theme.primaryColor(for: colorScheme))
                     .padding(.top, 10)
             }
-            Divider().padding(.top, 12)
-            Label("本赛季暂无进行中的积分活动", systemImage: "flag")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-                .padding(.top, 12)
+            if season.showsActivityBlock {
+                Divider().padding(.top, 12)
+                Label("本赛季暂无进行中的积分活动", systemImage: "flag")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .padding(.top, 12)
+            }
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)

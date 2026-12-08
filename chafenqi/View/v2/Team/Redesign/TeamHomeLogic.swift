@@ -51,12 +51,13 @@ enum TeamHomeLogic {
 
 extension TeamMemberSort {
     /// Second line of the right column of a member row.
-    func caption(for member: TeamMember, mode: Int) -> String {
+    /// nil when the sort order already says it (recent play: the row shows only the relative time).
+    func caption(for member: TeamMember, mode: Int) -> String? {
         switch self {
         case .contribution: "\(mode == 1 ? "DX Rating" : "Rating") \(member.rating)"
         case .rating: "贡献 \(member.activityPoints)"
         case .joinDate: "加入"
-        case .recentPlay: "最近游玩"
+        case .recentPlay: nil
         }
     }
 }
@@ -104,6 +105,11 @@ enum TeamBulletinLogic {
     struct Layout {
         let pinned: Post?
         let rest: [Post]
+
+        /// Title of the unpinned group; nil when it is empty (no empty group next to a pinned post).
+        var restTitle: String? { rest.isEmpty ? nil : "其他留言 · \(rest.count)" }
+        /// Only when there are no posts at all.
+        var showsEmptyState: Bool { pinned == nil && rest.isEmpty }
     }
 
     /// Pinned post on its own, the rest newest first. Authors that left keep their posts with a placeholder name.

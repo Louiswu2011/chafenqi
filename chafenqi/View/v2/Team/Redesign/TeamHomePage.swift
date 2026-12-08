@@ -62,7 +62,7 @@ struct TeamHomePage: View {
             ScrollView {
                 LazyVStack(spacing: 0, pinnedViews: [.sectionHeaders]) {
                     TeamHomeHeader(
-                        team: current, rank: TeamCardLogic.teamRank(of: info.id, in: team.sortedList),
+                        team: current, rank: TeamCardLogic.rankDisplay(of: info.id, in: team.list),
                         theme: theme, isLeader: isLeader,
                         onShowMembers: { showMembers(proxy) },
                         onShowRanking: { route = .leaderboard },

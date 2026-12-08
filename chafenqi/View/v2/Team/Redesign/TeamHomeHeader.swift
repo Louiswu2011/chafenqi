@@ -12,7 +12,7 @@ struct TeamHomeHeader: View {
     @Environment(\.colorScheme) private var colorScheme
 
     let team: TeamInfo
-    let rank: Int?
+    let rank: TeamCardLogic.RankDisplay
     let theme: SongGameTheme
     let isLeader: Bool
     let onShowMembers: () -> Void
@@ -116,14 +116,15 @@ struct TeamHomeHeader: View {
                 Button(action: onShowRanking) {
                     kpi(label: "团队排名", chevron: true) {
                         HStack(alignment: .firstTextBaseline, spacing: 2) {
-                            Text("#").font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
-                            Text(rank.map(String.init) ?? "–")
+                            Text(TeamCardLogic.rankText(rank))
+                                .font(rank == .notParticipating ? .headline : nil)
+                                .foregroundStyle(rank == .notParticipating ? .secondary : .primary)
                         }
                     }
                     .contentShape(.rect)
                 }
                 .buttonStyle(TeamRowButtonStyle())
-                .accessibilityLabel(rank.map { "团队排名第 \($0)，查看团队排行榜" } ?? "团队暂无排名，查看团队排行榜")
+                .accessibilityLabel(TeamCardLogic.rankAccessibilityLabel(rank))
                 Divider().frame(height: 40)
                 kpi(label: "成员") {
                     HStack(alignment: .firstTextBaseline, spacing: 2) {

@@ -285,9 +285,10 @@ struct TeamCardLogicTests {
     }
 
     @Test func teamRank() {
-        let sorted = [team(id: 5), team(id: 3), team(id: 9)]
-        #expect(TeamCardLogic.teamRank(of: 3, in: sorted) == 2)
-        #expect(TeamCardLogic.teamRank(of: 77, in: sorted) == nil)
+        let teams = [team(id: 5, current: 10), team(id: 3, current: 30), team(id: 9, current: 20)]
+        #expect(TeamCardLogic.rankDisplay(of: 3, in: teams) == .ranked(1))
+        #expect(TeamCardLogic.rankDisplay(of: 9, in: teams) == .ranked(2))
+        #expect(TeamCardLogic.rankDisplay(of: 77, in: teams) == .unknown)
     }
 
     @Test func memberContribution() {
@@ -808,7 +809,7 @@ struct TeamMemberCaptionTests {
         #expect(TeamMemberSort.contribution.caption(for: m, mode: 1) == "DX Rating 16.5")
         #expect(TeamMemberSort.rating.caption(for: m, mode: 0) == "贡献 80")
         #expect(TeamMemberSort.joinDate.caption(for: m, mode: 0) == "加入")
-        #expect(TeamMemberSort.recentPlay.caption(for: m, mode: 0) == "最近游玩")
+        #expect(TeamMemberSort.recentPlay.caption(for: m, mode: 0) == nil)
     }
 }
 
@@ -1262,4 +1263,80 @@ struct TeamIsolationTests {
         #expect(!TeamLandingRoute.showsRefreshFailure(isLoading: false, loadFailed: false, hasData: true))
     }
 }
+}
+
+// MARK: - TR4 / TR10: shared monthly ranking and copy
+
+extension TeamRedesignTests {
+    struct TeamRankingConsistencyTests {
+        @Test func zeroPointTeamIsNotParticipatingOnCardAndLeaderboard() {
+            let teams = [team(id: 1, current: 50), team(id: 2, current: 0), team(id: 3, current: 20)]
+            #expect(TeamCardLogic.rankDisplay(of: 2, in: teams) == .notParticipating)
+            let entries = TeamLeaderboardLogic.entries(teams, scope: .thisMonth)
+            #expect(entries.first { $0.team.id == 2 }?.participated == false)
+            #expect(TeamCardLogic.rankText(.notParticipating) == "未参加")
+            #expect(TeamCardLogic.rankAccessibilityLabel(.notParticipating) == "团队本月未参加，查看团队排行榜")
+        }
+
+        @Test func tiedTeamsRankIdenticallyRegardlessOfInputOrder() {
+            let a = [team(id: 7, current: 40), team(id: 4, current: 40), team(id: 9, current: 90)]
+            let b = Array(a.reversed())
+            for teams in [a, b] {
+                let entries = TeamLeaderboardLogic.entries(teams, scope: .thisMonth)
+                for id in [7, 4, 9] {
+                    let board = TeamLeaderboardLogic.standing(of: id, in: entries).rank
+                    #expect(TeamCardLogic.rankDisplay(of: id, in: teams) == .ranked(board!))
+                }
+            }
+            #expect(TeamCardLogic.rankDisplay(of: 4, in: a) == .ranked(2))
+            #expect(TeamCardLogic.rankDisplay(of: 7, in: b) == .ranked(3))
+        }
+
+        @Test func rankedTextAndLabel() {
+            #expect(TeamCardLogic.rankText(.ranked(3)) == "#3")
+            #expect(TeamCardLogic.rankText(.unknown) == "–")
+            #expect(TeamCardLogic.rankAccessibilityLabel(.ranked(3)) == "团队排名第 3，查看团队排行榜")
+            #expect(TeamCardLogic.rankAccessibilityLabel(.unknown) == "团队暂无排名，查看团队排行榜")
+        }
+    }
+
+    struct TeamBulletinSectionsTests {
+        let members = [member(1)]
+
+        @Test func onlyPinnedOmitsEmptyRestGroup() {
+            let layout = TeamBulletinLogic.layout([bulletin(1, 100, userId: 1)], pinnedId: 1, members: members)
+            #expect(layout.pinned != nil)
+            #expect(layout.restTitle == nil)
+            #expect(layout.showsEmptyState == false)
+        }
+
+        @Test func pinnedPlusOthersTitlesRestGroup() {
+            let entries = [bulletin(1, 100, userId: 1), bulletin(2, 200, userId: 1), bulletin(3, 300, userId: 1)]
+            let layout = TeamBulletinLogic.layout(entries, pinnedId: 1, members: members)
+            #expect(layout.restTitle == "其他留言 · 2")
+            #expect(layout.showsEmptyState == false)
+        }
+
+        @Test func noPostsShowsEmptyState() {
+            let layout = TeamBulletinLogic.layout([], pinnedId: nil, members: members)
+            #expect(layout.restTitle == nil)
+            #expect(layout.showsEmptyState)
+        }
+    }
+
+    struct TeamSeasonCopyTests {
+        let now = date(2026, 5, 10, 12)
+
+        @Test func endedSeasonHasNoActivityBlock() {
+            let season = TeamSeason.make(scope: .lastMonth, now: now, calendar: Calendar(identifier: .gregorian))
+            #expect(season.showsActivityBlock == false)
+            #expect(season.subtitle.hasSuffix("已结束"))
+            #expect(!season.subtitle.contains("暂无"))
+        }
+
+        @Test func currentSeasonKeepsActivityBlock() {
+            let season = TeamSeason.make(scope: .thisMonth, now: now, calendar: Calendar(identifier: .gregorian))
+            #expect(season.showsActivityBlock)
+        }
+    }
 }
