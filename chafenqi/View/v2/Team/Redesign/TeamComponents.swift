@@ -32,6 +32,45 @@ struct TeamGroupedCard<Content: View>: View {
     }
 }
 
+/// Where a row sits in a grouped card made of separate rows: decides which corners are rounded
+/// and whether a divider is drawn above it.
+struct TeamGroupedRowPosition: Equatable {
+    let index: Int
+    let count: Int
+
+    var roundsTop: Bool { index == 0 }
+    var roundsBottom: Bool { index == count - 1 }
+    var hasDivider: Bool { index > 0 }
+}
+
+extension View {
+    /// One row of a grouped card for use directly inside a `LazyVStack`: draws its own slice of the
+    /// card (background, rounded outer corners, divider above) and the 16pt page margin.
+    func teamGroupedRow(index: Int, count: Int, dividerInset: CGFloat = 16) -> some View {
+        modifier(TeamGroupedRowModifier(position: .init(index: index, count: count), dividerInset: dividerInset))
+    }
+}
+
+private struct TeamGroupedRowModifier: ViewModifier {
+    let position: TeamGroupedRowPosition
+    let dividerInset: CGFloat
+
+    func body(content: Content) -> some View {
+        VStack(spacing: 0) {
+            if position.hasDivider { TeamRowDivider(inset: dividerInset) }
+            content
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            Color(.secondarySystemGroupedBackground),
+            in: UnevenRoundedRectangle(
+                topLeadingRadius: position.roundsTop ? 12 : 0, bottomLeadingRadius: position.roundsBottom ? 12 : 0,
+                bottomTrailingRadius: position.roundsBottom ? 12 : 0, topTrailingRadius: position.roundsTop ? 12 : 0,
+                style: .continuous))
+        .padding(.horizontal, 16)
+    }
+}
+
 struct TeamRowDivider: View {
     var inset: CGFloat = 16
 

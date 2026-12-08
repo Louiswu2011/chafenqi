@@ -1703,3 +1703,89 @@ struct TeamSongCatalogStateTests {
     }
 }
 }
+
+// MARK: - TR5 lazy rows and cached derived data
+
+extension TeamRedesignTests {
+private static func snapshotTeam(id: Int, current: Int = 0, last: Int = 0, promotable: Bool = false, active: Int = 0) -> TeamBasicInfo {
+    TeamBasicInfo(
+        id: id, displayName: "t\(id)", nameLastModifiedAt: 0, teamCode: "", leaderUserId: 0,
+        style: "", remarks: "", promotable: promotable, lastMonthActivityPoints: last,
+        currentActivityPoints: current, courseName: "", courseTrack1: "", courseTrack2: "",
+        courseTrack3: "", courseHealth: 0, coursePrimaryErrorPenalty: 0,
+        courseSecondaryErrorPenalty: 0, courseTertiaryErrorPenalty: 0, courseLastModifiedAt: 0,
+        pinnedMessageId: nil, createdAt: 0, lastActivityAt: active)
+}
+
+struct TeamGroupedRowPositionTests {
+    @Test func singleRowRoundsBothEnds() {
+        let p = TeamGroupedRowPosition(index: 0, count: 1)
+        #expect(p.roundsTop && p.roundsBottom)
+    }
+
+    @Test func firstMiddleLastRoundOnlyTheOuterEdges() {
+        let first = TeamGroupedRowPosition(index: 0, count: 3)
+        let middle = TeamGroupedRowPosition(index: 1, count: 3)
+        let last = TeamGroupedRowPosition(index: 2, count: 3)
+        #expect(first.roundsTop && !first.roundsBottom)
+        #expect(!middle.roundsTop && !middle.roundsBottom)
+        #expect(!last.roundsTop && last.roundsBottom)
+    }
+
+    @Test func onlyRowsAfterTheFirstDrawADivider() {
+        #expect(!TeamGroupedRowPosition(index: 0, count: 3).hasDivider)
+        #expect(TeamGroupedRowPosition(index: 1, count: 3).hasDivider)
+    }
+}
+
+struct TeamNavTitleQuantizeTests {
+    @Test func opacityMovesInTenthSteps() {
+        #expect(TeamHomeLogic.quantizedNavTitleOpacity(titleMaxY: 200, barBottom: 100) == 0)
+        #expect(TeamHomeLogic.quantizedNavTitleOpacity(titleMaxY: 80, barBottom: 100) == 1)
+        // 8 / 16 = 0.5
+        #expect(TeamHomeLogic.quantizedNavTitleOpacity(titleMaxY: 92, barBottom: 100) == 0.5)
+    }
+
+    @Test func nearbyPositionsShareOneValue() {
+        let a = TeamHomeLogic.quantizedNavTitleOpacity(titleMaxY: 92, barBottom: 100)
+        let b = TeamHomeLogic.quantizedNavTitleOpacity(titleMaxY: 91.8, barBottom: 100)
+        #expect(a == b)
+    }
+}
+
+struct TeamListSnapshotTests {
+    @Test func entriesMatchTheLeaderboardLogicForBothScopes() {
+        let teams = [TeamRedesignTests.snapshotTeam(id: 1, current: 5, last: 9), TeamRedesignTests.snapshotTeam(id: 2, current: 8, last: 1), TeamRedesignTests.snapshotTeam(id: 3)]
+        let snapshot = TeamListSnapshot(teams)
+        for scope in TeamLeaderboardScope.allCases {
+            let expected = TeamLeaderboardLogic.entries(teams, scope: scope).map(\.team.id)
+            #expect(snapshot.entries(for: scope).map(\.team.id) == expected)
+        }
+    }
+
+    @Test func recommendedKeepsPromotableNewestFirst() {
+        let teams = [
+            TeamRedesignTests.snapshotTeam(id: 1, promotable: true, active: 10),
+            TeamRedesignTests.snapshotTeam(id: 2, promotable: false, active: 99),
+            TeamRedesignTests.snapshotTeam(id: 3, promotable: true, active: 30)]
+        #expect(TeamListSnapshot(teams).recommended.map(\.id) == [3, 1])
+    }
+
+    @Test func rankDisplayFromEntriesEqualsRankDisplayFromTeams() {
+        let teams = [TeamRedesignTests.snapshotTeam(id: 1, current: 5), TeamRedesignTests.snapshotTeam(id: 2, current: 8), TeamRedesignTests.snapshotTeam(id: 3)]
+        let snapshot = TeamListSnapshot(teams)
+        for id in [1, 2, 3, 99] {
+            #expect(TeamCardLogic.rankDisplay(of: id, entries: snapshot.thisMonth) == TeamCardLogic.rankDisplay(of: id, in: teams))
+        }
+    }
+
+    @MainActor
+    @Test func teamModelRebuildsTheSnapshotWhenTheListChanges() {
+        let model = CFQTeam()
+        #expect(model.listSnapshot.thisMonth.isEmpty)
+        model.list = [TeamRedesignTests.snapshotTeam(id: 1, current: 2, promotable: true), TeamRedesignTests.snapshotTeam(id: 2, current: 7)]
+        #expect(model.listSnapshot.thisMonth.map(\.team.id) == [2, 1])
+        #expect(model.listSnapshot.recommended.map(\.id) == [1])
+    }
+}
+}

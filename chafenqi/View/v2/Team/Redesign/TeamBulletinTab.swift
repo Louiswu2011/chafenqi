@@ -19,29 +19,28 @@ struct TeamBulletinTab: View {
 
     var body: some View {
         let layout = TeamBulletinLogic.layout(team.bulletinBoard, pinnedId: team.info.pinnedMessageId, members: team.members)
-        VStack(alignment: .leading, spacing: 0) {
-            composeRow
-            if let pinned = layout.pinned {
-                TeamSectionTitle(text: "置顶")
-                TeamGroupedCard { postRow(pinned, isPinned: true) }
+        // No container and no modifier around these views: the rows must stay direct children of the
+        // parent `LazyVStack` so only the visible posts are built. Each row carries its own margin.
+        composeRow
+        if let pinned = layout.pinned {
+            TeamSectionTitle(text: "置顶").padding(.horizontal, 16)
+            postRow(pinned, isPinned: true).teamGroupedRow(index: 0, count: 1)
+        }
+        if let title = layout.restTitle {
+            TeamSectionTitle(text: title).padding(.horizontal, 16)
+        }
+        if layout.showsEmptyState {
+            TeamGroupedCard {
+                ContentUnavailableView(
+                    "还没有留言", systemImage: "message",
+                    description: Text("约拼机、分享手元，都可以写在这里。"))
+                    .padding(.vertical, 12)
             }
-            if let title = layout.restTitle {
-                TeamSectionTitle(text: title)
-            }
-            if layout.showsEmptyState {
-                TeamGroupedCard {
-                    ContentUnavailableView(
-                        "还没有留言", systemImage: "message",
-                        description: Text("约拼机、分享手元，都可以写在这里。"))
-                        .padding(.vertical, 12)
-                }
-            } else if !layout.rest.isEmpty {
-                TeamGroupedCard {
-                    ForEach(Array(layout.rest.enumerated()), id: \.element.entry.id) { index, post in
-                        if index > 0 { TeamRowDivider() }
-                        postRow(post, isPinned: false)
-                    }
-                }
+            .padding(.horizontal, 16)
+        } else {
+            ForEach(Array(layout.rest.enumerated()), id: \.element.entry.id) { index, post in
+                postRow(post, isPinned: false)
+                    .teamGroupedRow(index: index, count: layout.rest.count)
             }
         }
     }
@@ -67,6 +66,7 @@ struct TeamBulletinTab: View {
             .buttonStyle(TeamRowButtonStyle())
             .teamDebugID("team.post")
         }
+        .padding(.horizontal, 16)
         .padding(.top, 2)
     }
 

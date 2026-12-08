@@ -27,6 +27,11 @@ enum TeamHomeLogic {
         return Double(min(max(progress, 0), 1))
     }
 
+    /// `navTitleOpacity` in 0.1 steps: the page state is written at most ~10 times per fade, not per frame.
+    static func quantizedNavTitleOpacity(titleMaxY: CGFloat, barBottom: CGFloat) -> Double {
+        (navTitleOpacity(titleMaxY: titleMaxY, barBottom: barBottom) * 10).rounded() / 10
+    }
+
     /// Nicknames of the first three applicants, joined with "、".
     static func pendingSubtitle(_ pending: [TeamPendingMember]) -> String {
         pending.prefix(3).map { $0.nickname.transformingHalfwidthFullwidth() }.joined(separator: "、")

@@ -34,7 +34,8 @@ struct TeamHomePage: View {
 
     @State private var viewport = TeamViewport()
     @State private var segmentHeight: CGFloat = 0
-    @State private var mineFrame: CGRect = .zero
+    /// Whether the user's course row is completely visible; the row writes only this Boolean.
+    @State private var mineFullyVisible = false
     @State private var navTitleOpacity: Double = 0
 
     private static let scrollSpace = "teamHomeScroll"
@@ -46,23 +47,26 @@ struct TeamHomePage: View {
     private var isLeader: Bool { user.userId == info.leaderUserId }
     private var me: TeamMember? { current.members.first { $0.userId == user.userId } }
 
-    private var courseStanding: TeamCourseLogic.Standing {
-        TeamCourseLogic.standing(of: user.userId, in: current.courseRecords)
+    /// Bounds the course row is measured against. Task 7 refines these.
+    private var courseVisibleBounds: TeamViewport {
+        TeamViewport(top: viewport.top + segmentHeight, bottom: viewport.bottom)
     }
 
-    private var showCourseDock: Bool {
+    private func showCourseDock(standing: TeamCourseLogic.Standing) -> Bool {
         guard tab == .course, !info.courseName.isEmpty else { return false }
-        if courseStanding == .notChallenged { return true }
-        return !TeamFloatingBar.isRowFullyVisible(
-            mineFrame, visibleTop: viewport.top + segmentHeight, visibleBottom: viewport.bottom)
+        if standing == .notChallenged { return true }
+        return !mineFullyVisible
     }
 
     var body: some View {
+        // Evaluated once per render instead of once per use.
+        let courseStanding = TeamCourseLogic.standing(of: user.userId, in: current.courseRecords)
+        let showCourseDock = showCourseDock(standing: courseStanding)
         ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(spacing: 0, pinnedViews: [.sectionHeaders]) {
                     TeamHomeHeader(
-                        team: current, rank: TeamCardLogic.rankDisplay(of: info.id, in: team.list),
+                        team: current, rank: TeamCardLogic.rankDisplay(of: info.id, entries: team.listSnapshot.thisMonth),
                         theme: theme, isLeader: isLeader,
                         onShowMembers: { showMembers(proxy) },
                         onShowRanking: { route = .leaderboard },
@@ -72,10 +76,11 @@ struct TeamHomePage: View {
                         navTitleOpacity: $navTitleOpacity)
                     Color.clear.frame(height: 0).id(Self.tabAnchor)
                     Section {
+                        // Rows of the activity and bulletin tabs are direct children of the lazy stack:
+                        // no modifier may wrap `tabContent`, or its rows would be built all at once.
+                        Color.clear.frame(height: 4)
                         tabContent
-                            .padding(.horizontal, 16)
-                            .padding(.top, 4)
-                            .padding(.bottom, showCourseDock ? 96 : 28)
+                        Color.clear.frame(height: showCourseDock ? 96 : 28)
                     } header: {
                         TeamSegmentedBar(selection: $tab)
                             .padding(.horizontal, 16)
@@ -200,13 +205,16 @@ struct TeamHomePage: View {
             TeamMembersTab(
                 members: current.members, leaderUserId: info.leaderUserId, myUserId: user.userId,
                 mode: user.currentMode, theme: theme, sort: $memberSort, onSelect: { selectedMember = $0 })
+                .padding(.horizontal, 16)
         case .activity:
             TeamActivityTab(activities: current.activities, members: current.members)
         case .course:
             TeamCourseTab(
                 team: current, user: user, theme: theme, isLeader: isLeader,
-                scrollSpace: Self.scrollSpace, mineFrame: $mineFrame,
+                scrollSpace: Self.scrollSpace, visibleBounds: courseVisibleBounds,
+                mineFullyVisible: $mineFullyVisible,
                 onSetupCourse: { route = .courseSetting })
+                .padding(.horizontal, 16)
         case .bulletin:
             TeamBulletinTab(
                 team: current, me: me, myUserId: user.userId,

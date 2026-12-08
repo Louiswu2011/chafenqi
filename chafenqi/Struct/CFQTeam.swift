@@ -75,7 +75,11 @@ class CFQTeam: ObservableObject {
     @Published var currentTeamId: Int? = nil
     @Published var current: TeamInfo = TeamInfo.empty
     
-    @Published var list: [TeamBasicInfo] = []
+    @Published var list: [TeamBasicInfo] = [] {
+        didSet { listSnapshot = TeamListSnapshot(list) }
+    }
+    /// Rankings and the recommended list derived from `list`; rebuilt whenever it changes.
+    private(set) var listSnapshot = TeamListSnapshot()
     @Published var sortedList: [TeamBasicInfo] = []
     
     /// The game the published data belongs to; nil before the first refresh.

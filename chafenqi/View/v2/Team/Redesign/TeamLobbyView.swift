@@ -25,20 +25,19 @@ struct TeamLobbyView: View {
     private var theme: SongGameTheme { SongGameTheme(currentMode: user.currentMode) }
     private var tint: Color { theme.primaryColor(for: colorScheme) }
 
-    private var recommended: [TeamBasicInfo] {
-        team.list.filter(\.promotable).sorted { $0.lastActivityAt > $1.lastActivityAt }
-    }
+    /// Sorted once when the list changes (see `CFQTeam.listSnapshot`), not on every scroll frame.
+    private var recommended: [TeamBasicInfo] { team.listSnapshot.recommended }
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                codeCard
-                TeamSectionTitle(text: "推荐团队", strong: true)
+            // Rows sit directly in the lazy stack; each carries its own 16pt page margin.
+            LazyVStack(alignment: .leading, spacing: 0) {
+                codeCard.padding(.horizontal, 16)
+                TeamSectionTitle(text: "推荐团队", strong: true).padding(.horizontal, 16)
                 recommendedList
-                TeamSectionTitle(text: "自己带队")
-                ownTeamRows
+                TeamSectionTitle(text: "自己带队").padding(.horizontal, 16)
+                ownTeamRows.padding(.horizontal, 16)
             }
-            .padding(.horizontal, 16)
             .padding(.bottom, 24)
         }
         .scrollDismissesKeyboard(.interactively)
@@ -152,29 +151,36 @@ struct TeamLobbyView: View {
 
     @ViewBuilder
     private var recommendedList: some View {
-        TeamGroupedCard {
-            if recommended.isEmpty && team.listLoadFailed && !team.isLoading {
-                VStack(spacing: 8) {
-                    Text("推荐团队加载失败")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                    Button("重试", systemImage: "arrow.clockwise") { team.refresh(user: user) }
-                        .buttonStyle(.bordered)
-                }
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 18)
-            } else if recommended.isEmpty {
-                Text(team.isLoading ? "正在加载…" : "暂无推荐团队")
+        let recommended = self.recommended
+        if recommended.isEmpty {
+            TeamGroupedCard { recommendedPlaceholder }
+                .padding(.horizontal, 16)
+        } else {
+            ForEach(Array(recommended.enumerated()), id: \.element.id) { index, item in
+                recommendedRow(item)
+                    .teamGroupedRow(index: index, count: recommended.count)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var recommendedPlaceholder: some View {
+        if team.listLoadFailed && !team.isLoading {
+            VStack(spacing: 8) {
+                Text("推荐团队加载失败")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 22)
-            } else {
-                ForEach(Array(recommended.enumerated()), id: \.element.id) { index, item in
-                    if index > 0 { TeamRowDivider() }
-                    recommendedRow(item)
-                }
+                Button("重试", systemImage: "arrow.clockwise") { team.refresh(user: user) }
+                    .buttonStyle(.bordered)
             }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 18)
+        } else {
+            Text(team.isLoading ? "正在加载…" : "暂无推荐团队")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 22)
         }
     }
 

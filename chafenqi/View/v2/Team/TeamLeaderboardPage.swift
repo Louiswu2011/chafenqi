@@ -20,13 +20,16 @@ struct TeamLeaderboardPage: View {
     @State private var showHelp = false
     @State private var previewTeam: TeamBasicInfo?
     @State private var viewport = TeamViewport()
-    @State private var mineFrame: CGRect = .zero
+    /// Whether the user's own team row is completely on screen. Only this Boolean is written while
+    /// scrolling; the row maps its frame to it (see `TeamFloatingBar.isRowFullyVisible`).
+    @State private var mineFullyVisible = false
 
     private static let scrollSpace = "teamLeaderboardScroll"
 
     private var theme: SongGameTheme { SongGameTheme(currentMode: user.currentMode) }
     private var isJoined: Bool { team.currentTeamId != nil && !team.current.info.displayName.isEmpty }
-    private var entries: [TeamLeaderboardLogic.Entry] { TeamLeaderboardLogic.entries(team.list, scope: scope) }
+    /// Sorted once per list change in `CFQTeam.listSnapshot`, not in `body`.
+    private var entries: [TeamLeaderboardLogic.Entry] { team.listSnapshot.entries(for: scope) }
 
     private func isMine(_ entry: TeamLeaderboardLogic.Entry) -> Bool {
         isJoined && entry.team.id == team.currentTeamId
@@ -35,12 +38,11 @@ struct TeamLeaderboardPage: View {
     var body: some View {
         let entries = self.entries
         let mine = entries.first(where: isMine)
-        let showDock = mine != nil
-            && !TeamFloatingBar.isRowFullyVisible(mineFrame, visibleTop: viewport.top, visibleBottom: viewport.bottom)
+        let showDock = mine != nil && !mineFullyVisible
 
         ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                seasonCard
+            LazyVStack(alignment: .leading, spacing: 0) {
+                seasonCard.padding(.horizontal, 16)
                 Picker("赛季", selection: $scope) {
                     ForEach(TeamLeaderboardScope.allCases) { item in
                         Text(item.title).tag(item)
@@ -48,12 +50,13 @@ struct TeamLeaderboardPage: View {
                 }
                 .pickerStyle(.segmented)
                 .padding(.top, 14)
+                .padding(.horizontal, 16)
                 .teamDebugID("team.leaderboard.scope")
 
+                // A modifier on `list` would fold all rows into one view and defeat the lazy stack.
+                Color.clear.frame(height: 14)
                 list(entries)
-                    .padding(.top, 14)
             }
-            .padding(.horizontal, 16)
             .padding(.bottom, mine == nil ? 24 : 96)
         }
         .coordinateSpace(name: Self.scrollSpace)
@@ -138,6 +141,7 @@ struct TeamLeaderboardPage: View {
                     Button("重试", systemImage: "arrow.clockwise") { team.refresh(user: user) }
                         .buttonStyle(.bordered)
                 }
+                .padding(.horizontal, 16)
             } else if team.isLoading {
                 TeamGroupedCard {
                     ForEach(0..<6, id: \.self) { index in
@@ -157,15 +161,15 @@ struct TeamLeaderboardPage: View {
                 }
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("正在加载排行榜")
+                .padding(.horizontal, 16)
             } else {
                 ContentUnavailableView("暂无团队", systemImage: "person.3")
+                    .padding(.horizontal, 16)
             }
         } else {
-            TeamGroupedCard {
-                ForEach(Array(entries.enumerated()), id: \.element.team.id) { index, entry in
-                    if index > 0 { TeamRowDivider(inset: 72) }
-                    row(entry)
-                }
+            ForEach(Array(entries.enumerated()), id: \.element.team.id) { index, entry in
+                row(entry)
+                    .teamGroupedRow(index: index, count: entries.count, dividerInset: 72)
             }
         }
     }
@@ -176,11 +180,12 @@ struct TeamLeaderboardPage: View {
             previewTeam = entry.team
         }
         if isMine(entry) {
-            row.onGeometryChange(for: CGRect.self) { proxy in
-                proxy.frame(in: .named(Self.scrollSpace))
-            } action: { newValue in
-                mineFrame = newValue
-            }
+            row.onGeometryChange(for: Bool.self) { [viewport] proxy in
+                TeamFloatingBar.isRowFullyVisible(
+                    proxy.frame(in: .named(Self.scrollSpace)),
+                    visibleTop: viewport.top, visibleBottom: viewport.bottom)
+            } action: { mineFullyVisible = $0 }
+            .onDisappear { mineFullyVisible = false }
         } else {
             row
         }

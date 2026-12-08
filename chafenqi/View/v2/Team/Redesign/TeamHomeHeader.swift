@@ -35,7 +35,7 @@ struct TeamHomeHeader: View {
                 .lineLimit(2)
                 .accessibilityAddTraits(.isHeader)
                 .onGeometryChange(for: Double.self) { proxy in
-                    TeamHomeLogic.navTitleOpacity(
+                    TeamHomeLogic.quantizedNavTitleOpacity(
                         titleMaxY: proxy.frame(in: .named(scrollSpace)).maxY, barBottom: barBottom)
                 } action: { navTitleOpacity = $0 }
             chips.padding(.top, 7)

@@ -13,26 +13,24 @@ struct TeamActivityTab: View {
 
     var body: some View {
         let groups = TeamActivityLogic.groups(activities, members: members, now: .now, timeZone: .current)
+        // Rows are direct children of the parent `LazyVStack` (no container, no modifier around them),
+        // so a long history is built on demand. Each row draws its own slice of the day card.
         if groups.isEmpty {
             ContentUnavailableView("暂无动态", systemImage: "clock", description: Text("成员加入、离开和组曲更新会显示在这里。"))
                 .padding(.top, 24)
         } else {
-            VStack(spacing: 0) {
-                ForEach(groups, id: \.title) { group in
-                    Text(group.title)
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                        .padding(.horizontal, 16)
-                        .padding(.top, group.title == groups.first?.title ? 0 : 22)
-                        .padding(.bottom, 7)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .accessibilityAddTraits(.isHeader)
-                    TeamGroupedCard {
-                        ForEach(Array(group.rows.enumerated()), id: \.element.activity.id) { index, row in
-                            if index > 0 { TeamRowDivider(inset: 64) }
-                            TeamActivityRow(row: row)
-                        }
-                    }
+            ForEach(Array(groups.enumerated()), id: \.element.title) { groupIndex, group in
+                Text(group.title)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 32)
+                    .padding(.top, groupIndex == 0 ? 0 : 22)
+                    .padding(.bottom, 7)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityAddTraits(.isHeader)
+                ForEach(Array(group.rows.enumerated()), id: \.element.activity.id) { index, row in
+                    TeamActivityRow(row: row)
+                        .teamGroupedRow(index: index, count: group.rows.count, dividerInset: 64)
                 }
             }
         }

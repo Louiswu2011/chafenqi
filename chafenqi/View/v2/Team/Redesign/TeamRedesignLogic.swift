@@ -158,7 +158,11 @@ enum TeamCardLogic {
     /// This month's rank, computed by `TeamLeaderboardLogic` so the card, the leaderboard and
     /// VoiceOver always agree (positive points only, ties broken by team id).
     static func rankDisplay(of teamId: Int, in teams: [TeamBasicInfo]) -> RankDisplay {
-        let entries = TeamLeaderboardLogic.entries(teams, scope: .thisMonth)
+        rankDisplay(of: teamId, entries: TeamLeaderboardLogic.entries(teams, scope: .thisMonth))
+    }
+
+    /// Same as `rankDisplay(of:in:)` for entries that are already sorted (`TeamListSnapshot.thisMonth`).
+    static func rankDisplay(of teamId: Int, entries: [TeamLeaderboardLogic.Entry]) -> RankDisplay {
         guard entries.contains(where: { $0.team.id == teamId }) else { return .unknown }
         guard let rank = TeamLeaderboardLogic.standing(of: teamId, in: entries).rank else { return .notParticipating }
         return .ranked(rank)
@@ -309,6 +313,28 @@ enum TeamLeaderboardLogic {
         }
         let gap = index == 0 ? nil : entries[index - 1].points - entries[index].points
         return Standing(rank: rank, gapToPrevious: gap)
+    }
+}
+
+/// Everything derived from the team list that the lobby, the leaderboard and the home card read.
+/// Built once when the list changes (`CFQTeam.list`), so scrolling never sorts again.
+struct TeamListSnapshot {
+    let thisMonth: [TeamLeaderboardLogic.Entry]
+    let lastMonth: [TeamLeaderboardLogic.Entry]
+    /// Promotable teams, most recently active first.
+    let recommended: [TeamBasicInfo]
+
+    init(_ teams: [TeamBasicInfo] = []) {
+        thisMonth = TeamLeaderboardLogic.entries(teams, scope: .thisMonth)
+        lastMonth = TeamLeaderboardLogic.entries(teams, scope: .lastMonth)
+        recommended = teams.filter(\.promotable).sorted { $0.lastActivityAt > $1.lastActivityAt }
+    }
+
+    func entries(for scope: TeamLeaderboardScope) -> [TeamLeaderboardLogic.Entry] {
+        switch scope {
+        case .thisMonth: thisMonth
+        case .lastMonth: lastMonth
+        }
     }
 }
 

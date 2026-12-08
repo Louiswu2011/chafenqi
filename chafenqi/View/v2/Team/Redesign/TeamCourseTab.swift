@@ -17,7 +17,9 @@ struct TeamCourseTab: View {
     let theme: SongGameTheme
     let isLeader: Bool
     let scrollSpace: String
-    @Binding var mineFrame: CGRect
+    /// Bounds the user's own row is measured against; the row reports only whether it is fully inside.
+    let visibleBounds: TeamViewport
+    @Binding var mineFullyVisible: Bool
     let onSetupCourse: () -> Void
 
     @State private var expandedUserId: Int?
@@ -188,11 +190,12 @@ struct TeamCourseTab: View {
         .accessibilityHint(open ? "收起各曲成绩" : "展开各曲成绩")
         VStack(spacing: 0) {
             if isMine {
-                button.onGeometryChange(for: CGRect.self) { proxy in
-                    proxy.frame(in: .named(scrollSpace))
-                } action: { newValue in
-                    mineFrame = newValue
-                }
+                button.onGeometryChange(for: Bool.self) { [visibleBounds] proxy in
+                    TeamFloatingBar.isRowFullyVisible(
+                        proxy.frame(in: .named(scrollSpace)),
+                        visibleTop: visibleBounds.top, visibleBottom: visibleBounds.bottom)
+                } action: { mineFullyVisible = $0 }
+                .onDisappear { mineFullyVisible = false }
             } else {
                 button
             }
