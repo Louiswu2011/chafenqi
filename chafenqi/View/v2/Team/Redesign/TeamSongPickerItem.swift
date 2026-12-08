@@ -7,6 +7,17 @@
 
 import Foundation
 
+/// What the song picker shows; derived from the catalog size and its load progress.
+enum TeamSongCatalogState: Equatable {
+    case loading, ready, empty, failed
+
+    static func derive(itemCount: Int, isLoading: Bool, failed: Bool) -> TeamSongCatalogState {
+        if itemCount > 0 { return .ready }
+        if isLoading { return .loading }
+        return failed ? .failed : .empty
+    }
+}
+
 struct TeamSongPickerItem: Identifiable {
     let musicId: Int
     let title: String

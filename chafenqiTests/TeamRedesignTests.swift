@@ -1381,3 +1381,151 @@ extension TeamRedesignTests {
         }
     }
 }
+
+// MARK: - TR6 promotion toggle, TR6 code change, TR7 song catalog
+
+/// Holds each promotion request open until the test completes it, so completion order is controlled.
+@MainActor
+private final class GatedSender {
+    var calls: [Bool] = []
+    private var waiters: [CheckedContinuation<Bool, Never>] = []
+
+    func send(_ value: Bool) async -> Bool {
+        calls.append(value)
+        return await withCheckedContinuation { waiters.append($0) }
+    }
+
+    func complete(_ ok: Bool) { waiters.removeFirst().resume(returning: ok) }
+}
+
+@MainActor
+private func waitUntil(_ condition: () -> Bool) async {
+    for _ in 0..<2000 {
+        if condition() { return }
+        await Task.yield()
+    }
+}
+
+extension TeamRedesignTests {
+@MainActor
+struct TeamPromotionToggleTests {
+    @Test func onThenOffSendsLatestIntentAndEndsOff() async {
+        let gate = GatedSender()
+        let state = TeamPromotionToggleState(confirmed: false, send: { await gate.send($0) })
+        let first = Task { await state.setDesired(true) }
+        await waitUntil { gate.calls.count == 1 }
+        #expect(state.inFlight)
+
+        await state.setDesired(false)           // user flips back while the first is in flight
+        #expect(state.desired == false)
+        #expect(gate.calls == [true])           // at most one request in flight
+
+        gate.complete(true)                     // slow first request succeeds
+        await waitUntil { gate.calls.count == 2 }
+        #expect(gate.calls == [true, false])
+        #expect(state.desired == false)
+        gate.complete(true)
+        await first.value
+
+        #expect(state.confirmed == false)
+        #expect(state.desired == false)
+        #expect(!state.inFlight)
+        #expect(state.failureCount == 0)
+    }
+
+    @Test func settingBackToConfirmedValueSendsNothingMore() async {
+        let gate = GatedSender()
+        let state = TeamPromotionToggleState(confirmed: false, send: { await gate.send($0) })
+        let first = Task { await state.setDesired(true) }
+        await waitUntil { gate.calls.count == 1 }
+        await state.setDesired(true)
+        gate.complete(true)
+        await first.value
+        #expect(gate.calls == [true])
+        #expect(state.confirmed == true)
+    }
+
+    @Test func failureRollsBackToLastConfirmedAndCounts() async {
+        let gate = GatedSender()
+        let state = TeamPromotionToggleState(confirmed: false, send: { await gate.send($0) })
+        let task = Task { await state.setDesired(true) }
+        await waitUntil { gate.calls.count == 1 }
+        gate.complete(false)
+        await task.value
+        #expect(state.desired == false)
+        #expect(state.confirmed == false)
+        #expect(state.failureCount == 1)
+        #expect(!state.inFlight)
+    }
+
+    @Test func serverValueIsIgnoredWhileInFlightAndAppliedAfter() async {
+        let gate = GatedSender()
+        let state = TeamPromotionToggleState(confirmed: false, send: { await gate.send($0) })
+        let task = Task { await state.setDesired(true) }
+        await waitUntil { gate.calls.count == 1 }
+        state.sync(serverValue: false)
+        #expect(state.desired == true)
+        gate.complete(true)
+        await task.value
+        state.sync(serverValue: false)
+        #expect(state.desired == false)
+        #expect(state.confirmed == false)
+    }
+}
+
+struct TeamCodeRotationTests {
+    @Test func refreshFailureNeverExposesCachedOldCode() {
+        let shown = TeamCodeRotation.display(
+            currentCode: "OLD123", previousCode: "OLD123", isRefreshing: false, refreshFailed: true)
+        #expect(shown == .needsRetry)
+    }
+
+    @Test func staleCodeWhileRefreshingShowsLoadingNotOldCode() {
+        let shown = TeamCodeRotation.display(
+            currentCode: "OLD123", previousCode: "OLD123", isRefreshing: true, refreshFailed: false)
+        #expect(shown == .loading)
+    }
+
+    @Test func newCodeShownOnlyOnceRead() {
+        let shown = TeamCodeRotation.display(
+            currentCode: "NEW456", previousCode: "OLD123", isRefreshing: false, refreshFailed: false)
+        #expect(shown == .code("NEW456"))
+    }
+
+    @Test func successfulRefreshReturningSameCodeIsNotTrusted() {
+        let shown = TeamCodeRotation.display(
+            currentCode: "OLD123", previousCode: "OLD123", isRefreshing: false, refreshFailed: false)
+        #expect(shown == .needsRetry)
+    }
+
+    @Test func noPendingRotationShowsCurrentCode() {
+        let shown = TeamCodeRotation.display(
+            currentCode: "ABC", previousCode: nil, isRefreshing: false, refreshFailed: true)
+        #expect(shown == .code("ABC"))
+    }
+
+    @Test func refreshOnlyWhenGameUnchanged() {
+        #expect(TeamCodeRotation.shouldRefresh(requestedMode: 0, currentMode: 0))
+        #expect(!TeamCodeRotation.shouldRefresh(requestedMode: 0, currentMode: 1))
+    }
+}
+
+struct TeamSongCatalogStateTests {
+    @Test func emptyAndLoadingIsLoading() {
+        #expect(TeamSongCatalogState.derive(itemCount: 0, isLoading: true, failed: false) == .loading)
+    }
+
+    @Test func emptyAndFailedIsFailed() {
+        #expect(TeamSongCatalogState.derive(itemCount: 0, isLoading: false, failed: true) == .failed)
+    }
+
+    @Test func emptyAndFinishedIsEmpty() {
+        #expect(TeamSongCatalogState.derive(itemCount: 0, isLoading: false, failed: false) == .empty)
+    }
+
+    @Test func nonEmptyIsReadyEvenWhileRefreshing() {
+        #expect(TeamSongCatalogState.derive(itemCount: 3, isLoading: true, failed: false) == .ready)
+        #expect(TeamSongCatalogState.derive(itemCount: 3, isLoading: false, failed: true) == .ready)
+    }
+}
+}

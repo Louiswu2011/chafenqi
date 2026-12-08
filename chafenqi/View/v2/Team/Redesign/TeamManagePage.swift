@@ -7,6 +7,85 @@
 //
 
 import SwiftUI
+import Observation
+
+/// Promotion switch state: at most one request in flight, the view shows the latest intent,
+/// the last server-confirmed value is the rollback target.
+@MainActor
+@Observable
+final class TeamPromotionToggleState {
+    /// Last value the server accepted (or reported).
+    private(set) var confirmed: Bool
+    /// What the user wants now; the Toggle binds to this.
+    private(set) var desired: Bool
+    private(set) var inFlight = false
+    /// Increments on every failed request (the view toasts on change).
+    private(set) var failureCount = 0
+    /// Increments when a queue of requests ends with the server matching the user's intent.
+    private(set) var successCount = 0
+
+    @ObservationIgnored private let send: (Bool) async -> Bool
+
+    init(confirmed: Bool, send: @escaping (Bool) async -> Bool) {
+        self.confirmed = confirmed
+        desired = confirmed
+        self.send = send
+    }
+
+    /// Records the newest intent. The caller that finds no request in flight drives the queue until
+    /// `desired` equals `confirmed`; later callers return immediately.
+    func setDesired(_ value: Bool) async {
+        desired = value
+        guard !inFlight else { return }
+        inFlight = true
+        defer { inFlight = false }
+        var sentAny = false
+        while desired != confirmed {
+            let target = desired
+            if await send(target) {
+                confirmed = target
+                sentAny = true
+            } else {
+                desired = confirmed
+                failureCount += 1
+                return
+            }
+        }
+        if sentAny { successCount += 1 }
+    }
+
+    /// Aligns with a freshly loaded server value; ignored while a request is in flight.
+    func sync(serverValue: Bool) {
+        guard !inFlight else { return }
+        confirmed = serverValue
+        desired = serverValue
+    }
+}
+
+/// What the team-code row may show after a code change.
+enum TeamCodeDisplay: Equatable {
+    case code(String)
+    case loading
+    case needsRetry
+}
+
+enum TeamCodeRotation {
+    /// `previousCode` is the code before the change while the new one has not been read yet, else nil.
+    /// The cached old code is never returned while a change is unconfirmed.
+    static func display(
+        currentCode: String, previousCode: String?, isRefreshing: Bool, refreshFailed: Bool
+    ) -> TeamCodeDisplay {
+        guard let previousCode else { return .code(currentCode) }
+        if isRefreshing { return .loading }
+        if refreshFailed || currentCode == previousCode { return .needsRetry }
+        return .code(currentCode)
+    }
+
+    /// A refresh re-tags team data with the requested game: skip it if the user switched games.
+    static func shouldRefresh(requestedMode: Int, currentMode: Int) -> Bool {
+        requestedMode == currentMode
+    }
+}
 
 enum TeamManageRoute: Hashable {
     case course, members, pending
@@ -21,13 +100,33 @@ struct TeamManagePage: View {
     let popToHome: () -> Void
 
     @State private var editing: TeamProfileField?
-    @State private var promotable = false
+    @State private var promotion: TeamPromotionToggleState
+    /// Code before a successful change, until the new code has been read back.
+    @State private var codeBeforeRotation: String?
     @State private var showNameLocked = false
     @State private var showRotateConfirm = false
     @State private var showDisbandConfirm = false
     @State private var copyCount = 0
 
+    init(team: CFQTeam, user: CFQNUser, popToHome: @escaping () -> Void) {
+        self.team = team
+        self.user = user
+        self.popToHome = popToHome
+        _promotion = State(initialValue: TeamPromotionToggleState(
+            confirmed: team.current.info.promotable,
+            send: { value in
+                await CFQTeamServer.adminUpdateTeamPromotable(
+                    authToken: user.jwtToken, game: user.currentMode,
+                    teamId: team.current.info.id, promotable: value)
+            }))
+    }
+
     private var info: TeamBasicInfo { team.current.info }
+    private var codeDisplay: TeamCodeDisplay {
+        TeamCodeRotation.display(
+            currentCode: info.teamCode, previousCode: codeBeforeRotation,
+            isRefreshing: team.isLoading, refreshFailed: team.loadFailed)
+    }
     private var theme: SongGameTheme { SongGameTheme(currentMode: user.currentMode) }
     private var nameDaysLeft: Int { TeamLock.daysLeft(until: info.nameUnlockDate, now: .now) }
     private var courseDaysLeft: Int { TeamLock.daysLeft(until: info.courseUnlockDate, now: .now) }
@@ -56,12 +155,22 @@ struct TeamManagePage: View {
         .sheet(item: $editing) { field in
             TeamProfileEditSheet(field: field, team: team, user: user)
         }
-        .onAppear { promotable = info.promotable }
-        .onChange(of: info.promotable) { _, value in promotable = value }
-        .onChange(of: promotable) { _, value in
-            guard value != info.promotable else { return }
-            updatePromotable(value)
+        .onAppear { promotion.sync(serverValue: info.promotable) }
+        .onChange(of: info.promotable) { _, value in promotion.sync(serverValue: value) }
+        .onChange(of: promotion.successCount) {
+            TeamToast.success(promotion.confirmed ? "已出现在推荐列表" : "已从推荐列表隐藏")
+            team.refresh(user: user)
         }
+        .onChange(of: promotion.failureCount) {
+            TeamToast.failure("更新失败", "请稍后重试")
+        }
+        .onChange(of: codeDisplay) { _, display in
+            if codeBeforeRotation != nil, case .code(let code) = display {
+                codeBeforeRotation = nil
+                TeamToast.success("已生成新代码", code)
+            }
+        }
+        .onChange(of: user.currentMode) { codeBeforeRotation = nil }
         .sensoryFeedback(.success, trigger: copyCount)
         .alert("暂时不能修改名称", isPresented: $showNameLocked) {
             Button("好", role: .cancel) {}
@@ -119,7 +228,9 @@ struct TeamManagePage: View {
 
     private var promotableSection: some View {
         Section {
-            Toggle("出现在推荐列表", isOn: $promotable)
+            Toggle("出现在推荐列表", isOn: Binding(
+                get: { promotion.desired },
+                set: { value in Task { await promotion.setDesired(value) } }))
                 .tint(theme.primaryColor(for: colorScheme))
         } footer: {
             Text("关闭后，只能通过团队代码找到团队。")
@@ -176,17 +287,33 @@ struct TeamManagePage: View {
 
     private var codeSection: some View {
         Section("团队代码") {
-            HStack {
-                Text(info.teamCode)
-                    .font(.system(.title3, design: .monospaced).weight(.semibold))
-                    .textSelection(.enabled)
-                Spacer()
-                Button("复制", systemImage: "doc.on.doc", action: copyCode)
-                    .font(.footnote.weight(.semibold))
-                    .buttonStyle(.bordered)
-                    .buttonBorderShape(.capsule)
-                    .controlSize(.small)
-                    .tint(theme.primaryColor(for: colorScheme))
+            switch codeDisplay {
+            case .code(let code):
+                HStack {
+                    Text(code)
+                        .font(.system(.title3, design: .monospaced).weight(.semibold))
+                        .textSelection(.enabled)
+                    Spacer()
+                    Button("复制", systemImage: "doc.on.doc", action: copyCode)
+                        .font(.footnote.weight(.semibold))
+                        .buttonStyle(.bordered)
+                        .buttonBorderShape(.capsule)
+                        .controlSize(.small)
+                        .tint(theme.primaryColor(for: colorScheme))
+                }
+            case .loading:
+                HStack(spacing: 8) {
+                    ProgressView()
+                    Text("正在读取新代码…").foregroundStyle(.secondary)
+                }
+            case .needsRetry:
+                Button {
+                    team.refresh(user: user)
+                } label: {
+                    Text("代码已更新，但暂时无法读取，点按重试")
+                        .multilineTextAlignment(.leading)
+                }
+                .tint(theme.primaryColor(for: colorScheme))
             }
             Button("重新生成团队代码…") { showRotateConfirm = true }
                 .tint(theme.primaryColor(for: colorScheme))
@@ -224,28 +351,17 @@ struct TeamManagePage: View {
         TeamToast.success("已复制团队代码", info.teamCode)
     }
 
-    private func updatePromotable(_ value: Bool) {
-        let token = user.jwtToken, game = user.currentMode, teamId = info.id
-        Task {
-            let ok = await CFQTeamServer.adminUpdateTeamPromotable(
-                authToken: token, game: game, teamId: teamId, promotable: value)
-            if ok {
-                TeamToast.success(value ? "已出现在推荐列表" : "已从推荐列表隐藏")
-                team.refresh(user: user)
-            } else {
-                promotable = info.promotable
-                TeamToast.failure("更新失败", "请稍后重试")
-            }
-        }
-    }
-
     private func rotateCode() {
         let token = user.jwtToken, game = user.currentMode, teamId = info.id
         Task {
             let ok = await CFQTeamServer.adminRotateTeamCode(authToken: token, game: game, teamId: teamId)
             if ok {
+                // The user may have switched games while the request was in flight: drop the UI update.
+                guard TeamCodeRotation.shouldRefresh(requestedMode: game, currentMode: user.currentMode),
+                      team.current.info.id == teamId else { return }
+                // The cached code is stale from here on; show it again only after a refresh read a new one.
+                codeBeforeRotation = team.current.info.teamCode
                 await team.refresh(token: token, mode: game).value
-                TeamToast.success("已生成新代码", team.current.info.teamCode)
             } else {
                 TeamToast.failure("生成失败", "请稍后重试")
             }

@@ -11,6 +11,8 @@ struct TeamSongPickerSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     let items: [TeamSongPickerItem]
+    let catalogState: TeamSongCatalogState
+    let onRetry: () -> Void
     let theme: SongGameTheme
     /// 0-based track slot.
     let slot: Int
@@ -29,10 +31,27 @@ struct TeamSongPickerSheet: View {
             }
             .listStyle(.plain)
             .overlay {
-                if filtered.isEmpty && !items.isEmpty {
-                    ContentUnavailableView.search(text: query)
-                } else if items.isEmpty {
-                    ProgressView()
+                switch catalogState {
+                case .loading:
+                    ProgressView("正在读取曲库…")
+                case .failed:
+                    ContentUnavailableView {
+                        Label("曲库读取失败", systemImage: "wifi.exclamationmark")
+                    } description: {
+                        Text("请检查网络后重试。")
+                    } actions: {
+                        Button("重试", action: onRetry)
+                    }
+                case .empty:
+                    ContentUnavailableView {
+                        Label("暂无曲库", systemImage: "music.note.list")
+                    } description: {
+                        Text("尚未下载曲库，请重试。")
+                    } actions: {
+                        Button("重试", action: onRetry)
+                    }
+                case .ready:
+                    if filtered.isEmpty { ContentUnavailableView.search(text: query) }
                 }
             }
             .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "曲名或曲师")

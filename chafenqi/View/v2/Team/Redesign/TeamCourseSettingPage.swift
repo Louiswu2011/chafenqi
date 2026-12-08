@@ -18,6 +18,8 @@ struct TeamCourseSettingPage: View {
     @State private var draft: TeamCourseDraft
     @State private var songs: [Int: TeamSongPickerItem] = [:]
     @State private var songList: [TeamSongPickerItem] = []
+    @State private var catalogLoading = false
+    @State private var catalogFailed = false
     @State private var pickingSlot: TrackSlot?
     @State private var showConfirm = false
     @State private var isSubmitting = false
@@ -103,19 +105,53 @@ struct TeamCourseSettingPage: View {
                 .background(.bar)
         }
         .task {
-            let items = TeamSongPickerItem.items(user: user)
-            songList = items
-            songs = Dictionary(items.map { ($0.musicId, $0) }, uniquingKeysWith: { first, _ in first })
+            refreshSongList()
+            if songList.isEmpty { await loadCatalog(force: false) }
         }
+        // The catalog object is replaced when a download finishes; follow it.
+        .onChange(of: catalogSignature) { refreshSongList() }
         .sheet(item: $pickingSlot) { slot in
             TeamSongPickerSheet(
-                items: songList, theme: theme, slot: slot.index, track: $draft.tracks[slot.index])
+                items: songList, catalogState: catalogState,
+                onRetry: { Task { await loadCatalog(force: true) } },
+                theme: theme, slot: slot.index, track: $draft.tracks[slot.index])
         }
         .alert(draft.isFirstSetup ? "发布组曲？" : "应用组曲更改？", isPresented: $showConfirm) {
             Button("取消", role: .cancel) {}
             Button(draft.isFirstSetup ? "发布" : "应用", action: submit)
         } message: {
             Text("当前队内排行会被清空，且 7 天内不能再次修改组曲。")
+        }
+    }
+
+    // MARK: Song catalog
+
+    private var catalogSignature: [Int] {
+        [user.currentMode, user.data.chunithm.musics.count, user.data.maimai.songlist.count]
+    }
+
+    private var catalogState: TeamSongCatalogState {
+        .derive(itemCount: songList.count, isLoading: catalogLoading, failed: catalogFailed)
+    }
+
+    private func refreshSongList() {
+        let items = TeamSongPickerItem.items(user: user)
+        songList = items
+        songs = Dictionary(items.map { ($0.musicId, $0) }, uniquingKeysWith: { first, _ in first })
+    }
+
+    private func loadCatalog(force: Bool) async {
+        guard !catalogLoading else { return }
+        catalogLoading = true
+        catalogFailed = false
+        defer { catalogLoading = false }
+        do {
+            user.data = try await (force
+                ? CFQPersistentData.forceRefresh(user: user)
+                : CFQPersistentData.loadFromCacheOrRefresh(user: user))
+            refreshSongList()
+        } catch {
+            catalogFailed = true
         }
     }
 
