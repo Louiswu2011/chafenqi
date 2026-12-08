@@ -164,8 +164,7 @@ struct TeamExpandableText: View {
         Text(text).font(font)
             .fixedSize(horizontal: false, vertical: true)
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { fullHeight = $0 }
-            .opacity(0)
-            .accessibilityHidden(true)
+            .hidden()
     }
 }
 

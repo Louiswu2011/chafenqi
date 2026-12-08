@@ -66,10 +66,8 @@ struct TeamLeaderboardRow: View {
                             .contentTransition(.numericText())
                         Text("积分").font(.caption).foregroundStyle(.secondary)
                     }
-                    
                 } else {
                     Text("未参加").font(.footnote).foregroundStyle(.tertiary)
-                        
                 }
             }
             .padding(.horizontal, 16)
