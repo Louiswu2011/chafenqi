@@ -248,7 +248,11 @@ enum TeamCourseLogic {
     }
 
     static func standing(of userId: Int, in records: [TeamCourseRecord]) -> Standing {
-        let ordered = ranking(records)
+        standing(of: userId, ranking: ranking(records))
+    }
+
+    /// Same as `standing(of:in:)` for records that are already ranked (`TeamCurrentSnapshot.courseRanking`).
+    static func standing(of userId: Int, ranking ordered: [TeamCourseRecord]) -> Standing {
         guard let index = ordered.firstIndex(where: { $0.userId == userId }) else { return .notChallenged }
         let gap = index == 0 ? nil : ordered[index - 1].rawScore() - ordered[index].rawScore()
         return .ranked(rank: index + 1, gapToPrevious: gap)
@@ -313,6 +317,19 @@ enum TeamLeaderboardLogic {
         }
         let gap = index == 0 ? nil : entries[index - 1].points - entries[index].points
         return Standing(rank: rank, gapToPrevious: gap)
+    }
+}
+
+/// Course ranking and grouped activities of the joined team, built once when `CFQTeam.current` changes.
+/// The activity day titles ("今天" / "昨天") use the `now` captured at build time; they refresh with the next
+/// data load, not on every render.
+struct TeamCurrentSnapshot {
+    let courseRanking: [TeamCourseRecord]
+    let activityGroups: [TeamActivityLogic.Group]
+
+    init(_ team: TeamInfo = .empty, now: Date = .now, timeZone: TimeZone = .current) {
+        courseRanking = TeamCourseLogic.ranking(team.courseRecords)
+        activityGroups = TeamActivityLogic.groups(team.activities, members: team.members, now: now, timeZone: timeZone)
     }
 }
 

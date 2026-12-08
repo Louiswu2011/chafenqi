@@ -8,11 +8,10 @@
 import SwiftUI
 
 struct TeamActivityTab: View {
-    let activities: [TeamActivity]
-    let members: [TeamMember]
+    /// Grouped once per data load (`CFQTeam.currentSnapshot`), not on every render.
+    let groups: [TeamActivityLogic.Group]
 
     var body: some View {
-        let groups = TeamActivityLogic.groups(activities, members: members, now: .now, timeZone: .current)
         // Rows are direct children of the parent `LazyVStack` (no container, no modifier around them),
         // so a long history is built on demand. Each row draws its own slice of the day card.
         if groups.isEmpty {

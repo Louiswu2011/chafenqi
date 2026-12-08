@@ -60,7 +60,8 @@ struct TeamHomePage: View {
 
     var body: some View {
         // Evaluated once per render instead of once per use.
-        let courseStanding = TeamCourseLogic.standing(of: user.userId, in: current.courseRecords)
+        let courseRanking = team.currentSnapshot.courseRanking
+        let courseStanding = TeamCourseLogic.standing(of: user.userId, ranking: courseRanking)
         let showCourseDock = showCourseDock(standing: courseStanding)
         ScrollViewReader { proxy in
             ScrollView {
@@ -207,10 +208,10 @@ struct TeamHomePage: View {
                 mode: user.currentMode, theme: theme, sort: $memberSort, onSelect: { selectedMember = $0 })
                 .padding(.horizontal, 16)
         case .activity:
-            TeamActivityTab(activities: current.activities, members: current.members)
+            TeamActivityTab(groups: team.currentSnapshot.activityGroups)
         case .course:
             TeamCourseTab(
-                team: current, user: user, theme: theme, isLeader: isLeader,
+                team: current, ranking: team.currentSnapshot.courseRanking, user: user, theme: theme, isLeader: isLeader,
                 scrollSpace: Self.scrollSpace, visibleBounds: courseVisibleBounds,
                 mineFullyVisible: $mineFullyVisible,
                 onSetupCourse: { route = .courseSetting })

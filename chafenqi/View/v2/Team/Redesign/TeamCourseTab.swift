@@ -13,6 +13,8 @@ struct TeamCourseTab: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     let team: TeamInfo
+    /// Already ranked (`CFQTeam.currentSnapshot.courseRanking`), so the tab never sorts.
+    let ranking: [TeamCourseRecord]
     let user: CFQNUser
     let theme: SongGameTheme
     let isLeader: Bool
@@ -23,6 +25,38 @@ struct TeamCourseTab: View {
     let onSetupCourse: () -> Void
 
     @State private var expandedUserId: Int?
+    /// Catalog lookups for the three tracks, rebuilt only when `trackKey` changes.
+    @State private var trackItems: [TrackItem]
+
+    init(
+        team: TeamInfo, ranking: [TeamCourseRecord], user: CFQNUser, theme: SongGameTheme, isLeader: Bool,
+        scrollSpace: String, visibleBounds: TeamViewport, mineFullyVisible: Binding<Bool>,
+        onSetupCourse: @escaping () -> Void
+    ) {
+        self.team = team
+        self.ranking = ranking
+        self.user = user
+        self.theme = theme
+        self.isLeader = isLeader
+        self.scrollSpace = scrollSpace
+        self.visibleBounds = visibleBounds
+        self._mineFullyVisible = mineFullyVisible
+        self.onSetupCourse = onSetupCourse
+        self._trackItems = State(initialValue: Self.buildTracks(info: team.info, user: user))
+    }
+
+    /// What the track lookups depend on: the stored tracks, the game and the size of the catalog.
+    private struct TrackKey: Equatable {
+        let tracks: [String]
+        let mode: Int
+        let catalogCount: Int
+    }
+
+    private var trackKey: TrackKey {
+        TrackKey(
+            tracks: [info.courseTrack1, info.courseTrack2, info.courseTrack3], mode: mode,
+            catalogCount: mode == 0 ? user.data.chunithm.musics.count : user.data.maimai.songlist.count)
+    }
 
     private var info: TeamBasicInfo { team.info }
     private var mode: Int { user.currentMode }
@@ -31,7 +65,7 @@ struct TeamCourseTab: View {
         if info.courseName.isEmpty {
             emptyState
         } else {
-            let ranking = TeamCourseLogic.ranking(team.courseRecords)
+            let ranking = self.ranking
             VStack(alignment: .leading, spacing: 0) {
                 courseCard(ranking)
                 HStack(alignment: .firstTextBaseline) {
@@ -44,6 +78,7 @@ struct TeamCourseTab: View {
                 .padding(.bottom, 7)
                 rankingList(ranking)
             }
+            .onChange(of: trackKey) { trackItems = Self.buildTracks(info: info, user: user) }
         }
     }
 
@@ -85,7 +120,7 @@ struct TeamCourseTab: View {
             .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
             Divider()
-            ForEach(Array(tracks.enumerated()), id: \.offset) { index, track in
+            ForEach(Array(trackItems.enumerated()), id: \.offset) { index, track in
                 if index > 0 { TeamRowDivider(inset: 98) }
                 trackRow(index: index, track: track)
             }
@@ -247,8 +282,9 @@ struct TeamCourseTab: View {
         let option: SongDifficultyOption?
     }
 
-    private var tracks: [TrackItem] {
-        (info.courseTracks() ?? []).map { track in
+    private static func buildTracks(info: TeamBasicInfo, user: CFQNUser) -> [TrackItem] {
+        let mode = user.currentMode
+        return (info.courseTracks() ?? []).map { track in
             if mode == 0 {
                 guard let music = user.data.chunithm.musics.first(where: { $0.musicID == track.musicId }) else {
                     return TrackItem(title: "曲目 #\(track.musicId)", artist: "", coverURL: nil, option: nil)

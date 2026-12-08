@@ -1789,3 +1789,52 @@ struct TeamListSnapshotTests {
     }
 }
 }
+
+// MARK: - TR5 fix round 1: cached course ranking and activity groups
+
+extension TeamRedesignTests {
+struct TeamCurrentSnapshotTests {
+    private static func info() -> TeamInfo {
+        TeamInfo(
+            info: TeamBasicInfo.empty, members: [member(1), member(2), member(3)], pendingMembers: [],
+            activities: [activity(1, ts(2026, 12, 7, 10), userId: 1, "加入了团队"), activity(2, ts(2026, 12, 8, 9), userId: 2, "更新了组曲")],
+            bulletinBoard: [],
+            courseRecords: [record(3, scores: ["1000", "900", "800"]), record(1, scores: ["1000", "950", "900"]), record(2, scores: ["500", "500", "500"])])
+    }
+
+    @Test func rankingEqualsTheCourseLogicRanking() {
+        let info = Self.info()
+        let snapshot = TeamCurrentSnapshot(info, now: date(2026, 12, 8, 12), timeZone: shanghai)
+        #expect(snapshot.courseRanking.map(\.userId) == TeamCourseLogic.ranking(info.courseRecords).map(\.userId))
+    }
+
+    @Test func standingFromRankingEqualsStandingFromRecords() {
+        let info = Self.info()
+        let snapshot = TeamCurrentSnapshot(info, now: date(2026, 12, 8, 12), timeZone: shanghai)
+        for userId in [1, 2, 3, 99] {
+            #expect(TeamCourseLogic.standing(of: userId, ranking: snapshot.courseRanking)
+                == TeamCourseLogic.standing(of: userId, in: info.courseRecords))
+        }
+    }
+
+    @Test func activityGroupsEqualTheActivityLogicGroups() {
+        let info = Self.info()
+        let now = date(2026, 12, 8, 12)
+        let snapshot = TeamCurrentSnapshot(info, now: now, timeZone: shanghai)
+        let expected = TeamActivityLogic.groups(info.activities, members: info.members, now: now, timeZone: shanghai)
+        #expect(snapshot.activityGroups.map(\.title) == expected.map(\.title))
+        #expect(snapshot.activityGroups.map { $0.rows.map(\.activity.id) } == expected.map { $0.rows.map(\.activity.id) })
+    }
+
+    @MainActor
+    @Test func teamModelRebuildsTheSnapshotWhenCurrentChanges() {
+        let model = CFQTeam()
+        #expect(model.currentSnapshot.courseRanking.isEmpty)
+        model.current = Self.info()
+        #expect(model.currentSnapshot.courseRanking.map(\.userId) == [1, 3, 2])
+        #expect(!model.currentSnapshot.activityGroups.isEmpty)
+        model.current = TeamInfo.empty
+        #expect(model.currentSnapshot.courseRanking.isEmpty)
+    }
+}
+}

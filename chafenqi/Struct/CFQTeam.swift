@@ -73,7 +73,11 @@ class CFQTeam: ObservableObject {
     @Published var listLoadFailed: Bool = false
     
     @Published var currentTeamId: Int? = nil
-    @Published var current: TeamInfo = TeamInfo.empty
+    @Published var current: TeamInfo = TeamInfo.empty {
+        didSet { currentSnapshot = TeamCurrentSnapshot(current) }
+    }
+    /// Course ranking and grouped activities derived from `current`; rebuilt whenever it changes.
+    private(set) var currentSnapshot = TeamCurrentSnapshot()
     
     @Published var list: [TeamBasicInfo] = [] {
         didSet { listSnapshot = TeamListSnapshot(list) }
