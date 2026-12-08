@@ -96,7 +96,10 @@ struct TeamHomePage: View {
         }
         .coordinateSpace(name: Self.scrollSpace)
         .onGeometryChange(for: TeamViewport.self) { proxy in
-            TeamViewport(top: proxy.safeAreaInsets.top, bottom: proxy.size.height - proxy.safeAreaInsets.bottom)
+            // The scroll container's visible extent on screen (the system bars are already excluded),
+            // in the same global space the own row is measured in.
+            let frame = proxy.frame(in: .global)
+            return TeamViewport(top: frame.minY, bottom: frame.maxY)
         } action: { newValue in
             viewport = newValue
         }
@@ -215,7 +218,7 @@ struct TeamHomePage: View {
         case .course:
             TeamCourseTab(
                 team: current, ranking: team.currentSnapshot.courseRanking, user: user, theme: theme, isLeader: isLeader,
-                scrollSpace: Self.scrollSpace, visibleBounds: courseBounds,
+                visibleBounds: courseBounds,
                 mineFullyVisible: $mineFullyVisible,
                 onSetupCourse: { route = .courseSetting })
                 .padding(.horizontal, 16)

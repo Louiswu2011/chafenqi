@@ -16,7 +16,6 @@ private final class TeamRowFrameBox {
 /// recomputed when the bounds change while the row does not move (first layout, rotation, iPad resize,
 /// a pinned header or the floating bar being measured later). An unmeasured row counts as not visible.
 private struct TeamMineRowVisibility: ViewModifier {
-    let space: String
     let bounds: TeamViewport?
     @Binding var fullyVisible: Bool
 
@@ -24,7 +23,7 @@ private struct TeamMineRowVisibility: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(space)) } action: { frame in
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame in
                 box.frame = frame
                 update()
             }
@@ -43,7 +42,7 @@ private struct TeamMineRowVisibility: ViewModifier {
 
 extension View {
     /// Marks the user's own row; see `TeamMineRowVisibility`.
-    func teamMineRowVisibility(space: String, bounds: TeamViewport?, fullyVisible: Binding<Bool>) -> some View {
-        modifier(TeamMineRowVisibility(space: space, bounds: bounds, fullyVisible: fullyVisible))
+    func teamMineRowVisibility(bounds: TeamViewport?, fullyVisible: Binding<Bool>) -> some View {
+        modifier(TeamMineRowVisibility(bounds: bounds, fullyVisible: fullyVisible))
     }
 }

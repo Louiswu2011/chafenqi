@@ -26,8 +26,6 @@ struct TeamLeaderboardPage: View {
     /// Measured height of the floating bar; the scroll content leaves exactly this much room.
     @State private var dockHeight: CGFloat = 0
 
-    private static let scrollSpace = "teamLeaderboardScroll"
-
     private var theme: SongGameTheme { SongGameTheme(currentMode: user.currentMode) }
     private var isJoined: Bool { team.currentTeamId != nil && !team.current.info.displayName.isEmpty }
     /// Sorted once per list change in `CFQTeam.listSnapshot`, not in `body`.
@@ -66,9 +64,11 @@ struct TeamLeaderboardPage: View {
             .padding(.bottom, TeamFloatingBar.bottomInset(
                 barHeight: dockHeight, barShown: mine != nil, spacing: 24, hidden: 24))
         }
-        .coordinateSpace(name: Self.scrollSpace)
         .onGeometryChange(for: TeamViewport.self) { proxy in
-            TeamViewport(top: proxy.safeAreaInsets.top, bottom: proxy.size.height - proxy.safeAreaInsets.bottom)
+            // The scroll container's visible extent on screen (the system bars are already excluded),
+            // in the same global space the own row is measured in.
+            let frame = proxy.frame(in: .global)
+            return TeamViewport(top: frame.minY, bottom: frame.maxY)
         } action: { newValue in
             viewport = newValue
         }
@@ -188,7 +188,7 @@ struct TeamLeaderboardPage: View {
             previewTeam = entry.team
         }
         if isMine(entry) {
-            row.teamMineRowVisibility(space: Self.scrollSpace, bounds: bounds, fullyVisible: $mineFullyVisible)
+            row.teamMineRowVisibility(bounds: bounds, fullyVisible: $mineFullyVisible)
         } else {
             row
         }
