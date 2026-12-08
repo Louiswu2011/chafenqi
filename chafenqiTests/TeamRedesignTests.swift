@@ -702,6 +702,82 @@ struct TeamFloatingBarTests {
     @Test func toleranceOfTwoPoints() {
         #expect(TeamFloatingBar.isRowFullyVisible(CGRect(x: 0, y: 98.5, width: 300, height: 66), visibleTop: 100, visibleBottom: 800))
     }
+
+    // MARK: Task 7 (TR9): real occlusion bounds
+
+    @Test func unmeasuredRowIsNeverFullyVisible() {
+        #expect(!TeamFloatingBar.isRowFullyVisible(.zero, visibleTop: 0, visibleBottom: 800))
+        #expect(!TeamFloatingBar.isRowFullyVisible(CGRect(x: 0, y: 200, width: 300, height: 0), visibleTop: 0, visibleBottom: 800))
+        #expect(!TeamFloatingBar.isRowFullyVisible(CGRect(x: 0, y: 200, width: 0, height: 66), visibleTop: 0, visibleBottom: 800))
+    }
+
+    @Test func emptyBoundsNeverContainARow() {
+        #expect(!TeamFloatingBar.isRowFullyVisible(CGRect(x: 0, y: 0, width: 300, height: 60), visibleTop: 0, visibleBottom: 0))
+    }
+
+    @Test func boundsUsePinnedSegmentBottomAndBarTop() throws {
+        let bounds = try #require(TeamFloatingBar.visibleBounds(
+            viewportTop: 100, viewportBottom: 800, pinnedHeaderHeight: 60, barHeight: 70, barShown: true))
+        #expect(bounds.top == 160)
+        #expect(bounds.bottom == 730)
+    }
+
+    @Test func hiddenBarLeavesTheViewportBottom() throws {
+        let bounds = try #require(TeamFloatingBar.visibleBounds(
+            viewportTop: 100, viewportBottom: 800, pinnedHeaderHeight: nil, barHeight: 70, barShown: false))
+        #expect(bounds == TeamViewport(top: 100, bottom: 800))
+    }
+
+    @Test func unmeasuredPiecesGiveNoBounds() {
+        // Pinned header present but not measured yet.
+        #expect(TeamFloatingBar.visibleBounds(
+            viewportTop: 100, viewportBottom: 800, pinnedHeaderHeight: 0, barHeight: 70, barShown: false) == nil)
+        // Bar on screen but its height not measured yet.
+        #expect(TeamFloatingBar.visibleBounds(
+            viewportTop: 100, viewportBottom: 800, pinnedHeaderHeight: nil, barHeight: 0, barShown: true) == nil)
+        // Viewport not laid out yet.
+        #expect(TeamFloatingBar.visibleBounds(
+            viewportTop: 0, viewportBottom: 0, pinnedHeaderHeight: nil, barHeight: 0, barShown: false) == nil)
+    }
+
+    @Test func rowBetweenSegmentAndBarCountsAsVisible() throws {
+        let bounds = TeamFloatingBar.visibleBounds(
+            viewportTop: 100, viewportBottom: 800, pinnedHeaderHeight: 60, barHeight: 70, barShown: true)
+        #expect(TeamFloatingBar.isRowFullyVisible(CGRect(x: 0, y: 200, width: 300, height: 60), in: bounds))
+    }
+
+    @Test func rowHalfUnderPinnedSegmentIsNotVisible() {
+        let bounds = TeamFloatingBar.visibleBounds(
+            viewportTop: 100, viewportBottom: 800, pinnedHeaderHeight: 60, barHeight: 70, barShown: true)
+        // Row spans 130...190 while the segment covers up to 160.
+        #expect(!TeamFloatingBar.isRowFullyVisible(CGRect(x: 0, y: 130, width: 300, height: 60), in: bounds))
+    }
+
+    @Test func rowHalfUnderBarIsNotVisible() {
+        let bounds = TeamFloatingBar.visibleBounds(
+            viewportTop: 100, viewportBottom: 800, pinnedHeaderHeight: 60, barHeight: 70, barShown: true)
+        // Row spans 700...760 while the bar starts at 730.
+        #expect(!TeamFloatingBar.isRowFullyVisible(CGRect(x: 0, y: 700, width: 300, height: 60), in: bounds))
+    }
+
+    @Test func missingBoundsMeanNotVisible() {
+        #expect(!TeamFloatingBar.isRowFullyVisible(CGRect(x: 0, y: 200, width: 300, height: 60), in: nil))
+    }
+
+    /// TR9 screenshot: own row y=171-231 under a pinned segment ending near 160, bar top near 757.
+    @Test func tr9ScreenshotRowIsVisibleSoBarHides() {
+        let bounds = TeamFloatingBar.visibleBounds(
+            viewportTop: 102, viewportBottom: 838, pinnedHeaderHeight: 58, barHeight: 81, barShown: true)
+        #expect(bounds == TeamViewport(top: 160, bottom: 757))
+        #expect(TeamFloatingBar.isRowFullyVisible(CGRect(x: 0, y: 171, width: 402, height: 60), in: bounds))
+    }
+
+    @Test func bottomInsetFollowsMeasuredBarHeight() {
+        #expect(TeamFloatingBar.bottomInset(barHeight: 81, barShown: true, spacing: 28, hidden: 28) == 109)
+        #expect(TeamFloatingBar.bottomInset(barHeight: 81, barShown: false, spacing: 28, hidden: 24) == 24)
+        // Not measured yet: fall back to a typical bar height instead of collapsing.
+        #expect(TeamFloatingBar.bottomInset(barHeight: 0, barShown: true, spacing: 28, hidden: 28) == 28 + TeamFloatingBar.fallbackBarHeight)
+    }
 }
 
 // MARK: - Batch C: team home

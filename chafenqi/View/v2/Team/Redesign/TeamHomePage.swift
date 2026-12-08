@@ -34,6 +34,8 @@ struct TeamHomePage: View {
 
     @State private var viewport = TeamViewport()
     @State private var segmentHeight: CGFloat = 0
+    /// Measured height of the floating course bar; the scroll content leaves exactly this much room.
+    @State private var dockHeight: CGFloat = 0
     /// Whether the user's course row is completely visible; the row writes only this Boolean.
     @State private var mineFullyVisible = false
     @State private var navTitleOpacity: Double = 0
@@ -47,11 +49,6 @@ struct TeamHomePage: View {
     private var isLeader: Bool { user.userId == info.leaderUserId }
     private var me: TeamMember? { current.members.first { $0.userId == user.userId } }
 
-    /// Bounds the course row is measured against. Task 7 refines these.
-    private var courseVisibleBounds: TeamViewport {
-        TeamViewport(top: viewport.top + segmentHeight, bottom: viewport.bottom)
-    }
-
     private func showCourseDock(standing: TeamCourseLogic.Standing) -> Bool {
         guard tab == .course, !info.courseName.isEmpty else { return false }
         if standing == .notChallenged { return true }
@@ -63,6 +60,10 @@ struct TeamHomePage: View {
         let courseRanking = team.currentSnapshot.courseRanking
         let courseStanding = TeamCourseLogic.standing(of: user.userId, ranking: courseRanking)
         let showCourseDock = showCourseDock(standing: courseStanding)
+        // Pinned segment bottom to the bar's measured top (viewport bottom while the bar is hidden).
+        let courseBounds = TeamFloatingBar.visibleBounds(
+            viewportTop: viewport.top, viewportBottom: viewport.bottom, pinnedHeaderHeight: segmentHeight,
+            barHeight: dockHeight, barShown: showCourseDock)
         ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(spacing: 0, pinnedViews: [.sectionHeaders]) {
@@ -78,10 +79,11 @@ struct TeamHomePage: View {
                     Color.clear.frame(height: 0).id(Self.tabAnchor)
                     Section {
                         // Rows of the activity and bulletin tabs are direct children of the lazy stack:
-                        // no modifier may wrap `tabContent`, or its rows would be built all at once.
+                        // no modifier may wrap `tabContent(courseBounds:)`, or its rows would be built all at once.
                         Color.clear.frame(height: 4)
-                        tabContent
-                        Color.clear.frame(height: showCourseDock ? 96 : 28)
+                        tabContent(courseBounds: courseBounds)
+                        Color.clear.frame(height: TeamFloatingBar.bottomInset(
+                            barHeight: dockHeight, barShown: showCourseDock, spacing: 28, hidden: 28))
                     } header: {
                         TeamSegmentedBar(selection: $tab)
                             .padding(.horizontal, 16)
@@ -104,6 +106,7 @@ struct TeamHomePage: View {
                 TeamCourseDock(
                     standing: courseStanding, records: current.courseRecords,
                     userId: user.userId, mode: user.currentMode, theme: theme)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { dockHeight = $0 }
                 .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
             }
         }
@@ -200,7 +203,7 @@ struct TeamHomePage: View {
     // MARK: Tabs
 
     @ViewBuilder
-    private var tabContent: some View {
+    private func tabContent(courseBounds: TeamViewport?) -> some View {
         switch tab {
         case .members:
             TeamMembersTab(
@@ -212,7 +215,7 @@ struct TeamHomePage: View {
         case .course:
             TeamCourseTab(
                 team: current, ranking: team.currentSnapshot.courseRanking, user: user, theme: theme, isLeader: isLeader,
-                scrollSpace: Self.scrollSpace, visibleBounds: courseVisibleBounds,
+                scrollSpace: Self.scrollSpace, visibleBounds: courseBounds,
                 mineFullyVisible: $mineFullyVisible,
                 onSetupCourse: { route = .courseSetting })
                 .padding(.horizontal, 16)

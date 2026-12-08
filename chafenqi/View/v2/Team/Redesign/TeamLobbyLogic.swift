@@ -177,9 +177,41 @@ struct TeamSeason: Equatable {
 // MARK: - Floating "mine" bar
 
 enum TeamFloatingBar {
+    /// Typical bar height, used for the bottom inset until the real bar has been measured.
+    static let fallbackBarHeight: CGFloat = 68
+
     /// True when `frame` sits completely between `visibleTop` and `visibleBottom` (2pt tolerance).
+    /// An unmeasured (zero-sized) frame or an empty range is never "fully visible".
     static func isRowFullyVisible(_ frame: CGRect, visibleTop: CGFloat, visibleBottom: CGFloat) -> Bool {
-        frame.minY >= visibleTop - 2 && frame.maxY <= visibleBottom + 2
+        guard frame.height > 0, frame.width > 0, visibleBottom > visibleTop else { return false }
+        return frame.minY >= visibleTop - 2 && frame.maxY <= visibleBottom + 2
+    }
+
+    /// Same, against optional bounds; `nil` (something not measured yet) means "not visible".
+    static func isRowFullyVisible(_ frame: CGRect, in bounds: TeamViewport?) -> Bool {
+        guard let bounds else { return false }
+        return isRowFullyVisible(frame, visibleTop: bounds.top, visibleBottom: bounds.bottom)
+    }
+
+    /// The range a row must lie in to be seen: below the nav bar and the pinned header (if any), above the
+    /// floating bar while it is on screen, otherwise above the viewport bottom. `nil` when a needed
+    /// measurement is still missing (pinned header of height 0, shown bar of height 0, empty viewport).
+    static func visibleBounds(
+        viewportTop: CGFloat, viewportBottom: CGFloat, pinnedHeaderHeight: CGFloat?,
+        barHeight: CGFloat, barShown: Bool
+    ) -> TeamViewport? {
+        if let pinnedHeaderHeight, pinnedHeaderHeight <= 0 { return nil }
+        if barShown && barHeight <= 0 { return nil }
+        let top = viewportTop + (pinnedHeaderHeight ?? 0)
+        let bottom = viewportBottom - (barShown ? barHeight : 0)
+        guard bottom > top else { return nil }
+        return TeamViewport(top: top, bottom: bottom)
+    }
+
+    /// Space under the scroll content: the measured bar plus `spacing` while the bar is shown, else `hidden`.
+    static func bottomInset(barHeight: CGFloat, barShown: Bool, spacing: CGFloat, hidden: CGFloat) -> CGFloat {
+        guard barShown else { return hidden }
+        return (barHeight > 0 ? barHeight : fallbackBarHeight) + spacing
     }
 }
 

@@ -23,6 +23,8 @@ struct TeamLeaderboardPage: View {
     /// Whether the user's own team row is completely on screen. Only this Boolean is written while
     /// scrolling; the row maps its frame to it (see `TeamFloatingBar.isRowFullyVisible`).
     @State private var mineFullyVisible = false
+    /// Measured height of the floating bar; the scroll content leaves exactly this much room.
+    @State private var dockHeight: CGFloat = 0
 
     private static let scrollSpace = "teamLeaderboardScroll"
 
@@ -39,6 +41,10 @@ struct TeamLeaderboardPage: View {
         let entries = self.entries
         let mine = entries.first(where: isMine)
         let showDock = mine != nil && !mineFullyVisible
+        // Nav bar bottom to the bar's measured top (viewport bottom while the bar is hidden).
+        let bounds = TeamFloatingBar.visibleBounds(
+            viewportTop: viewport.top, viewportBottom: viewport.bottom, pinnedHeaderHeight: nil,
+            barHeight: dockHeight, barShown: showDock)
 
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
@@ -55,9 +61,10 @@ struct TeamLeaderboardPage: View {
 
                 // A modifier on `list` would fold all rows into one view and defeat the lazy stack.
                 Color.clear.frame(height: 14)
-                list(entries)
+                list(entries, bounds: bounds)
             }
-            .padding(.bottom, mine == nil ? 24 : 96)
+            .padding(.bottom, TeamFloatingBar.bottomInset(
+                barHeight: dockHeight, barShown: mine != nil, spacing: 24, hidden: 24))
         }
         .coordinateSpace(name: Self.scrollSpace)
         .onGeometryChange(for: TeamViewport.self) { proxy in
@@ -72,6 +79,7 @@ struct TeamLeaderboardPage: View {
                     entry: mine,
                     standing: TeamLeaderboardLogic.standing(of: mine.team.id, in: entries),
                     theme: theme)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { dockHeight = $0 }
                 .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
             }
         }
@@ -130,7 +138,7 @@ struct TeamLeaderboardPage: View {
     // MARK: List
 
     @ViewBuilder
-    private func list(_ entries: [TeamLeaderboardLogic.Entry]) -> some View {
+    private func list(_ entries: [TeamLeaderboardLogic.Entry], bounds: TeamViewport?) -> some View {
         if entries.isEmpty {
             if team.listLoadFailed && !team.isLoading {
                 ContentUnavailableView {
@@ -168,24 +176,19 @@ struct TeamLeaderboardPage: View {
             }
         } else {
             ForEach(Array(entries.enumerated()), id: \.element.team.id) { index, entry in
-                row(entry)
+                row(entry, bounds: bounds)
                     .teamGroupedRow(index: index, count: entries.count, dividerInset: 72)
             }
         }
     }
 
     @ViewBuilder
-    private func row(_ entry: TeamLeaderboardLogic.Entry) -> some View {
+    private func row(_ entry: TeamLeaderboardLogic.Entry, bounds: TeamViewport?) -> some View {
         let row = TeamLeaderboardRow(entry: entry, isMine: isMine(entry), theme: theme) {
             previewTeam = entry.team
         }
         if isMine(entry) {
-            row.onGeometryChange(for: Bool.self) { [viewport] proxy in
-                TeamFloatingBar.isRowFullyVisible(
-                    proxy.frame(in: .named(Self.scrollSpace)),
-                    visibleTop: viewport.top, visibleBottom: viewport.bottom)
-            } action: { mineFullyVisible = $0 }
-            .onDisappear { mineFullyVisible = false }
+            row.teamMineRowVisibility(space: Self.scrollSpace, bounds: bounds, fullyVisible: $mineFullyVisible)
         } else {
             row
         }

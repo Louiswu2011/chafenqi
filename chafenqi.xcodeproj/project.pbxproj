@@ -26,6 +26,7 @@
 		CF090000000000000000000B /* TeamLoadingSkeleton.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF090000000000000000000A /* TeamLoadingSkeleton.swift */; };
 		CF0900000000000000000009 /* TeamComponents.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF0900000000000000000008 /* TeamComponents.swift */; };
 		CF0900000000000000000007 /* TeamLobbyLogic.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF0900000000000000000006 /* TeamLobbyLogic.swift */; };
+		CF09000000000000000007E2 /* TeamMineRowVisibility.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF09000000000000000007E1 /* TeamMineRowVisibility.swift */; };
 		CF0900000000000000000002 /* TeamRedesignLogic.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF0900000000000000000001 /* TeamRedesignLogic.swift */; };
 		CF0900000000000000000004 /* TeamRedesignTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF0900000000000000000003 /* TeamRedesignTests.swift */; };
 		CF0A0001B2AD054EC15C4F97 /* MaimaiSkinTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF0A000164AF1CB59C804437 /* MaimaiSkinTests.swift */; };
@@ -429,6 +430,7 @@
 		CF090000000000000000000A /* TeamLoadingSkeleton.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TeamLoadingSkeleton.swift; sourceTree = "<group>"; };
 		CF0900000000000000000008 /* TeamComponents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TeamComponents.swift; sourceTree = "<group>"; };
 		CF0900000000000000000006 /* TeamLobbyLogic.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TeamLobbyLogic.swift; sourceTree = "<group>"; };
+		CF09000000000000000007E1 /* TeamMineRowVisibility.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TeamMineRowVisibility.swift; sourceTree = "<group>"; };
 		CF0900000000000000000001 /* TeamRedesignLogic.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TeamRedesignLogic.swift; sourceTree = "<group>"; };
 		CF0900000000000000000003 /* TeamRedesignTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TeamRedesignTests.swift; sourceTree = "<group>"; };
 		CF0A000164AF1CB59C804437 /* MaimaiSkinTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MaimaiSkinTests.swift; sourceTree = "<group>"; };
@@ -1515,6 +1517,7 @@
 				CF090000000000000000000A /* TeamLoadingSkeleton.swift */,
 				CF0900000000000000000008 /* TeamComponents.swift */,
 				CF0900000000000000000006 /* TeamLobbyLogic.swift */,
+				CF09000000000000000007E1 /* TeamMineRowVisibility.swift */,
 			);
 			path = Redesign;
 			sourceTree = "<group>";
@@ -1984,6 +1987,7 @@
 				CF090000000000000000000B /* TeamLoadingSkeleton.swift in Sources */,
 				CF0900000000000000000009 /* TeamComponents.swift in Sources */,
 				CF0900000000000000000007 /* TeamLobbyLogic.swift in Sources */,
+				CF09000000000000000007E2 /* TeamMineRowVisibility.swift in Sources */,
 				CF0300000000000000000012 /* HomeUtilityStrips.swift in Sources */,
 				CF0200000000000000000009 /* CFQPersistentData+UpdateTime.swift in Sources */,
 				CF0200000000000000000007 /* SettingsChartPreviewView.swift in Sources */,
