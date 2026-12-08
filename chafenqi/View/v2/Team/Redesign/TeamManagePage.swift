@@ -9,6 +9,12 @@
 import SwiftUI
 import Observation
 
+/// The (game, team) a team action was started for; results for another context are dropped.
+struct TeamActionContext: Equatable {
+    let mode: Int
+    let teamId: Int
+}
+
 /// Promotion switch state: at most one request in flight, the view shows the latest intent,
 /// the last server-confirmed value is the rollback target.
 @MainActor
@@ -24,25 +30,47 @@ final class TeamPromotionToggleState {
     /// Increments when a queue of requests ends with the server matching the user's intent.
     private(set) var successCount = 0
 
-    @ObservationIgnored private let send: (Bool) async -> Bool
+    @ObservationIgnored private let context: () -> TeamActionContext
+    @ObservationIgnored private let serverValue: () -> Bool
+    @ObservationIgnored private let send: (Bool, TeamActionContext) async -> Bool
+    /// Runs when a queue settles successfully, even if the page is gone (refreshes team data).
+    @ObservationIgnored private let onConfirmed: () -> Void
 
-    init(confirmed: Bool, send: @escaping (Bool) async -> Bool) {
+    init(
+        confirmed: Bool,
+        context: @escaping () -> TeamActionContext,
+        serverValue: @escaping () -> Bool,
+        send: @escaping (Bool, TeamActionContext) async -> Bool,
+        onConfirmed: @escaping () -> Void
+    ) {
         self.confirmed = confirmed
         desired = confirmed
+        self.context = context
+        self.serverValue = serverValue
         self.send = send
+        self.onConfirmed = onConfirmed
     }
 
     /// Records the newest intent. The caller that finds no request in flight drives the queue until
-    /// `desired` equals `confirmed`; later callers return immediately.
+    /// `desired` equals `confirmed`; later callers return immediately. The game and team are captured
+    /// when the queue starts; if either changes the queue stops and drops its results.
     func setDesired(_ value: Bool) async {
         desired = value
         guard !inFlight else { return }
         inFlight = true
         defer { inFlight = false }
+        let started = context()
         var sentAny = false
         while desired != confirmed {
             let target = desired
-            if await send(target) {
+            let ok = await send(target, started)
+            guard context() == started else {
+                let current = serverValue()
+                confirmed = current
+                desired = current
+                return
+            }
+            if ok {
                 confirmed = target
                 sentAny = true
             } else {
@@ -51,7 +79,10 @@ final class TeamPromotionToggleState {
                 return
             }
         }
-        if sentAny { successCount += 1 }
+        if sentAny {
+            successCount += 1
+            onConfirmed()
+        }
     }
 
     /// Aligns with a freshly loaded server value; ignored while a request is in flight.
@@ -71,19 +102,64 @@ enum TeamCodeDisplay: Equatable {
 
 enum TeamCodeRotation {
     /// `previousCode` is the code before the change while the new one has not been read yet, else nil.
-    /// The cached old code is never returned while a change is unconfirmed.
+    /// The cached old code is never returned while a change is unconfirmed. Only a failed team load
+    /// matters here; a failed recommended list does not hide a correctly read code.
     static func display(
-        currentCode: String, previousCode: String?, isRefreshing: Bool, refreshFailed: Bool
+        currentCode: String, previousCode: String?, isRefreshing: Bool, teamLoadFailed: Bool
     ) -> TeamCodeDisplay {
         guard let previousCode else { return .code(currentCode) }
         if isRefreshing { return .loading }
-        if refreshFailed || currentCode == previousCode { return .needsRetry }
+        if teamLoadFailed || currentCode == previousCode { return .needsRetry }
         return .code(currentCode)
     }
 
     /// A refresh re-tags team data with the requested game: skip it if the user switched games.
     static func shouldRefresh(requestedMode: Int, currentMode: Int) -> Bool {
         requestedMode == currentMode
+    }
+}
+
+/// The code-change flow: request, then (only if game and team are unchanged) refresh and read back.
+@MainActor
+@Observable
+final class TeamCodeRotationState {
+    enum Result: Equatable {
+        case failed
+        /// Game or team changed during the request: no refresh, no UI update.
+        case dropped
+        /// The request succeeded and a refresh ran; the new code is shown once `display` says so.
+        case awaitingRead
+    }
+
+    /// Code before a successful change, until the new code has been read back.
+    private(set) var previousCode: String?
+
+    func rotate(
+        context: TeamActionContext,
+        currentCode: () -> String,
+        currentContext: () -> TeamActionContext,
+        request: () async -> Bool,
+        refresh: () async -> Void
+    ) async -> Result {
+        guard await request() else { return .failed }
+        guard currentContext() == context else { return .dropped }
+        // The cached code is stale from here on.
+        previousCode = currentCode()
+        await refresh()
+        return .awaitingRead
+    }
+
+    func confirmRead() { previousCode = nil }
+
+    func display(currentCode: String, isRefreshing: Bool, teamLoadFailed: Bool) -> TeamCodeDisplay {
+        TeamCodeRotation.display(
+            currentCode: currentCode, previousCode: previousCode,
+            isRefreshing: isRefreshing, teamLoadFailed: teamLoadFailed)
+    }
+
+    func display(for team: CFQTeam) -> TeamCodeDisplay {
+        display(currentCode: team.current.info.teamCode, isRefreshing: team.isLoading,
+                teamLoadFailed: team.teamLoadFailed)
     }
 }
 
@@ -101,8 +177,7 @@ struct TeamManagePage: View {
 
     @State private var editing: TeamProfileField?
     @State private var promotion: TeamPromotionToggleState
-    /// Code before a successful change, until the new code has been read back.
-    @State private var codeBeforeRotation: String?
+    @State private var rotation = TeamCodeRotationState()
     @State private var showNameLocked = false
     @State private var showRotateConfirm = false
     @State private var showDisbandConfirm = false
@@ -114,19 +189,19 @@ struct TeamManagePage: View {
         self.popToHome = popToHome
         _promotion = State(initialValue: TeamPromotionToggleState(
             confirmed: team.current.info.promotable,
-            send: { value in
+            context: { TeamActionContext(mode: user.currentMode, teamId: team.current.info.id) },
+            serverValue: { team.current.info.promotable },
+            send: { value, context in
                 await CFQTeamServer.adminUpdateTeamPromotable(
-                    authToken: user.jwtToken, game: user.currentMode,
-                    teamId: team.current.info.id, promotable: value)
-            }))
+                    authToken: user.jwtToken, game: context.mode,
+                    teamId: context.teamId, promotable: value)
+            },
+            // Not tied to the view: the refresh must happen even if the page was popped meanwhile.
+            onConfirmed: { team.refresh(user: user) }))
     }
 
     private var info: TeamBasicInfo { team.current.info }
-    private var codeDisplay: TeamCodeDisplay {
-        TeamCodeRotation.display(
-            currentCode: info.teamCode, previousCode: codeBeforeRotation,
-            isRefreshing: team.isLoading, refreshFailed: team.loadFailed)
-    }
+    private var codeDisplay: TeamCodeDisplay { rotation.display(for: team) }
     private var theme: SongGameTheme { SongGameTheme(currentMode: user.currentMode) }
     private var nameDaysLeft: Int { TeamLock.daysLeft(until: info.nameUnlockDate, now: .now) }
     private var courseDaysLeft: Int { TeamLock.daysLeft(until: info.courseUnlockDate, now: .now) }
@@ -157,20 +232,21 @@ struct TeamManagePage: View {
         }
         .onAppear { promotion.sync(serverValue: info.promotable) }
         .onChange(of: info.promotable) { _, value in promotion.sync(serverValue: value) }
+        .onChange(of: user.currentMode) { promotion.sync(serverValue: info.promotable) }
+        .onChange(of: info.id) { promotion.sync(serverValue: info.promotable) }
         .onChange(of: promotion.successCount) {
             TeamToast.success(promotion.confirmed ? "已出现在推荐列表" : "已从推荐列表隐藏")
-            team.refresh(user: user)
         }
         .onChange(of: promotion.failureCount) {
             TeamToast.failure("更新失败", "请稍后重试")
         }
         .onChange(of: codeDisplay) { _, display in
-            if codeBeforeRotation != nil, case .code(let code) = display {
-                codeBeforeRotation = nil
+            if rotation.previousCode != nil, case .code(let code) = display {
+                rotation.confirmRead()
                 TeamToast.success("已生成新代码", code)
             }
         }
-        .onChange(of: user.currentMode) { codeBeforeRotation = nil }
+        .onChange(of: user.currentMode) { rotation.confirmRead() }
         .sensoryFeedback(.success, trigger: copyCount)
         .alert("暂时不能修改名称", isPresented: $showNameLocked) {
             Button("好", role: .cancel) {}
@@ -228,6 +304,7 @@ struct TeamManagePage: View {
 
     private var promotableSection: some View {
         Section {
+            // Manual Binding is safe: `desired` is an @Observable property and the setter only queues an intent.
             Toggle("出现在推荐列表", isOn: Binding(
                 get: { promotion.desired },
                 set: { value in Task { await promotion.setDesired(value) } }))
@@ -354,17 +431,13 @@ struct TeamManagePage: View {
     private func rotateCode() {
         let token = user.jwtToken, game = user.currentMode, teamId = info.id
         Task {
-            let ok = await CFQTeamServer.adminRotateTeamCode(authToken: token, game: game, teamId: teamId)
-            if ok {
-                // The user may have switched games while the request was in flight: drop the UI update.
-                guard TeamCodeRotation.shouldRefresh(requestedMode: game, currentMode: user.currentMode),
-                      team.current.info.id == teamId else { return }
-                // The cached code is stale from here on; show it again only after a refresh read a new one.
-                codeBeforeRotation = team.current.info.teamCode
-                await team.refresh(token: token, mode: game).value
-            } else {
-                TeamToast.failure("生成失败", "请稍后重试")
-            }
+            let result = await rotation.rotate(
+                context: TeamActionContext(mode: game, teamId: teamId),
+                currentCode: { team.current.info.teamCode },
+                currentContext: { TeamActionContext(mode: user.currentMode, teamId: team.current.info.id) },
+                request: { await CFQTeamServer.adminRotateTeamCode(authToken: token, game: game, teamId: teamId) },
+                refresh: { await team.refresh(token: token, mode: game).value })
+            if result == .failed { TeamToast.failure("生成失败", "请稍后重试") }
         }
     }
 

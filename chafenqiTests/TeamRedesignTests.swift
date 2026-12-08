@@ -35,10 +35,10 @@ private func member(
 
 private func team(
     id: Int, current: Int = 0, last: Int = 0, nameModified: Int = 0, courseModified: Int = 0,
-    penalties: (Int, Int, Int) = (0, 0, 0)
+    penalties: (Int, Int, Int) = (0, 0, 0), code: String = ""
 ) -> TeamBasicInfo {
     TeamBasicInfo(
-        id: id, displayName: "t\(id)", nameLastModifiedAt: nameModified, teamCode: "", leaderUserId: 0,
+        id: id, displayName: "t\(id)", nameLastModifiedAt: nameModified, teamCode: code, leaderUserId: 0,
         style: "", remarks: "", promotable: false, lastMonthActivityPoints: last,
         currentActivityPoints: current, courseName: "", courseTrack1: "", courseTrack2: "",
         courseTrack3: "", courseHealth: 0, coursePrimaryErrorPenalty: penalties.0,
@@ -1395,25 +1395,49 @@ private final class GatedSender {
         return await withCheckedContinuation { waiters.append($0) }
     }
 
-    func complete(_ ok: Bool) { waiters.removeFirst().resume(returning: ok) }
+    func complete(_ ok: Bool) {
+        guard !waiters.isEmpty else {
+            Issue.record("no pending request to complete")
+            return
+        }
+        waiters.removeFirst().resume(returning: ok)
+    }
 }
 
 @MainActor
-private func waitUntil(_ condition: () -> Bool) async {
+private func waitUntil(_ condition: () -> Bool) async -> Bool {
     for _ in 0..<2000 {
-        if condition() { return }
+        if condition() { return true }
         await Task.yield()
     }
+    return false
+}
+
+@MainActor
+private final class ContextBox {
+    var value = TeamActionContext(mode: 0, teamId: 1)
+    var server = false
+}
+
+@MainActor
+private func makeToggle(
+    gate: GatedSender, box: ContextBox? = nil, confirmed: Bool = false,
+    onConfirmed: @escaping () -> Void = {}
+) -> TeamPromotionToggleState {
+    let box = box ?? ContextBox()
+    return TeamPromotionToggleState(
+        confirmed: confirmed, context: { box.value }, serverValue: { box.server },
+        send: { value, _ in await gate.send(value) }, onConfirmed: onConfirmed)
 }
 
 extension TeamRedesignTests {
 @MainActor
 struct TeamPromotionToggleTests {
-    @Test func onThenOffSendsLatestIntentAndEndsOff() async {
+    @Test func onThenOffSendsLatestIntentAndEndsOff() async throws {
         let gate = GatedSender()
-        let state = TeamPromotionToggleState(confirmed: false, send: { await gate.send($0) })
+        let state = makeToggle(gate: gate)
         let first = Task { await state.setDesired(true) }
-        await waitUntil { gate.calls.count == 1 }
+        try #require(await waitUntil { gate.calls.count == 1 })
         #expect(state.inFlight)
 
         await state.setDesired(false)           // user flips back while the first is in flight
@@ -1421,7 +1445,7 @@ struct TeamPromotionToggleTests {
         #expect(gate.calls == [true])           // at most one request in flight
 
         gate.complete(true)                     // slow first request succeeds
-        await waitUntil { gate.calls.count == 2 }
+        try #require(await waitUntil { gate.calls.count == 2 })
         #expect(gate.calls == [true, false])
         #expect(state.desired == false)
         gate.complete(true)
@@ -1433,11 +1457,11 @@ struct TeamPromotionToggleTests {
         #expect(state.failureCount == 0)
     }
 
-    @Test func settingBackToConfirmedValueSendsNothingMore() async {
+    @Test func settingBackToConfirmedValueSendsNothingMore() async throws {
         let gate = GatedSender()
-        let state = TeamPromotionToggleState(confirmed: false, send: { await gate.send($0) })
+        let state = makeToggle(gate: gate)
         let first = Task { await state.setDesired(true) }
-        await waitUntil { gate.calls.count == 1 }
+        try #require(await waitUntil { gate.calls.count == 1 })
         await state.setDesired(true)
         gate.complete(true)
         await first.value
@@ -1445,11 +1469,11 @@ struct TeamPromotionToggleTests {
         #expect(state.confirmed == true)
     }
 
-    @Test func failureRollsBackToLastConfirmedAndCounts() async {
+    @Test func failureRollsBackToLastConfirmedAndCounts() async throws {
         let gate = GatedSender()
-        let state = TeamPromotionToggleState(confirmed: false, send: { await gate.send($0) })
+        let state = makeToggle(gate: gate)
         let task = Task { await state.setDesired(true) }
-        await waitUntil { gate.calls.count == 1 }
+        try #require(await waitUntil { gate.calls.count == 1 })
         gate.complete(false)
         await task.value
         #expect(state.desired == false)
@@ -1458,11 +1482,11 @@ struct TeamPromotionToggleTests {
         #expect(!state.inFlight)
     }
 
-    @Test func serverValueIsIgnoredWhileInFlightAndAppliedAfter() async {
+    @Test func serverValueIsIgnoredWhileInFlightAndAppliedAfter() async throws {
         let gate = GatedSender()
-        let state = TeamPromotionToggleState(confirmed: false, send: { await gate.send($0) })
+        let state = makeToggle(gate: gate)
         let task = Task { await state.setDesired(true) }
-        await waitUntil { gate.calls.count == 1 }
+        try #require(await waitUntil { gate.calls.count == 1 })
         state.sync(serverValue: false)
         #expect(state.desired == true)
         gate.complete(true)
@@ -1471,36 +1495,186 @@ struct TeamPromotionToggleTests {
         #expect(state.desired == false)
         #expect(state.confirmed == false)
     }
+
+    @Test func onConfirmedFiresAfterSuccessWithoutAnyView() async throws {
+        let gate = GatedSender()
+        var fired = 0
+        let state = makeToggle(gate: gate, onConfirmed: { fired += 1 })
+        let task = Task { await state.setDesired(true) }
+        try #require(await waitUntil { gate.calls.count == 1 })
+        gate.complete(true)
+        await task.value
+        #expect(fired == 1)
+        #expect(state.successCount == 1)
+    }
+
+    @Test func onConfirmedNotFiredOnFailure() async throws {
+        let gate = GatedSender()
+        var fired = 0
+        let state = makeToggle(gate: gate, onConfirmed: { fired += 1 })
+        let task = Task { await state.setDesired(true) }
+        try #require(await waitUntil { gate.calls.count == 1 })
+        gate.complete(false)
+        await task.value
+        #expect(fired == 0)
+    }
+
+    @Test func gameSwitchDuringDrainStopsQueueAndDropsUpdates() async throws {
+        let gate = GatedSender()
+        let box = ContextBox()
+        var fired = 0
+        let state = makeToggle(gate: gate, box: box, onConfirmed: { fired += 1 })
+        let task = Task { await state.setDesired(true) }
+        try #require(await waitUntil { gate.calls.count == 1 })
+        await state.setDesired(false)           // a second intent is queued
+        box.value = TeamActionContext(mode: 1, teamId: 1)   // user switches game
+        box.server = true                       // the other game's team reads as promotable
+        gate.complete(true)
+        await task.value
+
+        #expect(gate.calls == [true])           // the queued request is not sent to the other game
+        #expect(fired == 0)
+        #expect(state.successCount == 0)
+        #expect(state.confirmed == true)        // re-aligned with the current team's value
+        #expect(state.desired == true)
+        #expect(!state.inFlight)
+    }
+
+    @Test func sendReceivesTheContextCapturedWhenDrainStarted() async throws {
+        let box = ContextBox()
+        var seen: [TeamActionContext] = []
+        let state = TeamPromotionToggleState(
+            confirmed: false, context: { box.value }, serverValue: { false },
+            send: { _, ctx in seen.append(ctx); return true }, onConfirmed: {})
+        await state.setDesired(true)
+        #expect(seen == [TeamActionContext(mode: 0, teamId: 1)])
+    }
+}
+
+@MainActor
+struct TeamCodeRotationFlowTests {
+    /// Stand-in for the server and the team model.
+    @MainActor
+    final class World {
+        var mode = 0
+        var teamId = 1
+        var code = "OLD123"
+        var teamFailed = false
+        var refreshes = 0
+        var rotateOK = true
+        var codeAfterRefresh = "NEW456"
+        var seenDuringRefresh: TeamCodeDisplay?
+        var onRequest: () -> Void = {}
+    }
+
+    private func run(_ world: World, _ state: TeamCodeRotationState) async -> TeamCodeRotationState.Result {
+        await state.rotate(
+            context: TeamActionContext(mode: world.mode, teamId: world.teamId),
+            currentCode: { world.code },
+            currentContext: { TeamActionContext(mode: world.mode, teamId: world.teamId) },
+            request: { world.onRequest(); return world.rotateOK },
+            refresh: {
+                world.refreshes += 1
+                world.seenDuringRefresh = state.display(
+                    currentCode: world.code, isRefreshing: true, teamLoadFailed: false)
+                if !world.teamFailed { world.code = world.codeAfterRefresh }
+            })
+    }
+
+    @Test func successAndRefreshOkShowsNewCode() async {
+        let world = World()
+        let state = TeamCodeRotationState()
+        #expect(await run(world, state) == .awaitingRead)
+        #expect(world.refreshes == 1)
+        #expect(state.display(currentCode: world.code, isRefreshing: false, teamLoadFailed: false) == .code("NEW456"))
+        #expect(world.seenDuringRefresh == .loading)   // never the old code while refreshing
+    }
+
+    @Test func successAndTeamRefreshFailureShowsRetryNeverOldCode() async {
+        let world = World()
+        world.teamFailed = true
+        let state = TeamCodeRotationState()
+        #expect(await run(world, state) == .awaitingRead)
+        let shown = state.display(currentCode: world.code, isRefreshing: false, teamLoadFailed: true)
+        #expect(shown == .needsRetry)
+        #expect(world.code == "OLD123")
+    }
+
+    @Test func gameSwitchedMidRequestSkipsRefreshAndUIUpdate() async {
+        let world = World()
+        world.onRequest = { world.mode = 1 }
+        let state = TeamCodeRotationState()
+        #expect(await run(world, state) == .dropped)
+        #expect(world.refreshes == 0)
+        #expect(state.previousCode == nil)
+    }
+
+    @Test func requestFailureKeepsCodeAndSkipsRefresh() async {
+        let world = World()
+        world.rotateOK = false
+        let state = TeamCodeRotationState()
+        #expect(await run(world, state) == .failed)
+        #expect(world.refreshes == 0)
+        #expect(state.display(currentCode: world.code, isRefreshing: false, teamLoadFailed: false) == .code("OLD123"))
+    }
+
+    private struct ListOnlyFailureFetcher: CFQTeamFetching {
+        func fetchCurrentTeam(token: String, mode: Int) async -> Int? { 1 }
+        func fetchTeamInfo(token: String, mode: Int, teamId: Int) async -> TeamInfo? { nil }
+        func fetchAllTeams(token: String, mode: Int) async -> [TeamBasicInfo] { [] }
+        func loadCurrentTeam(token: String, mode: Int) async throws -> Int? { 1 }
+        func loadTeamInfo(token: String, mode: Int, teamId: Int) async throws -> TeamInfo {
+            TeamInfo(
+                info: team(id: teamId, code: "NEW456"), members: [], pendingMembers: [], activities: [],
+                bulletinBoard: [], courseRecords: [])
+        }
+        func loadAllTeams(token: String, mode: Int) async throws -> [TeamBasicInfo] { throw FlakyError() }
+    }
+
+    @Test func listOnlyFailureStillShowsTheNewCode() async {
+        let model = CFQTeam(fetcher: ListOnlyFailureFetcher())
+        let state = TeamCodeRotationState()
+        let world = World()
+        _ = await state.rotate(
+            context: TeamActionContext(mode: 0, teamId: 1),
+            currentCode: { "OLD123" },
+            currentContext: { TeamActionContext(mode: 0, teamId: 1) },
+            request: { world.rotateOK },
+            refresh: { await model.refresh(token: "t", mode: 0).value })
+        #expect(model.loadFailed)
+        #expect(!model.teamLoadFailed)
+        #expect(state.display(for: model) == .code("NEW456"))
+    }
 }
 
 struct TeamCodeRotationTests {
     @Test func refreshFailureNeverExposesCachedOldCode() {
         let shown = TeamCodeRotation.display(
-            currentCode: "OLD123", previousCode: "OLD123", isRefreshing: false, refreshFailed: true)
+            currentCode: "OLD123", previousCode: "OLD123", isRefreshing: false, teamLoadFailed: true)
         #expect(shown == .needsRetry)
     }
 
     @Test func staleCodeWhileRefreshingShowsLoadingNotOldCode() {
         let shown = TeamCodeRotation.display(
-            currentCode: "OLD123", previousCode: "OLD123", isRefreshing: true, refreshFailed: false)
+            currentCode: "OLD123", previousCode: "OLD123", isRefreshing: true, teamLoadFailed: false)
         #expect(shown == .loading)
     }
 
     @Test func newCodeShownOnlyOnceRead() {
         let shown = TeamCodeRotation.display(
-            currentCode: "NEW456", previousCode: "OLD123", isRefreshing: false, refreshFailed: false)
+            currentCode: "NEW456", previousCode: "OLD123", isRefreshing: false, teamLoadFailed: false)
         #expect(shown == .code("NEW456"))
     }
 
     @Test func successfulRefreshReturningSameCodeIsNotTrusted() {
         let shown = TeamCodeRotation.display(
-            currentCode: "OLD123", previousCode: "OLD123", isRefreshing: false, refreshFailed: false)
+            currentCode: "OLD123", previousCode: "OLD123", isRefreshing: false, teamLoadFailed: false)
         #expect(shown == .needsRetry)
     }
 
     @Test func noPendingRotationShowsCurrentCode() {
         let shown = TeamCodeRotation.display(
-            currentCode: "ABC", previousCode: nil, isRefreshing: false, refreshFailed: true)
+            currentCode: "ABC", previousCode: nil, isRefreshing: false, teamLoadFailed: true)
         #expect(shown == .code("ABC"))
     }
 
