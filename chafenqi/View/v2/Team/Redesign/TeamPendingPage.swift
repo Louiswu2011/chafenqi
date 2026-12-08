@@ -134,11 +134,12 @@ struct TeamPendingPage: View {
             let result = await CFQTeamServer.adminAcceptMember(
                 authToken: token, game: game, teamId: teamId, pendingMemberId: applicant.userId)
             isWorking = false
-            if result.isEmpty {
+            switch result {
+            case .success:
                 TeamToast.success("已通过 \(applicant.nickname.transformingHalfwidthFullwidth()) 的申请")
                 team.refresh(user: user)
-            } else {
-                TeamToast.failure("通过申请失败", result)
+            case .failure(let reason):
+                TeamToast.failure("通过申请失败", reason)
             }
         }
     }
@@ -150,11 +151,12 @@ struct TeamPendingPage: View {
             let result = await CFQTeamServer.adminRejectMember(
                 authToken: token, game: game, teamId: teamId, pendingMemberId: applicant.userId)
             isWorking = false
-            if result.isEmpty {
+            switch result {
+            case .success:
                 TeamToast.success("已拒绝 \(applicant.nickname.transformingHalfwidthFullwidth()) 的申请")
                 team.refresh(user: user)
-            } else {
-                TeamToast.failure("拒绝申请失败", result)
+            case .failure(let reason):
+                TeamToast.failure("拒绝申请失败", reason)
             }
         }
     }

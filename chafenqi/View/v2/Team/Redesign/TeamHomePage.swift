@@ -291,11 +291,16 @@ struct TeamHomePage: View {
     }
 
     private func finish(_ result: String, success: String, failure: String) {
-        if result.isEmpty {
+        finish(result.isEmpty ? .success : .failure(result), success: success, failure: failure)
+    }
+
+    private func finish(_ result: TeamActionResult, success: String, failure: String) {
+        switch result {
+        case .success:
             AlertToastModel.shared.toast = AlertToast(displayMode: .hud, type: .complete(.green), title: success)
             team.refresh(user: user)
-        } else {
-            AlertToastModel.shared.toast = AlertToast(displayMode: .hud, type: .error(.red), title: failure, subTitle: result)
+        case .failure(let reason):
+            AlertToastModel.shared.toast = AlertToast(displayMode: .hud, type: .error(.red), title: failure, subTitle: reason)
         }
     }
 }

@@ -30,11 +30,15 @@ enum TeamApplyOutcome: Equatable {
     case applied
     case failure(String)
 
-    /// The backend answers an empty body on success and 409 "已申请加入该团队" on a duplicate.
-    static func classify(_ response: String) -> TeamApplyOutcome {
-        let text = response.trimmingCharacters(in: .whitespacesAndNewlines)
-        if text.isEmpty || text == "已申请加入该团队" { return .applied }
-        return .failure(text)
+    /// 2xx applied; 409 "已申请加入该团队" is a duplicate and counts as applied; everything else fails
+    /// (an empty error body gets a status fallback, so a bare 401/403 is never read as success).
+    static func classify(status: Int, body: String) -> TeamApplyOutcome {
+        let text = body.trimmingCharacters(in: .whitespacesAndNewlines)
+        if status == 409 && text == "已申请加入该团队" { return .applied }
+        switch TeamActionResult.classify(status: status, body: body) {
+        case .success: return .applied
+        case .failure(let reason): return .failure(reason)
+        }
     }
 }
 

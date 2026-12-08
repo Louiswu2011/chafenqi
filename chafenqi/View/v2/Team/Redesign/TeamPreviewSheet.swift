@@ -163,10 +163,10 @@ struct TeamPreviewSheet: View {
         let teamId = info.id
         let text = message
         Task {
-            let response = await CFQTeamServer.applyForTeam(
+            let outcome = await CFQTeamServer.applyForTeam(
                 authToken: token, game: game, teamId: teamId, message: text)
             isSending = false
-            switch TeamApplyOutcome.classify(response) {
+            switch outcome {
             case .applied:
                 tracker.markApplied(game: game, teamId: teamId)
                 sendCount += 1

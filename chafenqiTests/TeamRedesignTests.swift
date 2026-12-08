@@ -553,17 +553,26 @@ struct TeamLandingRouteTests {
 }
 
 struct TeamApplyOutcomeTests {
-    @Test func emptyIsApplied() {
-        #expect(TeamApplyOutcome.classify("") == .applied)
-        #expect(TeamApplyOutcome.classify("  \n") == .applied)
+    @Test func emptySuccessIsApplied() {
+        #expect(TeamApplyOutcome.classify(status: 200, body: "") == .applied)
+        #expect(TeamApplyOutcome.classify(status: 200, body: "  \n") == .applied)
     }
 
-    @Test func duplicateCountsAsApplied() {
-        #expect(TeamApplyOutcome.classify("已申请加入该团队") == .applied)
+    @Test func duplicateApplicationCountsAsApplied() {
+        #expect(TeamApplyOutcome.classify(status: 409, body: "已申请加入该团队") == .applied)
+    }
+
+    @Test func alreadyJoinedIsFailureWithOriginalText() {
+        #expect(TeamApplyOutcome.classify(status: 409, body: "已加入该团队") == .failure("已加入该团队"))
     }
 
     @Test func otherMessagesAreFailures() {
-        #expect(TeamApplyOutcome.classify("该团队已达人数上限") == .failure("该团队已达人数上限"))
+        #expect(TeamApplyOutcome.classify(status: 400, body: "该团队已达人数上限") == .failure("该团队已达人数上限"))
+    }
+
+    @Test(arguments: [401, 403])
+    func emptyErrorBodyIsNotSuccess(status: Int) {
+        #expect(TeamApplyOutcome.classify(status: status, body: "") == .failure("请求失败（HTTP \(status)）"))
     }
 
     @MainActor @Test func trackerIsPerGameAndTeam() {
@@ -917,4 +926,102 @@ struct TeamSongSearchTests {
         #expect(TeamSongPickerItem.filter(items, query: "zzz").isEmpty)
     }
 }
+}
+
+// MARK: - TR2: action results by HTTP status
+
+private actor RequestLog {
+    private(set) var requests: [URLRequest] = []
+    func record(_ request: URLRequest) { requests.append(request) }
+}
+
+private func stubLoader(
+    status: Int, body: String = "", log: RequestLog = RequestLog()
+) -> TeamDataLoader {
+    { request in
+        await log.record(request)
+        let response = HTTPURLResponse(
+            url: request.url!, statusCode: status, httpVersion: nil, headerFields: nil)!
+        return (Data(body.utf8), response)
+    }
+}
+
+private let offlineLoader: TeamDataLoader = { _ in throw URLError(.notConnectedToInternet) }
+
+struct TeamActionStatusTests {
+    @Test func applySendsUTF8MessageBody() async throws {
+        let log = RequestLog()
+        let outcome = await CFQTeamServer.applyForTeam(
+            authToken: "t", game: 0, teamId: 7, message: "  你好，请通过 ",
+            loader: stubLoader(status: 200, log: log))
+        #expect(outcome == .applied)
+        let request = try #require(await log.requests.first)
+        #expect(request.httpMethod == "POST")
+        #expect(request.url?.path.hasSuffix("/7/apply") == true)
+        let body = try #require(request.httpBody)
+        #expect(String(data: body, encoding: .utf8) == "你好，请通过")
+    }
+
+    @Test func applyEmpty200Succeeds() async {
+        let outcome = await CFQTeamServer.applyForTeam(
+            authToken: "t", game: 1, teamId: 7, message: "", loader: stubLoader(status: 200))
+        #expect(outcome == .applied)
+    }
+
+    @Test func applyDuplicate409IsApplied() async {
+        let outcome = await CFQTeamServer.applyForTeam(
+            authToken: "t", game: 1, teamId: 7, message: "", loader: stubLoader(status: 409, body: "已申请加入该团队"))
+        #expect(outcome == .applied)
+    }
+
+    @Test func applyAlreadyJoined409Fails() async {
+        let outcome = await CFQTeamServer.applyForTeam(
+            authToken: "t", game: 1, teamId: 7, message: "", loader: stubLoader(status: 409, body: "已加入该团队"))
+        #expect(outcome == .failure("已加入该团队"))
+    }
+
+    @Test(arguments: [401, 403])
+    func applyEmptyErrorFailsWithStatus(status: Int) async {
+        let outcome = await CFQTeamServer.applyForTeam(
+            authToken: "t", game: 1, teamId: 7, message: "x", loader: stubLoader(status: status))
+        #expect(outcome == .failure("请求失败（HTTP \(status)）"))
+    }
+
+    @Test func applyNetworkErrorFails() async {
+        let outcome = await CFQTeamServer.applyForTeam(
+            authToken: "t", game: 1, teamId: 7, message: "x", loader: offlineLoader)
+        #expect(outcome == .failure("网络连接失败，请稍后重试"))
+    }
+
+    @Test func acceptRejectDeleteSucceedOn200() async {
+        #expect(await CFQTeamServer.adminAcceptMember(
+            authToken: "t", game: 0, teamId: 1, pendingMemberId: 2, loader: stubLoader(status: 200)) == .success)
+        #expect(await CFQTeamServer.adminRejectMember(
+            authToken: "t", game: 0, teamId: 1, pendingMemberId: 2, loader: stubLoader(status: 200)) == .success)
+        #expect(await CFQTeamServer.deleteTeamBulletinBoardEntry(
+            authToken: "t", game: 0, teamId: 1, entryId: 3, loader: stubLoader(status: 200)) == .success)
+    }
+
+    @Test func acceptRejectDeleteFailOnEmpty401() async {
+        let expected = TeamActionResult.failure("请求失败（HTTP 401）")
+        #expect(await CFQTeamServer.adminAcceptMember(
+            authToken: "t", game: 0, teamId: 1, pendingMemberId: 2, loader: stubLoader(status: 401)) == expected)
+        #expect(await CFQTeamServer.adminRejectMember(
+            authToken: "t", game: 0, teamId: 1, pendingMemberId: 2, loader: stubLoader(status: 401)) == expected)
+        #expect(await CFQTeamServer.deleteTeamBulletinBoardEntry(
+            authToken: "t", game: 0, teamId: 1, entryId: 3, loader: stubLoader(status: 401)) == expected)
+    }
+
+    @Test func failureUsesBodyTextWhenPresent() async {
+        let result = await CFQTeamServer.adminAcceptMember(
+            authToken: "t", game: 0, teamId: 1, pendingMemberId: 2,
+            loader: stubLoader(status: 400, body: "该团队已达人数上限"))
+        #expect(result == .failure("该团队已达人数上限"))
+    }
+
+    @Test func networkErrorFails() async {
+        let result = await CFQTeamServer.deleteTeamBulletinBoardEntry(
+            authToken: "t", game: 0, teamId: 1, entryId: 3, loader: offlineLoader)
+        #expect(result == .failure("网络连接失败，请稍后重试"))
+    }
 }
