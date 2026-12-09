@@ -59,7 +59,7 @@ struct HomeLeaderboard: View {
                     LeaderboardView(user: user)
                 }
 
-                if isLoading && currentItems.allSatisfy({ !$0.hasRank }) {
+                if isLoading && currentItems.allSatisfy({ !$0.hasEntry }) {
                     HomeLeaderboardSkeletonCard()
                 } else {
                     HomeLeaderboardGridCard(user: user, items: currentItems)
@@ -81,7 +81,6 @@ struct HomeLeaderboard: View {
         }
 
         let mode = user.currentMode
-        let token = user.jwtToken
         let session = user.sessionID
         isLoading = true
 
@@ -91,33 +90,7 @@ struct HomeLeaderboard: View {
             }
         }
 
-        if mode == 1 {
-            async let ratingTask = CFQUserServer.fetchLeaderboardRank(authToken: token, type: MaimaiRatingRank.self)
-            async let scoreTask = CFQUserServer.fetchLeaderboardRank(authToken: token, type: MaimaiTotalScoreRank.self)
-            async let playedTask = CFQUserServer.fetchLeaderboardRank(authToken: token, type: MaimaiTotalPlayedRank.self)
-            async let firstTask = CFQUserServer.fetchLeaderboardRank(authToken: token, type: MaimaiFirstRank.self)
-
-            let (rating, score, played, first) = await (ratingTask, scoreTask, playedTask, firstTask)
-            guard !Task.isCancelled, user.sessionID == session, user.currentMode == mode else { return }
-
-            if let rating { user.maimai.custom.ratingRank = rating }
-            if let score { user.maimai.custom.totalScoreRank = score }
-            if let played { user.maimai.custom.totalPlayedRank = played }
-            if let first { user.maimai.custom.firstRank = first }
-        } else {
-            async let ratingTask = CFQUserServer.fetchLeaderboardRank(authToken: token, type: ChunithmRatingRank.self)
-            async let scoreTask = CFQUserServer.fetchLeaderboardRank(authToken: token, type: ChunithmTotalScoreRank.self)
-            async let playedTask = CFQUserServer.fetchLeaderboardRank(authToken: token, type: ChunithmTotalPlayedRank.self)
-            async let firstTask = CFQUserServer.fetchLeaderboardRank(authToken: token, type: ChunithmFirstRank.self)
-
-            let (rating, score, played, first) = await (ratingTask, scoreTask, playedTask, firstTask)
-            guard !Task.isCancelled, user.sessionID == session, user.currentMode == mode else { return }
-
-            if let rating { user.chunithm.custom.ratingRank = rating }
-            if let score { user.chunithm.custom.totalScoreRank = score }
-            if let played { user.chunithm.custom.totalPlayedRank = played }
-            if let first { user.chunithm.custom.firstRank = first }
-        }
+        await GlobalLeaderboardRankRefresher.refresh(user: user)
     }
 }
 
