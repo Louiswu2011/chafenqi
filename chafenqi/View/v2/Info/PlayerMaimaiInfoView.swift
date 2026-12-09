@@ -6,289 +6,318 @@
 //
 
 import SwiftUI
-import SwiftUICharts
-
-let maiRankHex = [
-    Color(hex: 0xf4d941),
-    Color(hex: 0xf6ca3a),
-    Color(hex: 0xf6bc35),
-    Color(hex: 0xf5ad33),
-    Color(hex: 0xf39f32),
-    Color(hex: 0xf09033),
-    Color(hex: 0xec8235),
-    Color(hex: 0xBF682A)
-]
-let maiStatusHex = [
-    Color(hex: 0x6eee87),
-    Color(hex: 0x69e473),
-    Color(hex: 0x65da5e),
-    Color(hex: 0x62cf47),
-    Color(hex: 0x5fc52e)
-]
-let maiRankDesc = ["SSS+", "SSS", "SS+", "SS", "S+", "S", "其他"]
-let maiStatusDesc = ["AP+", "AP", "FC+", "FC", "Clear"]
 
 struct PlayerMaimaiInfoView: View {
     @ObservedObject var user: CFQNUser
-    
-    @State private var currentLoadout: [UserMaimaiCharacterEntry] = []
-    @State private var charImg = UIImage()
-    @State private var nameplateImg = UIImage()
-    @State private var frameImg = UIImage()
-    
+
+    @State private var previewPresenter = ProfilePreviewPresenter()
+    @State private var catalogFallbackCache = ProfileCatalogCountCache()
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    private let theme = SongGameTheme.maimai
+
+    private var extra: UserMaimaiExtra { user.maimai.extra }
+    private var info: UserMaimaiPlayerInfoEntry? { user.maimai.info.last }
+    private var currentFrame: UserMaimaiFrameEntry? { ProfileLookup.currentFrame(extra.frames) }
+    private var currentPlate: UserMaimaiNameplateEntry? { ProfileLookup.currentNameplate(extra.nameplates) }
+    private var resolvedCaptain: (party: [UserMaimaiCharacterEntry], captain: ProfileLookup.ResolvedMaimaiCaptain) {
+        ProfileLookup.resolveMaimaiCaptain(characters: extra.characters, captainURL: info?.charUrl ?? "")
+    }
+    private var currentFrameURL: URL? { currentFrame.flatMap { URL(string: $0.url) } }
+    private var currentNameplateURL: URL? { currentPlate.flatMap { URL(string: $0.url) } }
+    private var currentCaptainURL: URL? { resolvedCaptain.captain.avatarURL }
+    private var availability: ProfileAvailability {
+        ProfileHomeLogic.maimaiAvailability(
+            info: info,
+            best: user.maimai.best,
+            custom: user.maimai.custom,
+            extra: extra
+        )
+    }
+
     var body: some View {
-        ScrollView {
-            if user.isPremium && !user.maimai.extra.nameplates.isEmpty {
-//                AsyncImage(url: URL(string: user.maimai.extra.frames.first { $0.selected  == 1 }!.image)!, placeholder: {
-//                    ProgressView()
-//                }, image: { img in
-//                    let _ = DispatchQueue.main.async {
-//                        frameImg = img
-//                    }
-//                    Image(uiImage: img)
-//                        .resizable()
-//                })
-//                .aspectRatio(contentMode: .fit)
-//                .mask(RoundedRectangle(cornerRadius: 15))
-                VStack(spacing: 5) {
-                    ZStack {
-                        VStack(alignment: .trailing) {
-                            AsyncImage(url: URL(string: user.maimai.extra.nameplates.first { $0.current }!.url)!, placeholder: {
-                                ProgressView()
-                            }, image: { img in
-                                let _ = DispatchQueue.main.async {
-                                    nameplateImg = img
-                                }
-                                Image(uiImage: img)
-                                    .resizable()
-                            })
-                            .aspectRatio(contentMode: .fit)
-                            .frame(maxHeight: 60)
-                            .contextMenu {
-                                Button {
-                                    UIImageWriteToSavedPhotosAlbum(nameplateImg, nil, nil, nil)
-                                } label: {
-                                    Label("保存到相册", systemImage: "square.and.arrow.down")
-                                }
-                            }
-                            Spacer()
-                            HStack {
-                                Spacer()
-                                VStack(alignment: .trailing) {
-                                    HStack {
-                                        Text("Rating")
-                                        Text("\(user.maimai.info.last?.rating ?? 0)")
-                                            .bold()
-                                    }
-                                    HStack {
-                                        Text("游玩次数")
-                                        Text("\(user.maimai.info.last?.playCount ?? 0)")
-                                            .bold()
-                                    }
-                                }
-                                .padding(5)
-                                .background(
-                                    RoundedRectangle(cornerRadius: 5)
-                                        .foregroundColor(.white.opacity(0.8))
-                                )
-                                .padding(5)
-                            }
-                        }
-                        
-                        HStack {
-                            if let charUrl = URL(string: user.maimai.info.last?.charUrl ?? "") {
-                                AsyncImage(url: charUrl, placeholder: {
-                                    ProgressView()
-                                }, image: { img in
-                                    let _ = DispatchQueue.main.async {
-                                        charImg = img
-                                    }
-                                    Image(uiImage: img)
-                                        .resizable()
-                                })
-                                .aspectRatio(contentMode: .fill)
-                                .shadow(color: .gray.opacity(0.8), radius: 5, x: 5, y: -5)
-                                .frame(maxWidth: 175)
-                                .contextMenu {
-                                    Button {
-                                        UIImageWriteToSavedPhotosAlbum(charImg, nil, nil, nil)
-                                    } label: {
-                                        Label("保存到相册", systemImage: "square.and.arrow.down")
-                                    }
-                                }
-                            } else {
-                                Image("nameplate_salt")
-                                    .resizable()
-                                    .aspectRatio(contentMode: .fill)
-                                    .shadow(color: .gray.opacity(0.8), radius: 5, x: 5, y: -5)
-                                    .frame(maxWidth: 175)
-                            }
-                            
-                            Spacer()
-                        }
-                    }
-                    .padding(.bottom, 25)
-                    
-                    if !currentLoadout.isEmpty {
-                        HStack() {
-                            ForEach(currentLoadout, id: \.name) { char in
-                                CharacterCapsule(imageURL: char.url, level: String(char.level))
-                            }
-                        }
-                        .padding(.bottom, 25)
-                    }
-                    
-                    VStack {
-                        HStack {
-                            NavigationLink {
-                                InfoMaimaiTrophyList(list: user.maimai.extra.trophies)
-                            } label: {
-                                ZStack {
-                                    RoundedRectangle(cornerRadius: 5)
-                                        .foregroundColor(.green)
-                                    Label("称号一览", systemImage: "checkmark.seal.fill")
-                                        .font(.system(size: 18, weight: .heavy))
-                                        .foregroundColor(.white)
-                                        .padding(5)
-                                }
-                            }
-                            NavigationLink {
-                                InfoMaimaiCharacterList(list: user.maimai.extra.characters)
-                            } label: {
-                                ZStack {
-                                    RoundedRectangle(cornerRadius: 5)
-                                        .foregroundColor(.red)
-                                    Label("角色一览", systemImage: "person.2.fill")
-                                        .font(.system(size: 18, weight: .heavy))
-                                        .foregroundColor(.white)
-                                        .padding(5)
-                                }
-                            }
-                        }
-                        .frame(maxHeight: 40)
-                        HStack {
-                            NavigationLink {
-                                InfoMaimaiNameplateList(list: user.maimai.extra.nameplates)
-                            } label: {
-                                ZStack {
-                                    RoundedRectangle(cornerRadius: 5)
-                                        .foregroundColor(.orange)
-                                    Label("姓名框一览", systemImage: "photo.on.rectangle.angled")
-                                        .font(.system(size: 18, weight: .heavy))
-                                        .foregroundColor(.white)
-                                        .padding(5)
-                                }
-                            }
-                            NavigationLink {
-                                InfoMaimaiFrameList(list: user.maimai.extra.frames)
-                            } label: {
-                                ZStack {
-                                    RoundedRectangle(cornerRadius: 5)
-                                        .foregroundColor(.blue)
-                                    Label("底板一览", systemImage: "rectangle.stack.fill")
-                                        .font(.system(size: 18, weight: .heavy))
-                                        .foregroundColor(.white)
-                                        .padding(5)
-                                }
-                            }
-                        }
-                        .frame(maxHeight: 40)
-                        NavigationLink {
-                            InfoMaimaiClearList(user: user)
-                        } label: {
-                            ZStack {
-                                RoundedRectangle(cornerRadius: 5)
-                                    .foregroundColor(.pink)
-                                Label("歌曲完成度", systemImage: "chart.pie.fill")
-                                    .font(.system(size: 18, weight: .heavy))
-                                    .foregroundColor(.white)
-                                    .padding(5)
-                            }
-                        }
-                        .frame(maxHeight: 40)
-                    }
-                    
-                }
-                .padding()
-                .onAppear {
-                    currentLoadout = user.maimai.extra.characters.filter {
-                        $0.current && $0.url != user.maimai.info.last?.charUrl ?? ""
-                    }
-                }
-                
-                HStack(alignment: .top) {
-                    let rankData = makeRankData()
-                    let statusData = makeStatusData()
-                    VStack {
-                        PieChart(chartData: rankData)
-                            .touchOverlay(chartData: rankData)
-                            .headerBox(chartData: rankData)
-                            .frame(width: 150, height: 150)
-                            .id(rankData.id)
-                            .padding(.bottom)
-                        
-                        ForEach(rankData.dataSets.dataPoints, id: \.id) { point in
-                            HStack {
-                                Text(point.description ?? "")
-                                Spacer()
-                                Text("\(point.value, specifier: "%.0f")")
-                            }
-                        }
-                    }
-                    VStack {
-                        PieChart(chartData: statusData)
-                            .touchOverlay(chartData: statusData)
-                            .headerBox(chartData: statusData)
-                            .frame(width: 150, height: 150)
-                            .id(statusData.id)
-                            .padding(.bottom)
-                        
-                        ForEach(statusData.dataSets.dataPoints, id: \.id) { point in
-                            HStack {
-                                Text(point.description ?? "")
-                                Spacer()
-                                Text("\(point.value, specifier: "%.0f")")
-                            }
-                        }
-                    }
-                }
-                .padding()
+        Group {
+            if !user.isPremium {
+                NotPremiumView()
+            } else if availability.hasAny {
+                content
             } else {
-                Text("用户数据不完整，请尝试重新上传数据。")
-                    .padding()
+                ProfileEmptyState(theme: theme)
             }
         }
-        .navigationTitle("玩家信息")
+        .navigationTitle("玩家档案")
         .navigationBarTitleDisplayMode(.large)
-    }
-    
-    func makeRankData() -> PieChartData {
-        var dataPoints = [PieChartDataPoint]()
-        let array = user.maimai.custom.rankCounter
-        for v in array.indices {
-            dataPoints.append(PieChartDataPoint(value: Double(array[v]), description: maiRankDesc[v], colour: maiRankHex[v]))
+        .toolbar {
+            if ProfileHomeLogic.shouldShowProfileContent(isPremium: user.isPremium, availability: availability) {
+                ToolbarItem(placement: .topBarTrailing) {
+                    ProfileMaimaiSaveMenu(
+                        frameURL: currentFrameURL,
+                        nameplateURL: currentNameplateURL,
+                        captainURL: currentCaptainURL
+                    )
+                }
+            }
         }
-        return PieChartData(dataSets: PieDataSet(dataPoints: dataPoints, legendTitle: "评级"), metadata: ChartMetadata(title: "评级", subtitle: "所有难度"), chartStyle: PieChartStyle(infoBoxPlacement: .header))
-    }
-    
-    func makeStatusData() -> PieChartData {
-        var dataPoints = [PieChartDataPoint]()
-        let array = user.maimai.custom.statusCounter
-        for v in array.indices {
-            dataPoints.append(PieChartDataPoint(value: Double(array[v]), description: maiStatusDesc[v], colour: maiStatusHex[v]))
+        .onAppear(perform: syncCatalogFallback)
+        .onChange(of: user.maimai.custom.catalogChartCount) { _, _ in
+            syncCatalogFallback()
         }
-        return PieChartData(dataSets: PieDataSet(dataPoints: dataPoints, legendTitle: "状态"), metadata: ChartMetadata(title: "状态", subtitle: "所有难度"), chartStyle: PieChartStyle(infoBoxPlacement: .header))
+        .onChange(of: user.data.maimai.songlist.count) { _, _ in
+            syncCatalogFallback()
+        }
+    }
+
+    // MARK: Content
+
+    private var content: some View {
+        let currentFrame = self.currentFrame
+        let currentPlate = self.currentPlate
+        let resolved = self.resolvedCaptain
+        let party = resolved.party
+        let captain = resolved.captain
+        let counts = (rank: user.maimai.custom.rankCounter, status: user.maimai.custom.statusCounter)
+        let catalogTotal = ProfileCatalogCountCache.resolve(
+            customCount: user.maimai.custom.catalogChartCount,
+            cachedFallback: catalogFallbackCache.value
+        )
+        let showStats = ProfileHomeLogic.shouldShowClearAndDistribution(availability: availability, catalogTotal: catalogTotal)
+
+        let heroKPIs = ProfileHomeLogic.maimaiHeroKPIs(
+            info: info,
+            playedCount: counts.rank.reduce(0, +),
+            catalogTotal: catalogTotal,
+            showStats: showStats,
+            lastPlayed: user.maimai.recent.map(\.timestamp).max()
+        )
+
+        return List {
+            Section {
+                ProfileHeroCard(
+                    game: .maimai,
+                    nameplateURL: currentNameplateURL,
+                    avatarURL: captain.avatarURL,
+                    nickname: user.maimai.nickname.isEmpty ? (info?.nickname ?? "") : user.maimai.nickname,
+                    trophy: ProfileHomeLogic.maimaiCurrentTrophy(infoName: info?.trophy ?? "", trophies: extra.trophies),
+                    kpis: heroKPIs,
+                    onNameplateTap: currentPlate.flatMap { plate in
+                        guard let url = URL(string: plate.url) else { return nil }
+                        return {
+                            previewPresenter.show(ProfilePreviewItem(title: plate.name, subtitle: plate.area, url: url))
+                        }
+                    },
+                    onAvatarTap: captain.avatarURL.map { url in
+                        {
+                            previewPresenter.show(
+                                ProfilePreviewItem(
+                                    title: captain.previewTitle,
+                                    subtitle: captain.previewSubtitle,
+                                    url: url
+                                )
+                            )
+                        }
+                    }
+                )
+                .listRowInsets(EdgeInsets())
+                .listRowBackground(Color.clear)
+            }
+
+            if showStats {
+                ProfileDistributionSection(
+                    game: .maimai,
+                    rankCounts: counts.rank,
+                    statusCounts: counts.status,
+                    totalCharts: catalogTotal
+                )
+            }
+
+            if !extra.characters.isEmpty {
+                loadoutSection(party: party, captainIndex: captain.confirmedIndex)
+            }
+
+            if showStats || availability.hasCollections {
+                Section {
+                    if showStats {
+                        ProfileEntryLink(
+                            title: "歌曲完成度",
+                            systemName: "chart.pie.fill",
+                            color: SettingsBadgeColor.pink
+                        ) {
+                            ProfileClearListView(game: .maimai, user: user)
+                        }
+                    }
+                    if availability.hasCollections {
+                        ProfileEntryLink(
+                            title: "称号",
+                            subtitle: ProfileHomeLogic.currentSubtitle(
+                                ProfileHomeLogic.maimaiCurrentTrophy(infoName: info?.trophy ?? "", trophies: extra.trophies)?.name
+                            ),
+                            systemName: "checkmark.seal.fill",
+                            color: SettingsBadgeColor.amber,
+                            trailing: "\(extra.trophies.count)"
+                        ) {
+                            ProfileTrophyListView(maimai: extra.trophies)
+                        }
+                        ProfileEntryLink(
+                            title: "旅行伙伴",
+                            subtitle: ProfileHomeLogic.captainSubtitle(
+                                name: captain.member?.name,
+                                level: captain.member?.level
+                            ),
+                            systemName: "person.2.fill",
+                            color: SettingsBadgeColor.red,
+                            trailing: "\(extra.characters.count)"
+                        ) {
+                            ProfileMaimaiPartnerListView(characters: extra.characters)
+                        }
+                        ProfileEntryLink(
+                            title: "姓名框",
+                            subtitle: ProfileHomeLogic.currentSubtitle(currentPlate?.name),
+                            systemName: "photo.on.rectangle.angled",
+                            color: SettingsBadgeColor.orange,
+                            trailing: "\(extra.nameplates.count)"
+                        ) {
+                            ProfileGalleryView(maimaiNameplates: extra.nameplates)
+                        }
+                        ProfileEntryLink(
+                            title: "背景板",
+                            subtitle: ProfileHomeLogic.currentSubtitle(currentFrame?.name),
+                            systemName: "rectangle.stack.fill",
+                            color: SettingsBadgeColor.maimai,
+                            trailing: "\(extra.frames.count)"
+                        ) {
+                            ProfileGalleryView(maimaiFrames: extra.frames)
+                        }
+                    }
+                } header: {
+                    Text("收藏品与统计")
+                }
+            }
+        }
+        .settingsListStyle()
+        .scrollContentBackground(.hidden)
+        .profileReadableWidth()
+        .background(alignment: .top) {
+            ProfileAmbientBackground(
+                theme: theme,
+                url: currentFrameURL
+            )
+        }
+        .background(Color(.systemGroupedBackground))
+        .background {
+            ProfilePreviewSheetHost(presenter: previewPresenter, theme: theme)
+        }
+    }
+
+    private func syncCatalogFallback() {
+        let songs = user.data.maimai.songlist
+        catalogFallbackCache.syncIfNeeded(
+            customCount: user.maimai.custom.catalogChartCount,
+            songListCount: songs.count
+        ) {
+            ProfileDistribution.maimaiTotalCharts(songs: songs)
+        }
+    }
+
+    // MARK: Loadout
+
+    private func loadoutSection(party: [UserMaimaiCharacterEntry], captainIndex: Int?) -> some View {
+        let columnCount = dynamicTypeSize.isAccessibilitySize ? 3 : 5
+        return Section {
+            if party.isEmpty {
+                Text("暂无编队信息")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            } else {
+                let partyItems = ProfileMaimaiPartnerLogic.items(party)
+                let captainID = captainIndex.flatMap { partyItems.indices.contains($0) ? partyItems[$0].id : nil }
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8, alignment: .top), count: columnCount), spacing: 8) {
+                    ForEach(partyItems) { item in
+                        loadoutSlot(item.member, isCaptain: item.id == captainID)
+                    }
+                }
+                .padding(.vertical, 4)
+            }
+        } header: {
+            Text("当前旅行伙伴")
+        }
+    }
+
+    private func loadoutSlot(_ member: UserMaimaiCharacterEntry, isCaptain: Bool) -> some View {
+        Button {
+            previewPresenter.show(previewItem(for: member))
+        } label: {
+            VStack(spacing: 4) {
+                ProfileRemoteImage(url: URL(string: member.url), contentMode: .fill, maxPixelSize: 180)
+                    .aspectRatio(1, contentMode: .fit)
+                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .overlay {
+                        if isCaptain {
+                            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                .strokeBorder(theme.primaryColor(for: colorScheme), lineWidth: 2)
+                        }
+                    }
+                    .overlay(alignment: .bottom) {
+                        if isCaptain {
+                            Text("队长")
+                                .font(.caption2.weight(.bold))
+                                .foregroundStyle(theme.primaryButtonForegroundColor(for: colorScheme))
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 1)
+                                .background(theme.primaryColor(for: colorScheme), in: Capsule())
+                                .offset(y: 4)
+                        }
+                    }
+                Text(ProfileHomeLogic.levelText(member.level))
+                    .font(.caption2)
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.borderless)
+        .accessibilityLabel("\(isCaptain ? "队长 " : "")\(member.name) \(ProfileHomeLogic.levelText(member.level))")
+    }
+
+    private func previewItem(for member: UserMaimaiCharacterEntry) -> ProfilePreviewItem {
+        let level = ProfileHomeLogic.levelText(member.level)
+        let subtitle = [member.area, level].filter { !$0.isEmpty }.joined(separator: " · ")
+        return ProfilePreviewItem(title: member.name, subtitle: subtitle, url: URL(string: member.url))
     }
 }
 
-extension Color {
-    init(hex: UInt, alpha: Double = 1) {
-        self.init(
-            .sRGB,
-            red: Double((hex >> 16) & 0xff) / 255,
-            green: Double((hex >> 08) & 0xff) / 255,
-            blue: Double((hex >> 00) & 0xff) / 255,
-            opacity: alpha
-        )
+private struct ProfileMaimaiSaveMenu: View {
+    let frameURL: URL?
+    let nameplateURL: URL?
+    let captainURL: URL?
+
+    @StateObject private var saver = ProfileImageSaver()
+
+    var body: some View {
+        Menu {
+            Button {
+                saver.save(url: frameURL)
+            } label: {
+                Label("保存当前背景板", systemImage: "rectangle.stack")
+            }
+            .disabled(frameURL == nil || saver.isSaving)
+            Button {
+                saver.save(url: nameplateURL)
+            } label: {
+                Label("保存当前姓名框", systemImage: "photo.on.rectangle.angled")
+            }
+            .disabled(nameplateURL == nil || saver.isSaving)
+            Button {
+                saver.save(url: captainURL)
+            } label: {
+                Label("保存队长立绘", systemImage: "person.crop.square")
+            }
+            .disabled(captainURL == nil || saver.isSaving)
+        } label: {
+            Image(systemName: "ellipsis.circle")
+        }
+        .accessibilityLabel("更多操作")
     }
 }

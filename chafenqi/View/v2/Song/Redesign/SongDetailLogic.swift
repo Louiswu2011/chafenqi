@@ -140,6 +140,24 @@ enum SongGameTheme: Equatable, Hashable, Sendable {
         primaryRGB(for: colorScheme).swiftUIColor
     }
 
+    func accessibleTextHex(for colorScheme: ColorScheme) -> UInt {
+        switch (self, colorScheme) {
+        case (.maimai, .light): return 0x175CD3
+        case (.maimai, .dark): return 0x4DA3FF
+        case (.chunithm, .light): return 0x8A5600
+        case (.chunithm, .dark): return 0xF5B82E
+        @unknown default: return 0x175CD3
+        }
+    }
+
+    func accessibleTextRGB(for colorScheme: ColorScheme) -> SongRGBColor {
+        SongRGBColor(hex: accessibleTextHex(for: colorScheme))
+    }
+
+    func accessibleTextColor(for colorScheme: ColorScheme) -> Color {
+        accessibleTextRGB(for: colorScheme).swiftUIColor
+    }
+
     func softTintColor(for colorScheme: ColorScheme) -> Color {
         primaryColor(for: colorScheme).opacity(colorScheme == .dark ? 0.22 : 0.14)
     }

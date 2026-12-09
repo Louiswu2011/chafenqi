@@ -317,12 +317,15 @@ struct UpdaterQRCode_Previews: PreviewProvider {
 class ImageSaver: NSObject {
     var successHandler: (() -> Void)?
     var errorHandler: ((Error) -> Void)?
+    private var inFlightSelf: ImageSaver?
 
     func writeToPhotoAlbum(image: UIImage) {
+        inFlightSelf = self
         UIImageWriteToSavedPhotosAlbum(image, self, #selector(saveCompleted), nil)
     }
 
     @objc func saveCompleted(_ image: UIImage, didFinishSavingWithError error: Error?, contextInfo: UnsafeRawPointer) {
+        inFlightSelf = nil
         if let error = error {
             errorHandler?(error)
         } else {

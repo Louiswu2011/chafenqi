@@ -73,6 +73,7 @@ class CFQNUser: ObservableObject {
             var recommended: [UserMaimaiRecentScoreEntry: String] = [:]
             
             var levelList: [String] = []
+            var catalogChartCount: Int = 0
 
             var levelRecords = CFQMaimaiLevelRecords()
             var dayRecords: CFQMaimaiDayRecords = .init()
@@ -83,6 +84,48 @@ class CFQNUser: ObservableObject {
             var firstRank = MaimaiFirstRank()
 
             init() {}
+
+            private enum CodingKeys: String, CodingKey {
+                case pastSlice, currentSlice, pastRating, currentRating, rawRating
+                case rankCounter, statusCounter, recommended, levelList, catalogChartCount
+                case levelRecords, dayRecords
+                case ratingRank, totalScoreRank, totalPlayedRank, firstRank
+            }
+
+            /// Lenient: caches written before `catalogChartCount` existed must still decode.
+            init(from decoder: Decoder) throws {
+                let c = try decoder.container(keyedBy: CodingKeys.self)
+                pastSlice = try c.decodeIfPresent(UserMaimaiBestScores.self, forKey: .pastSlice) ?? []
+                currentSlice = try c.decodeIfPresent(UserMaimaiBestScores.self, forKey: .currentSlice) ?? []
+                pastRating = try c.decodeIfPresent(Int.self, forKey: .pastRating) ?? 0
+                currentRating = try c.decodeIfPresent(Int.self, forKey: .currentRating) ?? 0
+                rawRating = try c.decodeIfPresent(Int.self, forKey: .rawRating) ?? 0
+                rankCounter = Self.normalizedCounter(
+                    try c.decodeIfPresent([Int].self, forKey: .rankCounter),
+                    expectedCount: 7
+                )
+                statusCounter = Self.normalizedCounter(
+                    try c.decodeIfPresent([Int].self, forKey: .statusCounter),
+                    expectedCount: 5
+                )
+                recommended = try c.decodeIfPresent([UserMaimaiRecentScoreEntry: String].self, forKey: .recommended) ?? [:]
+                levelList = try c.decodeIfPresent([String].self, forKey: .levelList) ?? []
+                catalogChartCount = try c.decodeIfPresent(Int.self, forKey: .catalogChartCount) ?? 0
+                levelRecords = try c.decodeIfPresent(CFQMaimaiLevelRecords.self, forKey: .levelRecords) ?? CFQMaimaiLevelRecords()
+                dayRecords = try c.decodeIfPresent(CFQMaimaiDayRecords.self, forKey: .dayRecords) ?? .init()
+                ratingRank = try c.decodeIfPresent(MaimaiRatingRank.self, forKey: .ratingRank) ?? MaimaiRatingRank()
+                totalScoreRank = try c.decodeIfPresent(MaimaiTotalScoreRank.self, forKey: .totalScoreRank) ?? MaimaiTotalScoreRank()
+                totalPlayedRank = try c.decodeIfPresent(MaimaiTotalPlayedRank.self, forKey: .totalPlayedRank) ?? MaimaiTotalPlayedRank()
+                firstRank = try c.decodeIfPresent(MaimaiFirstRank.self, forKey: .firstRank) ?? MaimaiFirstRank()
+            }
+
+            private static func normalizedCounter(_ raw: [Int]?, expectedCount: Int) -> [Int] {
+                guard let raw else { return Array(repeating: 0, count: expectedCount) }
+                if raw.count < expectedCount {
+                    return raw + Array(repeating: 0, count: expectedCount - raw.count)
+                }
+                return Array(raw.prefix(expectedCount))
+            }
 
             /// Picks the "recommended" recent entries (MAX/AP/FC/HS/RO/NR) out of the latest 30 plays.
             static func recommendations(from recent: UserMaimaiRecentScores) -> [UserMaimaiRecentScoreEntry: String] {
@@ -117,61 +160,41 @@ class CFQNUser: ObservableObject {
                 orig: UserMaimaiBestScores, recent: UserMaimaiRecentScores,
                 infos: UserMaimaiPlayerInfos, list: [MaimaiSongData]
             ) {
-                guard !orig.isEmpty && !recent.isEmpty else { return }
-
-                self.pastSlice = Array(
-                    orig.filter { entry in
-                        return !(entry.associatedSong?.basicInfo.isNew ?? false)
-                    }.sorted { $0.rating > $1.rating }.prefix(35))
-                self.currentSlice = Array(
-                    orig.filter { entry in
-                        return entry.associatedSong?.basicInfo.isNew ?? false
-                    }.sorted { $0.rating > $1.rating }.prefix(15))
-                self.pastRating = self.pastSlice.reduce(0) { orig, next in
-                    orig + next.rating
-                }
-                self.currentRating = self.currentSlice.reduce(0) { orig, next in
-                    orig + next.rating
-                }
-                self.rawRating = self.pastRating + self.currentRating
-
-                self.recommended = Self.recommendations(from: recent)
-
-                for entry in orig {
-                    switch entry.achievements {
-                    case 100.5...101:
-                        rankCounter[0] += 1
-                    case 100.0...100.4999:
-                        rankCounter[1] += 1
-                    case 99.5...99.9999:
-                        rankCounter[2] += 1
-                    case 99.0...99.4999:
-                        rankCounter[3] += 1
-                    case 98.0...98.9999:
-                        rankCounter[4] += 1
-                    case 97.0...97.9999:
-                        rankCounter[5] += 1
-                    default:
-                        rankCounter[6] += 1
-                    }
-                    switch entry.judgeStatus {
-                    case "app":
-                        statusCounter[0] += 1
-                    case "ap":
-                        statusCounter[1] += 1
-                    case "fcp":
-                        statusCounter[2] += 1
-                    case "fc":
-                        statusCounter[3] += 1
-                    default:
-                        statusCounter[4] += 1
-                    }
+                if !orig.isEmpty {
+                    self.pastSlice = Array(
+                        orig.filter { entry in
+                            !(entry.associatedSong?.basicInfo.isNew ?? false)
+                        }.sorted { $0.rating > $1.rating }.prefix(35)
+                    )
+                    self.currentSlice = Array(
+                        orig.filter { entry in
+                            entry.associatedSong?.basicInfo.isNew ?? false
+                        }.sorted { $0.rating > $1.rating }.prefix(15)
+                    )
+                    self.pastRating = self.pastSlice.reduce(0) { $0 + $1.rating }
+                    self.currentRating = self.currentSlice.reduce(0) { $0 + $1.rating }
+                    self.rawRating = self.pastRating + self.currentRating
                 }
 
-                self.levelRecords = CFQMaimaiLevelRecords(songs: list, best: orig)
-                self.dayRecords = CFQMaimaiDayRecords(recents: recent, deltas: infos)
-                
-                self.levelList = list.flatMap { entry in entry.level }.unique
+                if !recent.isEmpty {
+                    self.recommended = Self.recommendations(from: recent)
+                    self.dayRecords = CFQMaimaiDayRecords(recents: recent, deltas: infos)
+                }
+
+                if !list.isEmpty {
+                    let validKeys = CFQMaimaiLevelRecords.validChartKeys(from: list)
+                    let filtered = CFQMaimaiLevelRecords.filteredBest(orig, validChartKeys: validKeys)
+                    let counters = MaimaiScoreBuckets.counters(for: filtered)
+                    self.rankCounter = counters.rank
+                    self.statusCounter = counters.status
+                    self.catalogChartCount = validKeys.count
+                    self.levelRecords = CFQMaimaiLevelRecords(songs: list, best: filtered)
+                    self.levelList = list.flatMap { entry in entry.level }.filter { !$0.isEmpty }.unique
+                } else if !orig.isEmpty {
+                    let counters = MaimaiScoreBuckets.counters(for: orig)
+                    self.rankCounter = counters.rank
+                    self.statusCounter = counters.status
+                }
 
                 print("[CFQNUser] Loaded maimai Custom Data.")
             }
@@ -248,6 +271,12 @@ class CFQNUser: ObservableObject {
             var genreList: [String] = []
             var versionList: [String] = []
             var levelList: [String] = []
+            var catalogChartCount: Int = 0
+
+            /// SSS+ / SSS / SS+ / SS / S+ / S / other, see `ChunithmScoreBuckets`.
+            var rankCounter = [0, 0, 0, 0, 0, 0, 0]
+            /// AJC / AJ / FC / Clear / 未通关.
+            var statusCounter = [0, 0, 0, 0, 0]
 
             var levelRecords = CFQChunithmLevelRecords()
             var dayRecords: CFQChunithmDayRecords = .init()
@@ -258,6 +287,47 @@ class CFQNUser: ObservableObject {
             var firstRank = ChunithmFirstRank()
 
             init() {}
+
+            private enum CodingKeys: String, CodingKey {
+                case b30, n20, recommended, genreList, versionList, levelList, catalogChartCount
+                case rankCounter, statusCounter
+                case levelRecords, dayRecords
+                case ratingRank, totalScoreRank, totalPlayedRank, firstRank
+            }
+
+            /// Lenient: caches written before `rankCounter`/`statusCounter`/`catalogChartCount` or 5-bucket status existed must still decode.
+            init(from decoder: Decoder) throws {
+                let c = try decoder.container(keyedBy: CodingKeys.self)
+                b30 = try c.decodeIfPresent(Double.self, forKey: .b30) ?? 0
+                n20 = try c.decodeIfPresent(Double.self, forKey: .n20) ?? 0
+                recommended = try c.decodeIfPresent([UserChunithmRecentScoreEntry: String].self, forKey: .recommended) ?? [:]
+                genreList = try c.decodeIfPresent([String].self, forKey: .genreList) ?? []
+                versionList = try c.decodeIfPresent([String].self, forKey: .versionList) ?? []
+                levelList = try c.decodeIfPresent([String].self, forKey: .levelList) ?? []
+                catalogChartCount = try c.decodeIfPresent(Int.self, forKey: .catalogChartCount) ?? 0
+                rankCounter = Self.normalizedCounter(
+                    try c.decodeIfPresent([Int].self, forKey: .rankCounter),
+                    expectedCount: 7
+                )
+                statusCounter = Self.normalizedCounter(
+                    try c.decodeIfPresent([Int].self, forKey: .statusCounter),
+                    expectedCount: 5
+                )
+                levelRecords = try c.decodeIfPresent(CFQChunithmLevelRecords.self, forKey: .levelRecords) ?? CFQChunithmLevelRecords()
+                dayRecords = try c.decodeIfPresent(CFQChunithmDayRecords.self, forKey: .dayRecords) ?? .init()
+                ratingRank = try c.decodeIfPresent(ChunithmRatingRank.self, forKey: .ratingRank) ?? ChunithmRatingRank()
+                totalScoreRank = try c.decodeIfPresent(ChunithmTotalScoreRank.self, forKey: .totalScoreRank) ?? ChunithmTotalScoreRank()
+                totalPlayedRank = try c.decodeIfPresent(ChunithmTotalPlayedRank.self, forKey: .totalPlayedRank) ?? ChunithmTotalPlayedRank()
+                firstRank = try c.decodeIfPresent(ChunithmFirstRank.self, forKey: .firstRank) ?? ChunithmFirstRank()
+            }
+
+            private static func normalizedCounter(_ raw: [Int]?, expectedCount: Int) -> [Int] {
+                guard let raw else { return Array(repeating: 0, count: expectedCount) }
+                if raw.count < expectedCount {
+                    return raw + Array(repeating: 0, count: expectedCount - raw.count)
+                }
+                return Array(raw.prefix(expectedCount))
+            }
 
             /// Picks the "recommended" recent entries (MAX/AJ/FC/HS/RO/NR) out of the latest 30 plays.
             static func recommendations(from recent: UserChunithmRecentScores) -> [UserChunithmRecentScoreEntry: String] {
@@ -293,40 +363,44 @@ class CFQNUser: ObservableObject {
                 best: UserChunithmBestScores, list: [ChunithmMusicData],
                 delta: UserChunithmPlayerInfos
             ) {
-                guard !rating.best.isEmpty && !rating.new.isEmpty && !recent.isEmpty else {
-                    return
+                if !rating.best.isEmpty {
+                    self.b30 = (rating.best.reduce(0.0) { $0 + $1.rating } / 30.0).cut(remainingDigits: 2)
                 }
-                self.b30 =
-                    (rating.best.reduce(0.0) { orig, next in
-                        orig + next.rating
-                    } / 30.0).cut(remainingDigits: 2)
-                self.n20 =
-                    (rating.new.reduce(0.0) { orig, next in
-                        orig + next.rating
-                    } / 20.0).cut(remainingDigits: 2)
+                if !rating.new.isEmpty {
+                    self.n20 = (rating.new.reduce(0.0) { $0 + $1.rating } / 20.0).cut(remainingDigits: 2)
+                }
 
-                let b1 = rating.best.sorted {
-                    $0.rating > $1.rating
-                }.first!
+                if !recent.isEmpty {
+                    self.recommended = Self.recommendations(from: recent)
+                    self.dayRecords = CFQChunithmDayRecords(recents: recent, deltas: delta)
+                }
 
-                self.recommended = Self.recommendations(from: recent)
-
-                levelRecords = CFQChunithmLevelRecords(songs: list, best: best)
-                dayRecords = CFQChunithmDayRecords(recents: recent, deltas: delta)
-
-                self.genreList = list.map { entry in entry.genre }.unique
-                self.versionList = list.map { entry in entry.from }.unique
-                self.levelList = list
-                    .flatMap { entry in
-                        entry.charts.enumerated.map { chart in chart.level }
-                    }
-                    .unique
-                    .filter { level in
-                        !level.isEmpty
-                    }
-                    .sorted { a, b in
-                        Double(a.replacingOccurrences(of: "+", with: ".5")) ?? 0.0 < Double(b.replacingOccurrences(of: "+", with: ".5")) ?? 0.0
-                    }
+                if !list.isEmpty {
+                    let validKeys = CFQChunithmLevelRecords.validChartKeys(from: list)
+                    let filtered = CFQChunithmLevelRecords.filteredBest(best, validChartKeys: validKeys)
+                    let counters = ChunithmScoreBuckets.counters(for: filtered)
+                    self.rankCounter = counters.rank
+                    self.statusCounter = counters.status
+                    self.catalogChartCount = validKeys.count
+                    self.levelRecords = CFQChunithmLevelRecords(songs: list, best: filtered)
+                    self.genreList = list.map { entry in entry.genre }.unique
+                    self.versionList = list.map { entry in entry.from }.unique
+                    self.levelList = list
+                        .flatMap { entry in
+                            entry.charts.enumerated.map { chart in chart.level }
+                        }
+                        .unique
+                        .filter { level in
+                            !level.isEmpty
+                        }
+                        .sorted { a, b in
+                            Double(a.replacingOccurrences(of: "+", with: ".5")) ?? 0.0 < Double(b.replacingOccurrences(of: "+", with: ".5")) ?? 0.0
+                        }
+                } else if !best.isEmpty {
+                    let counters = ChunithmScoreBuckets.counters(for: best)
+                    self.rankCounter = counters.rank
+                    self.statusCounter = counters.status
+                }
 
                 print("[CFQNUser] Loaded chunithm Custom Data.")
             }
@@ -791,9 +865,7 @@ class CFQNUser: ObservableObject {
                 chunithm.recent = CFQChunithm.assignAssociated(
                     songs: musics, recents: chunithm.recent)
             }
-            if !chunithm.rating.best.isEmpty && !chunithm.rating.new.isEmpty
-                && !chunithm.rating.candidate.isEmpty
-            {
+            if !chunithm.best.isEmpty {
                 chunithm.rating = CFQChunithm.assignAssociated(
                     bests: chunithm.best, ratings: chunithm.rating)
             }

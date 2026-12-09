@@ -22,6 +22,18 @@ extension Color {
     }
 }
 
+extension Color {
+    init(hex: UInt, alpha: Double = 1) {
+        self.init(
+            .sRGB,
+            red: Double((hex >> 16) & 0xff) / 255,
+            green: Double((hex >> 08) & 0xff) / 255,
+            blue: Double((hex >> 00) & 0xff) / 255,
+            opacity: alpha
+        )
+    }
+}
+
 let maimaiLevelColor = [
     0: Color(red: 128, green: 216, blue: 98),
     1: Color(red: 242, green: 218, blue: 71),
