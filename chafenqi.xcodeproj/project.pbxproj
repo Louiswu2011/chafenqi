@@ -341,14 +341,14 @@
 		CF030000000000000000000E /* HomeSectionHeader.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF030000000000000000000D /* HomeSectionHeader.swift */; };
 		CF0300000000000000000010 /* HomeShimmerBlock.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF030000000000000000000F /* HomeShimmerBlock.swift */; };
 		CF0300000000000000000012 /* HomeUtilityStrips.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF0300000000000000000011 /* HomeUtilityStrips.swift */; };
-		CF0400000000000000000002 /* DeltaRedesignTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF0400000000000000000001 /* DeltaRedesignTests.swift */; };
-		CF0400000000000000000004 /* DeltaRedesignLogic.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF0400000000000000000003 /* DeltaRedesignLogic.swift */; };
-		CF0400000000000000000006 /* DeltaOverviewCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF0400000000000000000005 /* DeltaOverviewCard.swift */; };
-		CF0400000000000000000008 /* DeltaTrendChartCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF0400000000000000000007 /* DeltaTrendChartCard.swift */; };
-		CF040000000000000000000A /* DeltaCalendarCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF0400000000000000000009 /* DeltaCalendarCard.swift */; };
+		CFD300000000000000000002 /* DeltaRedesignTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CFD300000000000000000001 /* DeltaRedesignTests.swift */; };
+		CFD300000000000000000004 /* DeltaRedesignLogic.swift in Sources */ = {isa = PBXBuildFile; fileRef = CFD300000000000000000003 /* DeltaRedesignLogic.swift */; };
+		CFD300000000000000000006 /* DeltaOverviewCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = CFD300000000000000000005 /* DeltaOverviewCard.swift */; };
+		CFD300000000000000000008 /* DeltaTrendChartCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = CFD300000000000000000007 /* DeltaTrendChartCard.swift */; };
+		CF040000000000000000000A /* DeltaCalendarCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = CFD300000000000000000009 /* DeltaCalendarCard.swift */; };
 		CF040000000000000000000C /* DeltaMonthSessionList.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF040000000000000000000B /* DeltaMonthSessionList.swift */; };
 		CF040000000000000000000E /* DeltaDaySummaryCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF040000000000000000000D /* DeltaDaySummaryCard.swift */; };
-		CF0400000000000000000010 /* DeltaDayBreakdownCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF040000000000000000000F /* DeltaDayBreakdownCard.swift */; };
+		CFD300000000000000000010 /* DeltaDayBreakdownCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF040000000000000000000F /* DeltaDayBreakdownCard.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -708,11 +708,11 @@
 		CF030000000000000000000D /* HomeSectionHeader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeSectionHeader.swift; sourceTree = "<group>"; };
 		CF030000000000000000000F /* HomeShimmerBlock.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeShimmerBlock.swift; sourceTree = "<group>"; };
 		CF0300000000000000000011 /* HomeUtilityStrips.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeUtilityStrips.swift; sourceTree = "<group>"; };
-		CF0400000000000000000001 /* DeltaRedesignTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeltaRedesignTests.swift; sourceTree = "<group>"; };
-		CF0400000000000000000003 /* DeltaRedesignLogic.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeltaRedesignLogic.swift; sourceTree = "<group>"; };
-		CF0400000000000000000005 /* DeltaOverviewCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeltaOverviewCard.swift; sourceTree = "<group>"; };
-		CF0400000000000000000007 /* DeltaTrendChartCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeltaTrendChartCard.swift; sourceTree = "<group>"; };
-		CF0400000000000000000009 /* DeltaCalendarCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeltaCalendarCard.swift; sourceTree = "<group>"; };
+		CFD300000000000000000001 /* DeltaRedesignTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeltaRedesignTests.swift; sourceTree = "<group>"; };
+		CFD300000000000000000003 /* DeltaRedesignLogic.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeltaRedesignLogic.swift; sourceTree = "<group>"; };
+		CFD300000000000000000005 /* DeltaOverviewCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeltaOverviewCard.swift; sourceTree = "<group>"; };
+		CFD300000000000000000007 /* DeltaTrendChartCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeltaTrendChartCard.swift; sourceTree = "<group>"; };
+		CFD300000000000000000009 /* DeltaCalendarCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeltaCalendarCard.swift; sourceTree = "<group>"; };
 		CF040000000000000000000B /* DeltaMonthSessionList.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeltaMonthSessionList.swift; sourceTree = "<group>"; };
 		CF040000000000000000000D /* DeltaDaySummaryCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeltaDaySummaryCard.swift; sourceTree = "<group>"; };
 		CF040000000000000000000F /* DeltaDayBreakdownCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeltaDayBreakdownCard.swift; sourceTree = "<group>"; };
@@ -815,7 +815,7 @@
 		6725EAFD2A243E5A00C1829A /* Delta */ = {
 			isa = PBXGroup;
 			children = (
-				CF0400000000000000000100 /* Redesign */,
+				CFD300000000000000000100 /* Redesign */,
 				6725EB022A24402600C1829A /* Charts */,
 				6725EAFE2A24400F00C1829A /* DeltaListView.swift */,
 				6725EB002A24401900C1829A /* DeltaDetailView.swift */,
@@ -825,13 +825,13 @@
 			path = Delta;
 			sourceTree = "<group>";
 		};
-		CF0400000000000000000100 /* Redesign */ = {
+		CFD300000000000000000100 /* Redesign */ = {
 			isa = PBXGroup;
 			children = (
-				CF0400000000000000000003 /* DeltaRedesignLogic.swift */,
-				CF0400000000000000000005 /* DeltaOverviewCard.swift */,
-				CF0400000000000000000007 /* DeltaTrendChartCard.swift */,
-				CF0400000000000000000009 /* DeltaCalendarCard.swift */,
+				CFD300000000000000000003 /* DeltaRedesignLogic.swift */,
+				CFD300000000000000000005 /* DeltaOverviewCard.swift */,
+				CFD300000000000000000007 /* DeltaTrendChartCard.swift */,
+				CFD300000000000000000009 /* DeltaCalendarCard.swift */,
 				CF040000000000000000000B /* DeltaMonthSessionList.swift */,
 				CF040000000000000000000D /* DeltaDaySummaryCard.swift */,
 				CF040000000000000000000F /* DeltaDayBreakdownCard.swift */,
@@ -1465,7 +1465,7 @@
 			isa = PBXGroup;
 			children = (
 				CF04E5D620B6D8D807E7AABA /* LeaderboardRedesignTests.swift */,
-				CF0400000000000000000001 /* DeltaRedesignTests.swift */,
+				CFD300000000000000000001 /* DeltaRedesignTests.swift */,
 				CF0300000000000000000001 /* HomeRedesignTests.swift */,
 				CF020000000000000000000A /* SettingsRedesignTests.swift */,
 				CF0B020000000000000000A1 /* MaimaiPreviewStorageTests.swift */,
@@ -1992,13 +1992,13 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				CF0400000000000000000004 /* DeltaRedesignLogic.swift in Sources */,
-				CF0400000000000000000006 /* DeltaOverviewCard.swift in Sources */,
-				CF0400000000000000000008 /* DeltaTrendChartCard.swift in Sources */,
+				CFD300000000000000000004 /* DeltaRedesignLogic.swift in Sources */,
+				CFD300000000000000000006 /* DeltaOverviewCard.swift in Sources */,
+				CFD300000000000000000008 /* DeltaTrendChartCard.swift in Sources */,
 				CF040000000000000000000A /* DeltaCalendarCard.swift in Sources */,
 				CF040000000000000000000C /* DeltaMonthSessionList.swift in Sources */,
 				CF040000000000000000000E /* DeltaDaySummaryCard.swift in Sources */,
-				CF0400000000000000000010 /* DeltaDayBreakdownCard.swift in Sources */,
+				CFD300000000000000000010 /* DeltaDayBreakdownCard.swift in Sources */,
 				CF0300000000000000000004 /* HomeRedesignLogic.swift in Sources */,
 				CF0300000000000000000006 /* HomeAmbientHeaderBackground.swift in Sources */,
 				CF0300000000000000000008 /* HomeDuplicateDXBadge.swift in Sources */,
@@ -2216,7 +2216,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				CF0400000000000000000002 /* DeltaRedesignTests.swift in Sources */,
+				CFD300000000000000000002 /* DeltaRedesignTests.swift in Sources */,
 				CF0300000000000000000002 /* HomeRedesignTests.swift in Sources */,
 				CF04ADCBCCDCD26A31127FA0 /* LeaderboardRedesignTests.swift in Sources */,
 				CF020000000000000000000B /* SettingsRedesignTests.swift in Sources */,
