@@ -39,6 +39,8 @@ enum GlobalLeaderboardFailure {
 final class GlobalLeaderboardModel {
     typealias PageFetcher = @MainActor (GlobalLeaderboardKind, ClosedRange<Int>) async throws -> [GlobalLeaderboardRow]
 
+    /// Set once the first "my rank" refresh has finished, so the bar does not flash "暂无排名".
+    var ranksLoaded = false
     private(set) var boards: [GlobalLeaderboardKind: GlobalLeaderboardBoardState] = [:]
 
     @ObservationIgnored private let fetchPage: PageFetcher

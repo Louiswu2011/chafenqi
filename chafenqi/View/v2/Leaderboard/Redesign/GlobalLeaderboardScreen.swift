@@ -26,7 +26,6 @@ struct GlobalLeaderboardScreen: View {
     @State private var isSelfRowVisible = false
     @State private var isPulsingSelfRow = false
     @State private var pulseTask: Task<Void, Never>?
-    @State private var ranksLoaded = false
 
     init(user: CFQNUser, initialTab: Int, onGoToUpdater: (() -> Void)? = nil) {
         self.user = user
@@ -81,7 +80,7 @@ struct GlobalLeaderboardScreen: View {
         .sensoryFeedback(.selection, trigger: kind)
         .task {
             await GlobalLeaderboardRankRefresher.refresh(user: user)
-            ranksLoaded = true
+            model.ranksLoaded = true
         }
         .task(id: kind) {
             await model.loadFirstPage(kind)
@@ -225,7 +224,7 @@ struct GlobalLeaderboardScreen: View {
         if case .onBoard = state {
             return isSelfRowVisible ? nil : state
         }
-        return ranksLoaded ? state : nil
+        return model.ranksLoaded ? state : nil
     }
 
     private var selfDisplayName: String {
