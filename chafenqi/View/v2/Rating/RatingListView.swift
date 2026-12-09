@@ -2,197 +2,258 @@
 //  RatingListView.swift
 //  chafenqi
 //
-//  Created by 刘易斯 on 2023/5/9.
+//  Rating analysis page: summary card, sticky tab picker, B table list / grid, candidates, push mode.
 //
 
 import SwiftUI
 
 struct RatingListView: View {
     @ObservedObject var user: CFQNUser
-    
-    @State private var image: UIImage? = nil
-    @State private var doneLoading: Bool = false
-    
+
+    @State private var tab: RatingTab = .old
+    @State private var isBoost = false
+    @State private var display: RatingDisplayMode = .list
+    @State private var isShareSheetPresented = false
+    @State private var pageData: RatingPageData?
+    @State private var isHeaderStuck = false
+
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private static let segmentID = "rating-segment"
+    private static let scrollSpace = "rating-scroll"
+
+    private var isMaimai: Bool { user.currentMode == 1 }
+    private var theme: SongGameTheme { SongGameTheme(isMaimai: isMaimai) }
+
+    /// Re-derives the page when the game or the latest upload changes.
+    private struct DataKey: Hashable {
+        let isMaimai: Bool
+        let timestamp: Int
+    }
+
+    private var dataKey: DataKey {
+        DataKey(
+            isMaimai: isMaimai,
+            timestamp: isMaimai ? (user.maimai.info.last?.timestamp ?? 0) : (user.chunithm.info.last?.timestamp ?? 0)
+        )
+    }
+
     var body: some View {
-        ScrollView {
-            if (user.currentMode == 0 && user.chunithm.isNotEmpty) {
-                ChunithmRatingListView(user: user)
-                    .padding()
-            } else if (user.currentMode == 1 && user.maimai.isNotEmpty) {
-                MaimaiRatingListView(user: user)
-                    .padding()
+        content
+            .background(Color(.systemGroupedBackground))
+            .navigationTitle("Rating 分析")
+            .navigationBarTitleDisplayMode(.large)
+            .toolbar { toolbarContent }
+            .task(id: dataKey) {
+                pageData = RatingPageData.make(user: user)
             }
-        }
-        .navigationTitle("Rating列表")
-        .navigationBarTitleDisplayMode(.large)
-        .toolbar {
-            ToolbarItem(placement: .navigationBarTrailing) {
-                NavigationLink {
-                    RatingShareView(type: user.currentMode == 0 ? "b30" : "b50", user: user)
-                } label: {
-                    // Image(systemName: "square.and.arrow.up")
-                    Text("生成分表")
-                }
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        if let data = pageData {
+            if data.isEmpty {
+                ContentUnavailableView(
+                    "暂无 Rating 数据",
+                    systemImage: "chart.bar.xaxis",
+                    description: Text("完成一次传分后，这里会列出计入 Rating 的全部曲目。")
+                )
+            } else {
+                scrollContent(data)
             }
+        } else {
+            Color.clear
         }
     }
-}
 
-struct MaimaiRatingListView: View {
-    @ObservedObject var user: CFQNUser
-    
-    @State var pastFold = false
-    @State var currentFold = false
-    
-    var body: some View {
-        VStack {
-            HStack {
-                Text(verbatim: "\(user.maimai.custom.rawRating)")
-                    .font(.system(size: 30))
-                    .bold()
-                Spacer()
-                Text(verbatim: "Past \(user.maimai.custom.pastRating) / New \(user.maimai.custom.currentRating)")
-            }
-            .padding(.bottom)
-            
-            HStack {
-                Text("旧曲 B35")
-                    .font(.system(size: 20))
-                    .bold()
-                Spacer()
-                Button {
-                    withAnimation(.easeInOut(duration: 0.2)) {
-                        pastFold.toggle()
-                    }
-                } label: {
-                    Text(pastFold ? "展开" : "收起")
-                }
-            }
-            .padding(.bottom)
-            
-            if (!pastFold) {
-                LazyVStack(spacing: 15) {
-                    ForEach(Array(user.maimai.custom.pastSlice.enumerated()), id: \.offset) { index, entry in
-                        NavigationLink {
-                            SongDetailView(user: user, maiSong: entry.associatedSong!)
-                        } label: {
-                            MaimaiRatingBannerView(user: user, index: index + 1, entry: entry)
+    // MARK: - Scroll content
+
+    private func scrollContent(_ data: RatingPageData) -> some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(spacing: 0, pinnedViews: [.sectionHeaders]) {
+                    RatingSummaryCard(data: data, isBoost: isBoost) { target in
+                        tab = target
+                        withAnimation(reduceMotion ? nil : .smooth) {
+                            proxy.scrollTo(Self.segmentID, anchor: .top)
                         }
-                        .buttonStyle(.plain)
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.top, 4)
+
+                    Section {
+                        listArea(data)
+                            .padding(.horizontal, 16)
+                            .padding(.top, 12)
+                            .padding(.bottom, 24)
+                    } header: {
+                        segmentHeader(data)
                     }
                 }
             }
-            
-            HStack {
-                Text("新曲 B15")
-                    .font(.system(size: 20))
-                    .bold()
-                Spacer()
-                Button {
-                    withAnimation(.easeInOut(duration: 0.2)) {
-                        currentFold.toggle()
-                    }
-                } label: {
-                    Text(currentFold ? "展开" : "收起")
-                }
-            }
-            .padding(.bottom)
-            
-            if (!currentFold) {
-                LazyVStack(spacing: 15) {
-                    ForEach(Array(user.maimai.custom.currentSlice.enumerated()), id: \.offset) { index, entry in
-                        NavigationLink {
-                            SongDetailView(user: user, maiSong: entry.associatedSong!)
-                        } label: {
-                            MaimaiRatingBannerView(user: user, index: index + 1, entry: entry)
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-            }
+            .coordinateSpace(name: Self.scrollSpace)
         }
     }
-}
 
-struct ChunithmRatingListView: View {
-    @ObservedObject var user: CFQNUser
-    
-    @State var bestFold = false
-    @State var newFold = false
-    
-    var body: some View {
-        VStack {
-            HStack(alignment: .bottom) {
-                Text("\(user.chunithm.info.last?.rating ?? 0, specifier: "%.2f")")
-                    .font(.system(size: 30))
-                    .bold()
-                Spacer()
-                Text("Best \(user.chunithm.custom.b30, specifier: "%.2f") / New \(user.chunithm.custom.n20, specifier: "%.2f")")
-                    .font(.system(size: 20))
+    private func segmentHeader(_ data: RatingPageData) -> some View {
+        Picker("分段", selection: $tab) {
+            Text("旧曲 \(data.old.short)").tag(RatingTab.old)
+            Text("新曲 \(data.new.short)").tag(RatingTab.new)
+            Text("候补").tag(RatingTab.candidates)
+        }
+        .pickerStyle(.segmented)
+        .sensoryFeedback(.selection, trigger: tab)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 8)
+        .padding(.top, 8)
+        .background {
+            if isHeaderStuck {
+                Rectangle().fill(.bar).overlay(alignment: .bottom) { Divider() }
+                    .ignoresSafeArea(edges: .top)
             }
-            .padding(.bottom)
-            
-            HStack {
-                Text("旧曲成绩 B30")
-                    .font(.system(size: 20))
-                    .bold()
-                Spacer()
-                Button {
-                    withAnimation(.easeInOut(duration: 0.2)) {
-                        bestFold.toggle()
-                    }
-                } label: {
-                    Text(bestFold ? "展开" : "收起")
+        }
+        .onGeometryChange(for: Bool.self) { proxy in
+            proxy.frame(in: .named(Self.scrollSpace)).minY <= proxy.safeAreaInsets.top + 0.5
+        } action: { isHeaderStuck = $0 }
+        .id(Self.segmentID)
+    }
+
+    // MARK: - List area
+
+    @ViewBuilder
+    private func listArea(_ data: RatingPageData) -> some View {
+        switch tab {
+        case .old:
+            tableArea(data.old, emptyHint: "游玩旧曲并传分后会出现在这里。", isMaimai: data.isMaimai)
+        case .new:
+            tableArea(data.new, emptyHint: "游玩当前版本新曲并传分后会出现在这里。", isMaimai: data.isMaimai)
+        case .candidates:
+            candidateArea(data)
+        }
+    }
+
+    @ViewBuilder
+    private func tableArea(_ group: RatingGroup, emptyHint: LocalizedStringKey, isMaimai: Bool) -> some View {
+        if group.rows.isEmpty {
+            ContentUnavailableView {
+                Text("\(group.name) 暂无成绩")
+            } description: {
+                Text(emptyHint)
+            }
+        } else {
+            let rows = orderedRows(group)
+            card {
+                if display == .list {
+                    rowStack(rows, isMaimai: isMaimai, showsTip: isBoost) { $0.rank == group.cap && group.isFull }
+                } else {
+                    RatingGridView(
+                        user: user, rows: rows, isMaimai: isMaimai,
+                        showsScore: display == .gridScore, dimsCapped: isBoost
+                    )
                 }
             }
-            .padding(.bottom)
-            
-            if(!bestFold) {
-                LazyVStack(spacing: 15) {
-                    ForEach(Array(user.chunithm.rating.best.enumerated()), id: \.offset) { index, entry in
-                        NavigationLink {
-                            SongDetailView(user: user, chuSong: entry.associatedBestEntry!.associatedSong!)
-                        } label: {
-                            ChunithmRatingBannerView(user: user, index: index + 1, entry: entry)
+            .animation(reduceMotion ? nil : .smooth(duration: 0.35), value: isBoost)
+        }
+    }
+
+    private func candidateArea(_ data: RatingPageData) -> some View {
+        let groups = [data.old, data.new].filter { !$0.candidates.isEmpty }
+        return Group {
+            if groups.isEmpty {
+                ContentUnavailableView("暂无候补", systemImage: "tray")
+            } else {
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(groups, id: \.name) { group in
+                        Text("\(group.name)+")
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                            .padding(.horizontal, 4)
+                            .padding(.top, group.name == groups.first?.name ? 4 : 16)
+                            .padding(.bottom, 8)
+                            .accessibilityAddTraits(.isHeader)
+                        card {
+                            rowStack(group.candidates, isMaimai: data.isMaimai, showsTip: true) { _ in false }
                         }
-                        .buttonStyle(.plain)
-                    }
-                }
-            }
-            
-            HStack {
-                Text("新曲成绩 N20")
-                    .font(.system(size: 20))
-                    .bold()
-                Spacer()
-                Button {
-                    withAnimation(.easeInOut(duration: 0.2)) {
-                        newFold.toggle()
-                    }
-                } label: {
-                    Text(newFold ? "展开" : "收起")
-                }
-            }
-            .padding(.bottom)
-            
-            if(!newFold) {
-                LazyVStack(spacing: 15) {
-                    ForEach(Array(user.chunithm.rating.new.enumerated()), id: \.offset) { index, entry in
-                        NavigationLink {
-                            SongDetailView(user: user, chuSong: entry.associatedBestEntry!.associatedSong!)
-                        } label: {
-                            ChunithmRatingBannerView(user: user, index: index + 1, entry: entry)
-                        }
-                        .buttonStyle(.plain)
                     }
                 }
             }
         }
     }
+
+    private func orderedRows(_ group: RatingGroup) -> [RatingRowModel] {
+        guard isBoost else { return group.rows }
+        let order = RatingAnalysisLogic.boostOrder(gains: group.rows.map { $0.tip?.gain })
+        return order.map { group.rows[$0] }
+    }
+
+    private func rowStack(
+        _ rows: [RatingRowModel], isMaimai: Bool, showsTip: Bool, isFloor: @escaping (RatingRowModel) -> Bool
+    ) -> some View {
+        VStack(spacing: 0) {
+            ForEach(rows) { row in
+                if row.id != rows.first?.id {
+                    Divider().padding(.leading, 102)
+                }
+                RatingSongLink(user: user, row: row) {
+                    RatingRowView(row: row, isMaimai: isMaimai, showsTip: showsTip, isFloor: isFloor(row))
+                }
+            }
+        }
+    }
+
+    private func card<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        content()
+            .frame(maxWidth: .infinity)
+            .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 20, style: .continuous))
+    }
+
+    // MARK: - Toolbar
+
+    @ToolbarContentBuilder
+    private var toolbarContent: some ToolbarContent {
+        ToolbarItemGroup(placement: .topBarTrailing) {
+            let noData = pageData?.isEmpty ?? true
+
+            Button {
+                isBoost.toggle()
+            } label: {
+                Image(systemName: "chart.line.uptrend.xyaxis")
+                    .foregroundStyle(isBoost ? Color.white : Color.accentColor)
+                    .padding(4)
+                    .background {
+                        if isBoost {
+                            Circle().fill(theme.primaryColor(for: colorScheme))
+                        }
+                    }
+            }
+            .accessibilityLabel("推分模式")
+            .accessibilityAddTraits(isBoost ? .isSelected : [])
+            .sensoryFeedback(.selection, trigger: isBoost)
+            .disabled(noData || tab == .candidates)
+
+            Menu {
+                Picker("显示方式", selection: $display) {
+                    Text("列表").tag(RatingDisplayMode.list)
+                    Text("网格 · 单曲 Rating").tag(RatingDisplayMode.gridRating)
+                    Text(isMaimai ? "网格 · 达成率" : "网格 · 分数").tag(RatingDisplayMode.gridScore)
+                }
+            } label: {
+                Image(systemName: display == .list ? "list.bullet" : "square.grid.2x2")
+            }
+            .accessibilityLabel("显示方式")
+            .disabled(noData || tab == .candidates)
+
+            Button("生成分表图", systemImage: "square.and.arrow.up") {
+                isShareSheetPresented = true
+            }
+            .disabled(noData)
+        }
+    }
 }
 
-struct RatingListView_Previews: PreviewProvider {
-    static var previews: some View {
+#Preview {
+    NavigationStack {
         RatingListView(user: CFQNUser())
     }
 }

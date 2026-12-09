@@ -224,4 +224,106 @@ struct RatingRedesignTests {
         let best = [Self.makeChuBest(musicId: 2, song: Self.makeChuSong(musicId: 2))]
         #expect(RatingAnalysisLogic.chunithmNewCandidates(best: best, new: []).isEmpty)
     }
+
+    // MARK: - Task 2: row models
+
+    private static func makeRow(rating: Double, gain: Double?, rank: Int = 1) -> RatingRowModel {
+        RatingRowModel(
+            id: "row-\(rank)", rank: rank, title: "T", isDX: false, levelIndex: 3, constant: 14.0,
+            ratingValue: rating, ratingText: "\(Int(rating))", scoreText: "", gridScoreText: "",
+            judgeBadge: nil, syncBadge: nil,
+            tip: gain.map { RatingGainTip(grade: "SSS+", gain: $0) },
+            coverURL: nil, maiSong: nil, chuSong: nil
+        )
+    }
+
+    @Test func maimaiRowFields() {
+        let song = Self.makeMaiSong(musicId: 10, title: "Hello", constants: [0, 0, 0, 14.9, 0])
+        let entry = Self.makeMaiBest(musicId: 10, type: "dx", achievements: 100.5619, judge: "fcp", sync: "fsp", song: song)
+        let row = RatingRowBuilder.maimai(entry, rank: 1, context: .table)
+        #expect(row.isDX)
+        #expect(row.title == "Hello")
+        #expect(row.judgeBadge == "FC+")
+        #expect(row.syncBadge == "FS+")
+        #expect(row.scoreText == "100.5619%")
+        #expect(row.gridScoreText == "100.5619")
+        #expect(row.ratingText == "335")
+        #expect(row.maiSong != nil)
+        #expect(row.coverURL != nil)
+    }
+
+    @Test func maimaiRowWithoutSong() {
+        let entry = Self.makeMaiBest(musicId: 11, achievements: 99.0, song: nil)
+        let row = RatingRowBuilder.maimai(entry, rank: 3, context: .table)
+        #expect(row.title == "")
+        #expect(row.ratingText == "0")
+        #expect(row.maiSong == nil)
+        #expect(row.coverURL == nil)
+        #expect(row.tip == nil)
+    }
+
+    @Test func chunithmRowFields() {
+        let song = Self.makeChuSong(musicId: 20, masterConstant: 14.7)
+        let best = Self.makeChuBest(musicId: 20, score: 1_004_870, judge: "alljustice", chain: "fullchain", song: song)
+        let row = RatingRowBuilder.chunithm(Self.makeChuRating(index: 0, best: best), rank: 2, context: .table)
+        #expect(row.scoreText == "1,004,870")
+        #expect(row.gridScoreText == "1,004,870")
+        #expect(row.judgeBadge == "AJ")
+        #expect(row.syncBadge == "F.CHAIN")
+        #expect(row.ratingText == "16.18")
+        #expect(row.chuSong != nil)
+    }
+
+    @Test func chunithmRowWithoutSong() {
+        let best = Self.makeChuBest(musicId: 21, song: nil)
+        let row = RatingRowBuilder.chunithm(Self.makeChuRating(index: 0, best: best), rank: 1, context: .table)
+        #expect(row.title == "")
+        #expect(row.ratingText == "0.00")
+        #expect(row.chuSong == nil)
+    }
+
+    @Test func chunithmBestEntryRow() {
+        let song = Self.makeChuSong(musicId: 22, masterConstant: 14.7)
+        let best = Self.makeChuBest(musicId: 22, score: 1_004_870, song: song)
+        let row = RatingRowBuilder.chunithm(best: best, rank: 31, context: .candidate(floor: 16.19))
+        #expect(row.rank == 31)
+        #expect(row.tip == RatingGainTip(grade: "SS+", gain: 0.01))
+    }
+
+    @Test func candidateContextUsesEntryTip() {
+        let song = Self.makeMaiSong(musicId: 12, constants: [0, 0, 0, 13.9, 0])
+        let entry = Self.makeMaiBest(musicId: 12, achievements: 99.6258, song: song)
+        let row = RatingRowBuilder.maimai(entry, rank: 36, context: .candidate(floor: 293))
+        #expect(row.tip == RatingGainTip(grade: "SSS", gain: 7))
+    }
+
+    @Test func tableContextUsesNextGain() {
+        let song = Self.makeMaiSong(musicId: 13, constants: [0, 0, 0, 14.8, 0])
+        let entry = Self.makeMaiBest(musicId: 13, achievements: 100.1158, song: song)
+        let row = RatingRowBuilder.maimai(entry, rank: 1, context: .table)
+        #expect(row.tip == RatingGainTip(grade: "SSS+", gain: 13))
+    }
+
+    @Test func groupFloorAndPotential() {
+        let group = RatingGroup(
+            name: "旧曲 B35", short: "B35", cap: 3,
+            rows: [
+                Self.makeRow(rating: 320, gain: 13, rank: 1),
+                Self.makeRow(rating: 310, gain: nil, rank: 2),
+                Self.makeRow(rating: 300, gain: 5, rank: 3),
+            ],
+            candidates: []
+        )
+        #expect(group.floor == 300)
+        #expect(group.sum == 930)
+        #expect(group.potential == 18)
+        #expect(group.isFull)
+    }
+
+    @Test func emptyGroupHasNoFloor() {
+        let group = RatingGroup(name: "新曲 N20", short: "N20", cap: 20, rows: [], candidates: [])
+        #expect(group.floor == nil)
+        #expect(group.sum == 0)
+        #expect(!group.isFull)
+    }
 }
