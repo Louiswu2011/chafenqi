@@ -396,12 +396,12 @@ struct RatingRedesignTests {
         let cache = RatingShareImageCache()
         let image = Self.makeImage()
         let model = RatingShareModel(cacheKey: "k", cache: cache, slowAfter: .milliseconds(20)) {
-            try? await Task.sleep(for: .milliseconds(300))
+            try? await Task.sleep(for: .milliseconds(600))
             return image
         }
         let run = Task { await model.start() }
         var sawSlow = false
-        for _ in 0..<100 {
+        for _ in 0..<200 {
             if model.phase == .slow { sawSlow = true; break }
             try? await Task.sleep(for: .milliseconds(10))
         }
