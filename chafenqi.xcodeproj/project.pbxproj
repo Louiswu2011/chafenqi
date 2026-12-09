@@ -7,6 +7,8 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		CF0400000000000000000005 /* RatingRedesignTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF0400000000000000000004 /* RatingRedesignTests.swift */; };
+		CF0400000000000000000003 /* RatingAnalysisLogic.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF0400000000000000000002 /* RatingAnalysisLogic.swift */; };
 		CF0A0001B2AD054EC15C4F97 /* MaimaiSkinTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF0A000164AF1CB59C804437 /* MaimaiSkinTests.swift */; };
 		CF0A00015FF8EF9CE0F94207 /* MaimaiSkinZip.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF0A0001E0512AA85C15403D /* MaimaiSkinZip.swift */; };
 		CF7BA1000000000000000003 /* CFQNUserServices.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF7AA1000000000000000003 /* CFQNUserServices.swift */; };
@@ -390,6 +392,8 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		CF0400000000000000000004 /* RatingRedesignTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RatingRedesignTests.swift; sourceTree = "<group>"; };
+		CF0400000000000000000002 /* RatingAnalysisLogic.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RatingAnalysisLogic.swift; sourceTree = "<group>"; };
 		CF0A000164AF1CB59C804437 /* MaimaiSkinTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MaimaiSkinTests.swift; sourceTree = "<group>"; };
 		CF0A0001E0512AA85C15403D /* MaimaiSkinZip.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MaimaiSkinZip.swift; sourceTree = "<group>"; };
 		CF7AA1000000000000000003 /* CFQNUserServices.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CFQNUserServices.swift; sourceTree = "<group>"; };
@@ -954,10 +958,20 @@
 			path = Info;
 			sourceTree = "<group>";
 		};
+		CF0400000000000000000001 /* Redesign */ = {
+			isa = PBXGroup;
+			children = (
+				CF0400000000000000000002 /* RatingAnalysisLogic.swift */,
+				/* RatingRedesignChildren */
+			);
+			path = Redesign;
+			sourceTree = "<group>";
+		};
 		BF45B1D32A096DB60076E437 /* Rating */ = {
 			isa = PBXGroup;
 			children = (
 				BF45B1D42A096DC00076E437 /* RatingListView.swift */,
+				CF0400000000000000000001 /* Redesign */,
 				BF45B1D62A096E800076E437 /* RatingBannerView.swift */,
 				676317592A2F111400693E4B /* RatingShortLook.swift */,
 				BF487F192CAA4B92003C0952 /* RatingShareView.swift */,
@@ -1407,6 +1421,7 @@
 				CF00D0000000000000000001 /* SongDetailRedesignTests.swift */,
 				CF00E0000000000000000001 /* RecentPlayRedesignTests.swift */,
 				CF00F0000000000000000003 /* SongListRedesignTests.swift */,
+				CF0400000000000000000004 /* RatingRedesignTests.swift */,
 				CF0100000000000000000001 /* UpdaterRedesignTests.swift */,
 				CF0100000000000000000011 /* UpdaterAuxTests.swift */,
 			);
@@ -1922,6 +1937,7 @@
 				CF00E0000000000000000006 /* RecentJudgeCards.swift in Sources */,
 				CF00E0000000000000000008 /* RecentShareCardView.swift in Sources */,
 				CF00F0000000000000000002 /* SongListLogic.swift in Sources */,
+				CF0400000000000000000003 /* RatingAnalysisLogic.swift in Sources */,
 				CF00D0000000000000000006 /* CoverAmbientHeaderBackground.swift in Sources */,
 				CF00D0000000000000000008 /* SongRedesignBadges.swift in Sources */,
 				CF00D0000000000000000010 /* SongScoreTrendChartView.swift in Sources */,
@@ -2135,6 +2151,7 @@
 				CF00D0000000000000000002 /* SongDetailRedesignTests.swift in Sources */,
 				CF00E0000000000000000002 /* RecentPlayRedesignTests.swift in Sources */,
 				CF00F0000000000000000004 /* SongListRedesignTests.swift in Sources */,
+				CF0400000000000000000005 /* RatingRedesignTests.swift in Sources */,
 				CF0100000000000000000002 /* UpdaterRedesignTests.swift in Sources */,
 				CF0100000000000000000012 /* UpdaterAuxTests.swift in Sources */,
 			);
