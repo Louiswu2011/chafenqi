@@ -9,8 +9,13 @@ import SwiftUI
 
 struct HomeLeaderboard: View {
     @ObservedObject var user: CFQNUser
+    var onSwitchTab: ((RootTab) -> Void)? = nil
 
     @State private var isLoading = false
+
+    private var goToUpdater: (() -> Void)? {
+        onSwitchTab.map { callback in { callback(.updater) } }
+    }
 
     private var isMaimai: Bool {
         user.currentMode == 1
@@ -56,13 +61,13 @@ struct HomeLeaderboard: View {
                 }
             } else {
                 HomeSectionHeader(title: "排行榜", isMaimai: isMaimai) {
-                    LeaderboardView(user: user)
+                    LeaderboardView(user: user, onGoToUpdater: goToUpdater)
                 }
 
                 if isLoading && currentItems.allSatisfy({ !$0.hasEntry }) {
                     HomeLeaderboardSkeletonCard()
                 } else {
-                    HomeLeaderboardGridCard(user: user, items: currentItems)
+                    HomeLeaderboardGridCard(user: user, items: currentItems, onGoToUpdater: goToUpdater)
                 }
             }
         }
@@ -97,15 +102,16 @@ struct HomeLeaderboard: View {
 private struct HomeLeaderboardGridCard: View {
     @ObservedObject var user: CFQNUser
     let items: [HomeLeaderboardItem]
+    var onGoToUpdater: (() -> Void)? = nil
 
     var body: some View {
         if items.count >= 4 {
             VStack(spacing: 0) {
                 HStack(spacing: 0) {
-                    HomeLeaderboardQuadrant(user: user, item: items[0])
+                    HomeLeaderboardQuadrant(user: user, onGoToUpdater: onGoToUpdater, item: items[0])
                     Color(.separator)
                         .frame(width: 0.5)
-                    HomeLeaderboardQuadrant(user: user, item: items[1])
+                    HomeLeaderboardQuadrant(user: user, onGoToUpdater: onGoToUpdater, item: items[1])
                 }
                 .fixedSize(horizontal: false, vertical: true)
 
@@ -113,10 +119,10 @@ private struct HomeLeaderboardGridCard: View {
                     .frame(height: 0.5)
 
                 HStack(spacing: 0) {
-                    HomeLeaderboardQuadrant(user: user, item: items[2])
+                    HomeLeaderboardQuadrant(user: user, onGoToUpdater: onGoToUpdater, item: items[2])
                     Color(.separator)
                         .frame(width: 0.5)
-                    HomeLeaderboardQuadrant(user: user, item: items[3])
+                    HomeLeaderboardQuadrant(user: user, onGoToUpdater: onGoToUpdater, item: items[3])
                 }
                 .fixedSize(horizontal: false, vertical: true)
             }
@@ -130,11 +136,12 @@ private struct HomeLeaderboardGridCard: View {
 
 private struct HomeLeaderboardQuadrant: View {
     @ObservedObject var user: CFQNUser
+    var onGoToUpdater: (() -> Void)? = nil
     let item: HomeLeaderboardItem
 
     var body: some View {
         NavigationLink {
-            LeaderboardView(user: user, initialTab: item.initialTab)
+            LeaderboardView(user: user, initialTab: item.initialTab, onGoToUpdater: onGoToUpdater)
         } label: {
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 4) {
