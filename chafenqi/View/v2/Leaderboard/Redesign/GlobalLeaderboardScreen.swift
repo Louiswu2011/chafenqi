@@ -141,14 +141,22 @@ struct GlobalLeaderboardScreen: View {
             }
         case .ready(let rows, let canLoadMore, let isLoadingMore):
             let matches = GlobalLeaderboardSearch.filter(rows: rows, query: query)
-            if matches.isEmpty {
+            switch GlobalLeaderboardCardContent.resolve(rows: rows, query: query) {
+            case .emptyBoard:
+                ContentUnavailableView {
+                    Label("暂无排行数据", systemImage: "trophy")
+                } description: {
+                    Text(kind.emptyBoardDescription)
+                }
+                .padding(.vertical, 24)
+            case .noSearchResult:
                 ContentUnavailableView {
                     Label("没有找到“\(query)”", systemImage: "magnifyingglass")
                 } description: {
                     Text("只在已加载的前 \(rows.count) 名中搜索。清除搜索后可加载更多名次。")
                 }
                 .padding(.vertical, 24)
-            } else {
+            case .list:
                 LazyVStack(spacing: 0) {
                     ForEach(matches, id: \.row.uid) { match in
                         let isSelf = isSelfRow(match.row)

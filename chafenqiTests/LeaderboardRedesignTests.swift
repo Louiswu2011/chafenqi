@@ -332,4 +332,21 @@ struct LeaderboardRedesignTests {
         #expect(GlobalLeaderboardFailure.message(for: URLError(.notConnectedToInternet)) == "网络连接不可用")
         #expect(GlobalLeaderboardFailure.message(for: StubError()) == "boom")
     }
+
+    // MARK: - 9. Card content resolution
+
+    @Test func cardContentDistinguishesEmptyBoardFromEmptySearch() {
+        let row = GlobalLeaderboardRow(uid: 1, displayName: "Alice", value: 3, valueText: "3", rank: 1)
+        #expect(GlobalLeaderboardCardContent.resolve(rows: [], query: "") == .emptyBoard)
+        #expect(GlobalLeaderboardCardContent.resolve(rows: [], query: "ali") == .emptyBoard)
+        #expect(GlobalLeaderboardCardContent.resolve(rows: [row], query: "zzz") == .noSearchResult)
+        #expect(GlobalLeaderboardCardContent.resolve(rows: [row], query: "ali") == .list)
+        #expect(GlobalLeaderboardCardContent.resolve(rows: [row], query: "") == .list)
+    }
+
+    @Test func emptyBoardDescriptionDependsOnSegment() {
+        #expect(GlobalLeaderboardKind.first.emptyBoardDescription == "还没有玩家取得单曲第一")
+        #expect(GlobalLeaderboardKind.rating.emptyBoardDescription == "完成传分后即会出现在排行榜中")
+        #expect(GlobalLeaderboardKind.played.emptyBoardDescription == "完成传分后即会出现在排行榜中")
+    }
 }

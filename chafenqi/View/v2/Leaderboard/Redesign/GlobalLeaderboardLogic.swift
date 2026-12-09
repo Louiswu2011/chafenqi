@@ -44,6 +44,11 @@ enum GlobalLeaderboardKind: Int, CaseIterable, Identifiable, Hashable, Sendable 
         }
     }
 
+    /// Explanation shown when the board itself has no rows.
+    var emptyBoardDescription: String {
+        self == .first ? "还没有玩家取得单曲第一" : "完成传分后即会出现在排行榜中"
+    }
+
     func formatted(_ value: Double, isMaimai: Bool) -> String {
         switch self {
         case .rating:
@@ -291,5 +296,19 @@ enum GlobalLeaderboardSearch {
             guard let range = row.displayName.range(of: trimmed, options: .caseInsensitive) else { return nil }
             return GlobalLeaderboardSearchMatch(row: row, range: range)
         }
+    }
+}
+
+// MARK: - 8. Card content
+
+enum GlobalLeaderboardCardContent: Equatable, Sendable {
+    case list
+    case emptyBoard
+    case noSearchResult
+
+    /// An empty board wins over any query; a search miss only applies when rows exist.
+    static func resolve(rows: [GlobalLeaderboardRow], query: String) -> GlobalLeaderboardCardContent {
+        guard !rows.isEmpty else { return .emptyBoard }
+        return GlobalLeaderboardSearch.filter(rows: rows, query: query).isEmpty ? .noSearchResult : .list
     }
 }
