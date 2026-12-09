@@ -48,6 +48,9 @@ struct RatingListView: View {
             .task(id: dataKey) {
                 pageData = RatingPageData.make(user: user)
             }
+            .sheet(isPresented: $isShareSheetPresented) {
+                RatingShareSheet(user: user)
+            }
     }
 
     @ViewBuilder

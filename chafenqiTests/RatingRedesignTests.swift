@@ -5,6 +5,7 @@
 
 import Foundation
 import Testing
+import UIKit
 @testable import chafenqi
 
 struct RatingRedesignTests {
@@ -325,5 +326,109 @@ struct RatingRedesignTests {
         #expect(group.floor == nil)
         #expect(group.sum == 0)
         #expect(!group.isFull)
+    }
+
+    // MARK: - Task 3: share image cache and model
+
+    private actor CallCounter {
+        private(set) var count = 0
+        func increment() { count += 1 }
+    }
+
+    private static func makeImage() -> UIImage {
+        UIGraphicsImageRenderer(size: CGSize(width: 4, height: 4)).image { context in
+            UIColor.red.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 4, height: 4))
+        }
+    }
+
+    @Test func cacheKeyChangesWithGameAndUpload() {
+        let base = RatingShareImageCache.key(username: "u", isMaimai: true, latestUploadTimestamp: 1)
+        #expect(base == "u|maimai|1")
+        #expect(base != RatingShareImageCache.key(username: "u", isMaimai: false, latestUploadTimestamp: 1))
+        #expect(base != RatingShareImageCache.key(username: "u", isMaimai: true, latestUploadTimestamp: 2))
+        #expect(RatingShareImageCache.key(username: "u", isMaimai: false, latestUploadTimestamp: 1) == "u|chunithm|1")
+    }
+
+    @MainActor
+    @Test func cacheHitSkipsFetch() async {
+        let cache = RatingShareImageCache()
+        cache.store(Self.makeImage(), for: "k")
+        let counter = CallCounter()
+        let model = RatingShareModel(cacheKey: "k", cache: cache) {
+            await counter.increment()
+            return nil
+        }
+        await model.start()
+        guard case .ready = model.phase else {
+            Issue.record("expected ready, got \(model.phase)")
+            return
+        }
+        #expect(model.isFromCache)
+        #expect(await counter.count == 0)
+    }
+
+    @MainActor
+    @Test func failureIsNotCached() async {
+        let cache = RatingShareImageCache()
+        let model = RatingShareModel(cacheKey: "k", cache: cache) { nil }
+        await model.start()
+        #expect(model.phase == .failed)
+        #expect(cache.image(for: "k") == nil)
+    }
+
+    @MainActor
+    @Test func successIsCached() async {
+        let cache = RatingShareImageCache()
+        let image = Self.makeImage()
+        let model = RatingShareModel(cacheKey: "k", cache: cache) { image }
+        await model.start()
+        guard case .ready = model.phase else {
+            Issue.record("expected ready, got \(model.phase)")
+            return
+        }
+        #expect(!model.isFromCache)
+        #expect(cache.image(for: "k") != nil)
+    }
+
+    @MainActor
+    @Test func slowPhaseAppears() async {
+        let cache = RatingShareImageCache()
+        let image = Self.makeImage()
+        let model = RatingShareModel(cacheKey: "k", cache: cache, slowAfter: .milliseconds(20)) {
+            try? await Task.sleep(for: .milliseconds(300))
+            return image
+        }
+        let run = Task { await model.start() }
+        var sawSlow = false
+        for _ in 0..<100 {
+            if model.phase == .slow { sawSlow = true; break }
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        await run.value
+        #expect(sawSlow)
+        guard case .ready = model.phase else {
+            Issue.record("expected ready, got \(model.phase)")
+            return
+        }
+    }
+
+    @MainActor
+    @Test func retryAfterFailure() async {
+        let cache = RatingShareImageCache()
+        let image = Self.makeImage()
+        let counter = CallCounter()
+        let model = RatingShareModel(cacheKey: "k", cache: cache) {
+            await counter.increment()
+            return await counter.count == 1 ? nil : image
+        }
+        await model.start()
+        #expect(model.phase == .failed)
+        await model.start(force: true)
+        guard case .ready = model.phase else {
+            Issue.record("expected ready, got \(model.phase)")
+            return
+        }
+        #expect(cache.image(for: "k") != nil)
     }
 }
