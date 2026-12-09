@@ -281,7 +281,7 @@ struct HomeView: View {
         case "Rating分析":
             HomeRating(user: user)
         case "出勤记录":
-            HomeDelta(user: user)
+            HomeDelta(user: user, onSwitchTab: onSwitchTab)
         case "排行榜":
             HomeLeaderboard(user: user, onSwitchTab: onSwitchTab)
         default:

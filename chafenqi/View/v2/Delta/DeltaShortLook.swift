@@ -14,6 +14,7 @@ struct DeltaShortLook: View {
     @ObservedObject var user: CFQNUser
     let items: [HomeDeltaDayItem]
     let isMaimai: Bool
+    var allSessions: [DeltaSessionItem] = []
 
     @State private var selectedIndex: Int = 0
     @State private var didInitializeSelection = false
@@ -39,7 +40,8 @@ struct DeltaShortLook: View {
             DeltaShortLookHeader(
                 user: user,
                 item: selected,
-                theme: theme
+                theme: theme,
+                allSessions: allSessions
             )
             .padding(EdgeInsets(top: 13, leading: 14, bottom: 11, trailing: 14))
 
@@ -97,6 +99,7 @@ private struct DeltaShortLookHeader: View {
     @ObservedObject var user: CFQNUser
     let item: HomeDeltaDayItem
     let theme: SongGameTheme
+    var allSessions: [DeltaSessionItem] = []
 
     var body: some View {
         HStack(alignment: .center, spacing: 8) {
@@ -133,11 +136,19 @@ private struct DeltaShortLookHeader: View {
 
     @ViewBuilder
     private var detailDestination: some View {
-        switch item.source {
-        case .maimai(let record):
-            DeltaDetailView(user: user, dateString: item.dateText, maiLog: record)
-        case .chunithm(let record):
-            DeltaDetailView(user: user, dateString: item.dateText, chuLog: record)
+        let targetDate: Date = switch item.source {
+        case .maimai(let record): record.date
+        case .chunithm(let record): record.date
+        }
+        if let sessionIndex = allSessions.firstIndex(where: { Calendar.current.isDate($0.date, inSameDayAs: targetDate) }) {
+            DeltaDetailView(user: user, sessions: allSessions, initialIndex: sessionIndex)
+        } else {
+            switch item.source {
+            case .maimai(let record):
+                DeltaDetailView(user: user, dateString: item.dateText, maiLog: record)
+            case .chunithm(let record):
+                DeltaDetailView(user: user, dateString: item.dateText, chuLog: record)
+            }
         }
     }
 

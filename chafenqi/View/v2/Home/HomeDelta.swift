@@ -9,6 +9,7 @@ import SwiftUI
 
 struct HomeDelta: View {
     @ObservedObject var user: CFQNUser
+    var onSwitchTab: ((RootTab) -> Void)? = nil
 
     private var isMaimai: Bool {
         user.currentMode == 1
@@ -28,8 +29,23 @@ struct HomeDelta: View {
         }
     }
 
+    private var allSessions: [DeltaSessionItem] {
+        if isMaimai {
+            return DeltaRedesignLogic.maimaiSessions(
+                from: user.maimai.custom.dayRecords,
+                pricePerTrack: user.maiPricePerTrack
+            )
+        } else {
+            return DeltaRedesignLogic.chunithmSessions(
+                from: user.chunithm.custom.dayRecords,
+                pricePerTrack: user.chuPricePerTrack
+            )
+        }
+    }
+
     var body: some View {
         let currentItems = items
+        let currentSessions = allSessions
 
         VStack(alignment: .leading, spacing: 0) {
             if !user.isPremium {
@@ -49,12 +65,13 @@ struct HomeDelta: View {
                 HomeDeltaEmptyCard()
             } else {
                 HomeSectionHeader(title: "出勤记录", isMaimai: isMaimai) {
-                    DeltaListView(user: user)
+                    DeltaListView(user: user, onSwitchTab: onSwitchTab)
                 }
                 DeltaShortLook(
                     user: user,
                     items: currentItems,
-                    isMaimai: isMaimai
+                    isMaimai: isMaimai,
+                    allSessions: currentSessions
                 )
             }
         }
