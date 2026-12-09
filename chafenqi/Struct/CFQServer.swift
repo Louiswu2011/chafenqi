@@ -355,6 +355,33 @@ struct CFQServer {
                 return nil
             }
         }
+        
+        /// Paged variant of `fetchTotalLeaderboard` for the redesigned leaderboard page.
+        /// `start`/`stop` are inclusive zero-based ranks; transport and decoding errors are thrown.
+        static func fetchTotalLeaderboardPage<T: Decodable>(authToken: String, game: GameType, type: T.Type, start: Int, stop: Int) async throws -> T {
+            let gameName = game == .Chunithm ? "chunithm" : "maimai"
+            let typeString: String
+            switch type {
+            case is ChunithmRatingLeaderboard.Type, is MaimaiRatingLeaderboard.Type:
+                typeString = "rating"
+            case is ChunithmTotalScoreLeaderboard.Type, is MaimaiTotalScoreLeaderboard.Type:
+                typeString = "total-score"
+            case is ChunithmTotalPlayedLeaderboard.Type, is MaimaiTotalPlayedLeaderboard.Type:
+                typeString = "total-played"
+            case is ChunithmFirstLeaderboard.Type, is MaimaiFirstLeaderboard.Type:
+                typeString = "first"
+            default:
+                throw CFQServerError.InvalidParameterError
+            }
+            
+            let path = "api/user/\(gameName)/leaderboard/\(typeString)"
+            let query = [
+                URLQueryItem(name: "start", value: String(start)),
+                URLQueryItem(name: "stop", value: String(stop))
+            ]
+            let (data, _) = try await fetchFromServer(method: "GET", path: path, query: query, token: authToken, shouldThrowByCode: true)
+            return try decoder.decode(T.self, from: data)
+        }
     }
     
     struct Comment {

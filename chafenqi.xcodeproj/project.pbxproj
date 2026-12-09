@@ -7,6 +7,10 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		CF041B52D58AA1E44C169CF2 /* GlobalLeaderboardModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF04DCD9F7FB45F72E106277 /* GlobalLeaderboardModel.swift */; };
+		CF048CB9D2D87E418DEDA4A1 /* GlobalLeaderboardRankRefresher.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF04F1C683E44D5057507A33 /* GlobalLeaderboardRankRefresher.swift */; };
+		CF04A63B49B58906F567FED6 /* GlobalLeaderboardLogic.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF0411862C3CAF82FAF4A912 /* GlobalLeaderboardLogic.swift */; };
+		CF04ADCBCCDCD26A31127FA0 /* LeaderboardRedesignTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF04E5D620B6D8D807E7AABA /* LeaderboardRedesignTests.swift */; };
 		CF0A0001B2AD054EC15C4F97 /* MaimaiSkinTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF0A000164AF1CB59C804437 /* MaimaiSkinTests.swift */; };
 		CF0A00015FF8EF9CE0F94207 /* MaimaiSkinZip.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF0A0001E0512AA85C15403D /* MaimaiSkinZip.swift */; };
 		CF7BA1000000000000000003 /* CFQNUserServices.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF7AA1000000000000000003 /* CFQNUserServices.swift */; };
@@ -390,6 +394,10 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		CF04DCD9F7FB45F72E106277 /* GlobalLeaderboardModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GlobalLeaderboardModel.swift; sourceTree = "<group>"; };
+		CF04F1C683E44D5057507A33 /* GlobalLeaderboardRankRefresher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GlobalLeaderboardRankRefresher.swift; sourceTree = "<group>"; };
+		CF0411862C3CAF82FAF4A912 /* GlobalLeaderboardLogic.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GlobalLeaderboardLogic.swift; sourceTree = "<group>"; };
+		CF04E5D620B6D8D807E7AABA /* LeaderboardRedesignTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LeaderboardRedesignTests.swift; sourceTree = "<group>"; };
 		CF0A000164AF1CB59C804437 /* MaimaiSkinTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MaimaiSkinTests.swift; sourceTree = "<group>"; };
 		CF0A0001E0512AA85C15403D /* MaimaiSkinZip.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MaimaiSkinZip.swift; sourceTree = "<group>"; };
 		CF7AA1000000000000000003 /* CFQNUserServices.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CFQNUserServices.swift; sourceTree = "<group>"; };
@@ -740,6 +748,16 @@
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
+		CF0400000000000000000100 /* Redesign */ = {
+			isa = PBXGroup;
+			children = (
+				CF04DCD9F7FB45F72E106277 /* GlobalLeaderboardModel.swift */,
+				CF04F1C683E44D5057507A33 /* GlobalLeaderboardRankRefresher.swift */,
+				CF0411862C3CAF82FAF4A912 /* GlobalLeaderboardLogic.swift */,
+			);
+			path = Redesign;
+			sourceTree = "<group>";
+		};
 		670269AE2A57DB0800F4BA4A /* Premium */ = {
 			isa = PBXGroup;
 			children = (
@@ -1371,6 +1389,7 @@
 		BFF353D029681F8E001392E5 /* chafenqiTests */ = {
 			isa = PBXGroup;
 			children = (
+				CF04E5D620B6D8D807E7AABA /* LeaderboardRedesignTests.swift */,
 				CF0300000000000000000001 /* HomeRedesignTests.swift */,
 				CF020000000000000000000A /* SettingsRedesignTests.swift */,
 				CF0B020000000000000000A1 /* MaimaiPreviewStorageTests.swift */,
@@ -1480,6 +1499,7 @@
 		BFFB52732C2FEB17006FBA68 /* Leaderboard */ = {
 			isa = PBXGroup;
 			children = (
+				CF0400000000000000000100 /* Redesign */,
 				BFFB52742C2FEB2B006FBA68 /* LeaderboardTabView.swift */,
 				BFFB52762C2FEE63006FBA68 /* LeaderboardView.swift */,
 			);
@@ -2087,6 +2107,9 @@
 				BF533C9829BF093C003409AB /* Comment.swift in Sources */,
 				677004212A20B9E6005BB69A /* RedeemView.swift in Sources */,
 				BFFB52772C2FEE63006FBA68 /* LeaderboardView.swift in Sources */,
+				CF041B52D58AA1E44C169CF2 /* GlobalLeaderboardModel.swift in Sources */,
+				CF048CB9D2D87E418DEDA4A1 /* GlobalLeaderboardRankRefresher.swift in Sources */,
+				CF04A63B49B58906F567FED6 /* GlobalLeaderboardLogic.swift in Sources */,
 				BF26D8B52D2302F40056CFB3 /* TeamMemberSetting.swift in Sources */,
 				BF9CEFBA2992C03500658724 /* TunnelManagerService.swift in Sources */,
 				BFF936D02D1AD2F000679F8A /* TeamLandingPage.swift in Sources */,
@@ -2100,6 +2123,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				CF0300000000000000000002 /* HomeRedesignTests.swift in Sources */,
+				CF04ADCBCCDCD26A31127FA0 /* LeaderboardRedesignTests.swift in Sources */,
 				CF020000000000000000000B /* SettingsRedesignTests.swift in Sources */,
 				CF0B020000000000000000A2 /* MaimaiPreviewStorageTests.swift in Sources */,
 				CF0B010000000000000000A2 /* SettingsBatchBTests.swift in Sources */,
