@@ -1071,12 +1071,32 @@ struct HomeLeaderboardItem: Identifiable, Equatable, Hashable, Sendable {
     let rankText: String
     let valueText: String
 
-    var hasRank: Bool { rank > 0 }
+    /// Server `rank` is zero-based (Redis `ZREVRANK`); a board entry exists when rank or value is non-zero.
+    let hasEntry: Bool
 }
 
 enum HomeLeaderboardCardLogic {
-    static func formatRank(_ rank: Int) -> String {
-        rank > 0 ? "#\(rank)" : "—"
+    /// `rank` is the zero-based server rank; the first place is 0 and is shown as `#1`.
+    static func formatRank(_ rank: Int, hasEntry: Bool) -> String {
+        hasEntry ? "#\(rank + 1)" : "—"
+    }
+
+    private static func item(
+        initialTab: Int,
+        title: String,
+        rank: Int,
+        value: Double,
+        valueText: (() -> String)
+    ) -> HomeLeaderboardItem {
+        let hasEntry = GlobalLeaderboardServerRank(rank: rank, value: value).hasEntry
+        return HomeLeaderboardItem(
+            initialTab: initialTab,
+            title: title,
+            rank: rank,
+            rankText: formatRank(rank, hasEntry: hasEntry),
+            valueText: hasEntry ? valueText() : "—",
+            hasEntry: hasEntry
+        )
     }
 
     static func maimaiItems(
@@ -1086,42 +1106,18 @@ enum HomeLeaderboardCardLogic {
         firstRank: MaimaiFirstRank
     ) -> [HomeLeaderboardItem] {
         [
-            HomeLeaderboardItem(
-                initialTab: 0,
-                title: "Rating 排名",
-                rank: ratingRank.rank,
-                rankText: formatRank(ratingRank.rank),
-                valueText: (ratingRank.rank > 0 || ratingRank.rating > 0)
-                    ? HomeRedesignFormatting.groupedInteger(ratingRank.rating)
-                    : "—"
-            ),
-            HomeLeaderboardItem(
-                initialTab: 1,
-                title: "总达成率",
-                rank: totalScoreRank.rank,
-                rankText: formatRank(totalScoreRank.rank),
-                valueText: (totalScoreRank.rank > 0 || totalScoreRank.totalAchievements > 0)
-                    ? "\(HomeRedesignFormatting.groupedDecimal(totalScoreRank.totalAchievements, fractionDigits: 2))%"
-                    : "—"
-            ),
-            HomeLeaderboardItem(
-                initialTab: 2,
-                title: "游玩曲目数",
-                rank: totalPlayedRank.rank,
-                rankText: formatRank(totalPlayedRank.rank),
-                valueText: (totalPlayedRank.rank > 0 || totalPlayedRank.totalPlayed > 0)
-                    ? "\(HomeRedesignFormatting.groupedInteger(totalPlayedRank.totalPlayed)) 谱"
-                    : "—"
-            ),
-            HomeLeaderboardItem(
-                initialTab: 3,
-                title: "榜一取得数",
-                rank: firstRank.rank,
-                rankText: formatRank(firstRank.rank),
-                valueText: (firstRank.rank > 0 || firstRank.firstCount > 0)
-                    ? "\(HomeRedesignFormatting.groupedInteger(firstRank.firstCount)) 首"
-                    : "—"
-            ),
+            item(initialTab: 0, title: "Rating 排名", rank: ratingRank.rank, value: ratingRank.boardValue) {
+                HomeRedesignFormatting.groupedInteger(ratingRank.rating)
+            },
+            item(initialTab: 1, title: "总达成率", rank: totalScoreRank.rank, value: totalScoreRank.boardValue) {
+                "\(HomeRedesignFormatting.groupedDecimal(totalScoreRank.totalAchievements, fractionDigits: 2))%"
+            },
+            item(initialTab: 2, title: "游玩曲目数", rank: totalPlayedRank.rank, value: totalPlayedRank.boardValue) {
+                "\(HomeRedesignFormatting.groupedInteger(totalPlayedRank.totalPlayed)) 首"
+            },
+            item(initialTab: 3, title: "榜一取得数", rank: firstRank.rank, value: firstRank.boardValue) {
+                "\(HomeRedesignFormatting.groupedInteger(firstRank.firstCount)) 首"
+            },
         ]
     }
 
@@ -1132,42 +1128,18 @@ enum HomeLeaderboardCardLogic {
         firstRank: ChunithmFirstRank
     ) -> [HomeLeaderboardItem] {
         [
-            HomeLeaderboardItem(
-                initialTab: 0,
-                title: "Rating 排名",
-                rank: ratingRank.rank,
-                rankText: formatRank(ratingRank.rank),
-                valueText: (ratingRank.rank > 0 || ratingRank.rating > 0)
-                    ? String(format: "%.2f", ratingRank.rating)
-                    : "—"
-            ),
-            HomeLeaderboardItem(
-                initialTab: 1,
-                title: "总分排名",
-                rank: totalScoreRank.rank,
-                rankText: formatRank(totalScoreRank.rank),
-                valueText: (totalScoreRank.rank > 0 || totalScoreRank.totalScore > 0)
-                    ? HomeRedesignFormatting.groupedInteger(totalScoreRank.totalScore)
-                    : "—"
-            ),
-            HomeLeaderboardItem(
-                initialTab: 2,
-                title: "游玩曲目数",
-                rank: totalPlayedRank.rank,
-                rankText: formatRank(totalPlayedRank.rank),
-                valueText: (totalPlayedRank.rank > 0 || totalPlayedRank.totalPlayed > 0)
-                    ? "\(HomeRedesignFormatting.groupedInteger(totalPlayedRank.totalPlayed)) 谱"
-                    : "—"
-            ),
-            HomeLeaderboardItem(
-                initialTab: 3,
-                title: "榜一取得数",
-                rank: firstRank.rank,
-                rankText: formatRank(firstRank.rank),
-                valueText: (firstRank.rank > 0 || firstRank.firstCount > 0)
-                    ? "\(HomeRedesignFormatting.groupedInteger(firstRank.firstCount)) 首"
-                    : "—"
-            ),
+            item(initialTab: 0, title: "Rating 排名", rank: ratingRank.rank, value: ratingRank.boardValue) {
+                String(format: "%.2f", ratingRank.rating)
+            },
+            item(initialTab: 1, title: "总分排名", rank: totalScoreRank.rank, value: totalScoreRank.boardValue) {
+                HomeRedesignFormatting.groupedInteger(totalScoreRank.totalScore)
+            },
+            item(initialTab: 2, title: "游玩曲目数", rank: totalPlayedRank.rank, value: totalPlayedRank.boardValue) {
+                "\(HomeRedesignFormatting.groupedInteger(totalPlayedRank.totalPlayed)) 首"
+            },
+            item(initialTab: 3, title: "榜一取得数", rank: firstRank.rank, value: firstRank.boardValue) {
+                "\(HomeRedesignFormatting.groupedInteger(firstRank.firstCount)) 首"
+            },
         ]
     }
 }

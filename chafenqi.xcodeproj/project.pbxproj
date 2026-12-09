@@ -16,6 +16,16 @@
 		CF0400000000000000000007 /* RatingAnalysisModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF0400000000000000000006 /* RatingAnalysisModels.swift */; };
 		CF0400000000000000000005 /* RatingRedesignTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF0400000000000000000004 /* RatingRedesignTests.swift */; };
 		CF0400000000000000000003 /* RatingAnalysisLogic.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF0400000000000000000002 /* RatingAnalysisLogic.swift */; };
+		CF046E285CEC37244B1FFE3F /* GlobalLeaderboardScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF049F6A1C4FD9CFF2573640 /* GlobalLeaderboardScreen.swift */; };
+		CF04F2404272C50A0473CA9C /* GlobalLeaderboardFailureView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF04570258055D9DBE10D537 /* GlobalLeaderboardFailureView.swift */; };
+		CF044EF2DE223D35FA7BCDBC /* GlobalLeaderboardSkeletonView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF049470FFC9A6B9907AE402 /* GlobalLeaderboardSkeletonView.swift */; };
+		CF04B9E81D0EAE6313ECC866 /* GlobalLeaderboardSelfBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF046091D18DD783467A25E3 /* GlobalLeaderboardSelfBar.swift */; };
+		CF04C7F14002A6756ECD6F51 /* GlobalLeaderboardRowView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF04EFC0C37F7153B95D4B98 /* GlobalLeaderboardRowView.swift */; };
+		CF04A8D3C537DA3D1625110B /* GlobalLeaderboardRankBadge.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF04B4C1383D0C05CA08794C /* GlobalLeaderboardRankBadge.swift */; };
+		CF041B52D58AA1E44C169CF2 /* GlobalLeaderboardModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF04DCD9F7FB45F72E106277 /* GlobalLeaderboardModel.swift */; };
+		CF048CB9D2D87E418DEDA4A1 /* GlobalLeaderboardRankRefresher.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF04F1C683E44D5057507A33 /* GlobalLeaderboardRankRefresher.swift */; };
+		CF04A63B49B58906F567FED6 /* GlobalLeaderboardLogic.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF0411862C3CAF82FAF4A912 /* GlobalLeaderboardLogic.swift */; };
+		CF04ADCBCCDCD26A31127FA0 /* LeaderboardRedesignTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF04E5D620B6D8D807E7AABA /* LeaderboardRedesignTests.swift */; };
 		CF0A0001B2AD054EC15C4F97 /* MaimaiSkinTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF0A000164AF1CB59C804437 /* MaimaiSkinTests.swift */; };
 		CF0A00015FF8EF9CE0F94207 /* MaimaiSkinZip.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF0A0001E0512AA85C15403D /* MaimaiSkinZip.swift */; };
 		CF7BA1000000000000000003 /* CFQNUserServices.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF7AA1000000000000000003 /* CFQNUserServices.swift */; };
@@ -301,7 +311,6 @@
 		BFFB526E2C2FCA38006FBA68 /* MaimaiLeaderboardEntry.swift in Sources */ = {isa = PBXBuildFile; fileRef = BFFB526D2C2FCA38006FBA68 /* MaimaiLeaderboardEntry.swift */; };
 		BFFB52702C2FCA42006FBA68 /* ChunithmLeaderboardEntry.swift in Sources */ = {isa = PBXBuildFile; fileRef = BFFB526F2C2FCA42006FBA68 /* ChunithmLeaderboardEntry.swift */; };
 		BFFB52722C2FD462006FBA68 /* HomeLeaderboard.swift in Sources */ = {isa = PBXBuildFile; fileRef = BFFB52712C2FD462006FBA68 /* HomeLeaderboard.swift */; };
-		BFFB52752C2FEB2B006FBA68 /* LeaderboardTabView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BFFB52742C2FEB2B006FBA68 /* LeaderboardTabView.swift */; };
 		BFFB52772C2FEE63006FBA68 /* LeaderboardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BFFB52762C2FEE63006FBA68 /* LeaderboardView.swift */; };
 		BFFEEB132A081C96001B15B7 /* UpdaterRootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BFFEEB122A081C96001B15B7 /* UpdaterRootView.swift */; };
 		BFFEEB152A081CC5001B15B7 /* UpdaterView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BFFEEB142A081CC5001B15B7 /* UpdaterView.swift */; };
@@ -406,6 +415,16 @@
 		CF0400000000000000000006 /* RatingAnalysisModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RatingAnalysisModels.swift; sourceTree = "<group>"; };
 		CF0400000000000000000004 /* RatingRedesignTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RatingRedesignTests.swift; sourceTree = "<group>"; };
 		CF0400000000000000000002 /* RatingAnalysisLogic.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RatingAnalysisLogic.swift; sourceTree = "<group>"; };
+		CF049F6A1C4FD9CFF2573640 /* GlobalLeaderboardScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GlobalLeaderboardScreen.swift; sourceTree = "<group>"; };
+		CF04570258055D9DBE10D537 /* GlobalLeaderboardFailureView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GlobalLeaderboardFailureView.swift; sourceTree = "<group>"; };
+		CF049470FFC9A6B9907AE402 /* GlobalLeaderboardSkeletonView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GlobalLeaderboardSkeletonView.swift; sourceTree = "<group>"; };
+		CF046091D18DD783467A25E3 /* GlobalLeaderboardSelfBar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GlobalLeaderboardSelfBar.swift; sourceTree = "<group>"; };
+		CF04EFC0C37F7153B95D4B98 /* GlobalLeaderboardRowView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GlobalLeaderboardRowView.swift; sourceTree = "<group>"; };
+		CF04B4C1383D0C05CA08794C /* GlobalLeaderboardRankBadge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GlobalLeaderboardRankBadge.swift; sourceTree = "<group>"; };
+		CF04DCD9F7FB45F72E106277 /* GlobalLeaderboardModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GlobalLeaderboardModel.swift; sourceTree = "<group>"; };
+		CF04F1C683E44D5057507A33 /* GlobalLeaderboardRankRefresher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GlobalLeaderboardRankRefresher.swift; sourceTree = "<group>"; };
+		CF0411862C3CAF82FAF4A912 /* GlobalLeaderboardLogic.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GlobalLeaderboardLogic.swift; sourceTree = "<group>"; };
+		CF04E5D620B6D8D807E7AABA /* LeaderboardRedesignTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LeaderboardRedesignTests.swift; sourceTree = "<group>"; };
 		CF0A000164AF1CB59C804437 /* MaimaiSkinTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MaimaiSkinTests.swift; sourceTree = "<group>"; };
 		CF0A0001E0512AA85C15403D /* MaimaiSkinZip.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MaimaiSkinZip.swift; sourceTree = "<group>"; };
 		CF7AA1000000000000000003 /* CFQNUserServices.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CFQNUserServices.swift; sourceTree = "<group>"; };
@@ -651,7 +670,6 @@
 		BFFB526D2C2FCA38006FBA68 /* MaimaiLeaderboardEntry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MaimaiLeaderboardEntry.swift; sourceTree = "<group>"; };
 		BFFB526F2C2FCA42006FBA68 /* ChunithmLeaderboardEntry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChunithmLeaderboardEntry.swift; sourceTree = "<group>"; };
 		BFFB52712C2FD462006FBA68 /* HomeLeaderboard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeLeaderboard.swift; sourceTree = "<group>"; };
-		BFFB52742C2FEB2B006FBA68 /* LeaderboardTabView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LeaderboardTabView.swift; sourceTree = "<group>"; };
 		BFFB52762C2FEE63006FBA68 /* LeaderboardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LeaderboardView.swift; sourceTree = "<group>"; };
 		BFFEEB122A081C96001B15B7 /* UpdaterRootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpdaterRootView.swift; sourceTree = "<group>"; };
 		BFFEEB142A081CC5001B15B7 /* UpdaterView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpdaterView.swift; sourceTree = "<group>"; };
@@ -754,6 +772,22 @@
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
+		CF0400000000000000000100 /* Redesign */ = {
+			isa = PBXGroup;
+			children = (
+				CF049F6A1C4FD9CFF2573640 /* GlobalLeaderboardScreen.swift */,
+				CF04570258055D9DBE10D537 /* GlobalLeaderboardFailureView.swift */,
+				CF049470FFC9A6B9907AE402 /* GlobalLeaderboardSkeletonView.swift */,
+				CF046091D18DD783467A25E3 /* GlobalLeaderboardSelfBar.swift */,
+				CF04EFC0C37F7153B95D4B98 /* GlobalLeaderboardRowView.swift */,
+				CF04B4C1383D0C05CA08794C /* GlobalLeaderboardRankBadge.swift */,
+				CF04DCD9F7FB45F72E106277 /* GlobalLeaderboardModel.swift */,
+				CF04F1C683E44D5057507A33 /* GlobalLeaderboardRankRefresher.swift */,
+				CF0411862C3CAF82FAF4A912 /* GlobalLeaderboardLogic.swift */,
+			);
+			path = Redesign;
+			sourceTree = "<group>";
+		};
 		670269AE2A57DB0800F4BA4A /* Premium */ = {
 			isa = PBXGroup;
 			children = (
@@ -1399,6 +1433,7 @@
 		BFF353D029681F8E001392E5 /* chafenqiTests */ = {
 			isa = PBXGroup;
 			children = (
+				CF04E5D620B6D8D807E7AABA /* LeaderboardRedesignTests.swift */,
 				CF0300000000000000000001 /* HomeRedesignTests.swift */,
 				CF020000000000000000000A /* SettingsRedesignTests.swift */,
 				CF0B020000000000000000A1 /* MaimaiPreviewStorageTests.swift */,
@@ -1509,7 +1544,7 @@
 		BFFB52732C2FEB17006FBA68 /* Leaderboard */ = {
 			isa = PBXGroup;
 			children = (
-				BFFB52742C2FEB2B006FBA68 /* LeaderboardTabView.swift */,
+				CF0400000000000000000100 /* Redesign */,
 				BFFB52762C2FEE63006FBA68 /* LeaderboardView.swift */,
 			);
 			path = Leaderboard;
@@ -2002,7 +2037,6 @@
 				BFF936C42D1AC94600679F8A /* TeamPendingMember.swift in Sources */,
 				6786F0BC2A3C637800CE90C2 /* GradeBadgeView.swift in Sources */,
 				67ED31202A5F98F1003907DE /* CustomContextPreview.swift in Sources */,
-				BFFB52752C2FEB2B006FBA68 /* LeaderboardTabView.swift in Sources */,
 				BFF936D22D1AD2FF00679F8A /* TeamInfoPage.swift in Sources */,
 				BFF936BF2D1AC8E000679F8A /* TeamCreatePayload.swift in Sources */,
 				BFF8F51A2D4545AF001AFDD9 /* CFQMusicStat.swift in Sources */,
@@ -2122,6 +2156,15 @@
 				BF533C9829BF093C003409AB /* Comment.swift in Sources */,
 				677004212A20B9E6005BB69A /* RedeemView.swift in Sources */,
 				BFFB52772C2FEE63006FBA68 /* LeaderboardView.swift in Sources */,
+				CF046E285CEC37244B1FFE3F /* GlobalLeaderboardScreen.swift in Sources */,
+				CF04F2404272C50A0473CA9C /* GlobalLeaderboardFailureView.swift in Sources */,
+				CF044EF2DE223D35FA7BCDBC /* GlobalLeaderboardSkeletonView.swift in Sources */,
+				CF04B9E81D0EAE6313ECC866 /* GlobalLeaderboardSelfBar.swift in Sources */,
+				CF04C7F14002A6756ECD6F51 /* GlobalLeaderboardRowView.swift in Sources */,
+				CF04A8D3C537DA3D1625110B /* GlobalLeaderboardRankBadge.swift in Sources */,
+				CF041B52D58AA1E44C169CF2 /* GlobalLeaderboardModel.swift in Sources */,
+				CF048CB9D2D87E418DEDA4A1 /* GlobalLeaderboardRankRefresher.swift in Sources */,
+				CF04A63B49B58906F567FED6 /* GlobalLeaderboardLogic.swift in Sources */,
 				BF26D8B52D2302F40056CFB3 /* TeamMemberSetting.swift in Sources */,
 				BF9CEFBA2992C03500658724 /* TunnelManagerService.swift in Sources */,
 				BFF936D02D1AD2F000679F8A /* TeamLandingPage.swift in Sources */,
@@ -2135,6 +2178,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				CF0300000000000000000002 /* HomeRedesignTests.swift in Sources */,
+				CF04ADCBCCDCD26A31127FA0 /* LeaderboardRedesignTests.swift in Sources */,
 				CF020000000000000000000B /* SettingsRedesignTests.swift in Sources */,
 				CF0B020000000000000000A2 /* MaimaiPreviewStorageTests.swift in Sources */,
 				CF0B010000000000000000A2 /* SettingsBatchBTests.swift in Sources */,

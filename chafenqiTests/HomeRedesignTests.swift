@@ -908,8 +908,8 @@ struct HomeRedesignTests {
         )
         #expect(mai.map(\.initialTab) == [0, 1, 2, 3])
         #expect(mai.map(\.title) == ["Rating 排名", "总达成率", "游玩曲目数", "榜一取得数"])
-        #expect(mai.map(\.rankText) == ["#128", "#342", "#97", "#15"])
-        #expect(mai.map(\.valueText) == ["15,482", "64,812.40%", "642 谱", "3 首"])
+        #expect(mai.map(\.rankText) == ["#129", "#343", "#98", "#16"])
+        #expect(mai.map(\.valueText) == ["15,482", "64,812.40%", "642 首", "3 首"])
 
         let chu = HomeLeaderboardCardLogic.chunithmItems(
             ratingRank: ChunithmRatingRank(uid: 1, username: "u", nickname: "n", rating: 16.48, rank: 86),
@@ -919,8 +919,8 @@ struct HomeRedesignTests {
         )
         #expect(chu.map(\.initialTab) == [0, 1, 2, 3])
         #expect(chu.map(\.title) == ["Rating 排名", "总分排名", "游玩曲目数", "榜一取得数"])
-        #expect(chu.map(\.rankText) == ["#86", "#210", "#64", "#9"])
-        #expect(chu.map(\.valueText) == ["16.48", "546,210,800", "544 谱", "5 首"])
+        #expect(chu.map(\.rankText) == ["#87", "#211", "#65", "#10"])
+        #expect(chu.map(\.valueText) == ["16.48", "546,210,800", "544 首", "5 首"])
 
         let emptyMai = HomeLeaderboardCardLogic.maimaiItems(
             ratingRank: MaimaiRatingRank(),
@@ -930,7 +930,7 @@ struct HomeRedesignTests {
         )
         #expect(emptyMai.map(\.rankText) == ["—", "—", "—", "—"])
         #expect(emptyMai.map(\.valueText) == ["—", "—", "—", "—"])
-        #expect(emptyMai.allSatisfy { $0.hasRank == false })
+        #expect(emptyMai.allSatisfy { $0.hasEntry == false })
 
         let zeroFirstRanked = HomeLeaderboardCardLogic.chunithmItems(
             ratingRank: ChunithmRatingRank(rating: 15.0, rank: 1),
@@ -938,8 +938,33 @@ struct HomeRedesignTests {
             totalPlayedRank: ChunithmTotalPlayedRank(totalPlayed: 1, rank: 1),
             firstRank: ChunithmFirstRank(rank: 100, firstCount: 0)
         )
-        #expect(zeroFirstRanked[3].rankText == "#100")
+        #expect(zeroFirstRanked[3].rankText == "#101")
         #expect(zeroFirstRanked[3].valueText == "0 首")
+    }
+
+    @Test func leaderboardCardTreatsServerRankAsZeroBased() {
+        let mai = HomeLeaderboardCardLogic.maimaiItems(
+            ratingRank: MaimaiRatingRank(rating: 16642, rank: 0),
+            totalScoreRank: MaimaiTotalScoreRank(totalAchievements: 100, rank: 36),
+            totalPlayedRank: MaimaiTotalPlayedRank(),
+            firstRank: MaimaiFirstRank(rank: 0, firstCount: 0)
+        )
+        #expect(mai[0].rankText == "#1")
+        #expect(mai[0].hasEntry)
+        #expect(mai[1].rankText == "#37")
+        #expect(mai[2].rankText == "—")
+        #expect(!mai[2].hasEntry)
+        #expect(mai[3].rankText == "—")
+
+        let chu = HomeLeaderboardCardLogic.chunithmItems(
+            ratingRank: ChunithmRatingRank(rating: 17.0, rank: 0),
+            totalScoreRank: ChunithmTotalScoreRank(),
+            totalPlayedRank: ChunithmTotalPlayedRank(),
+            firstRank: ChunithmFirstRank(rank: 0, firstCount: 2)
+        )
+        #expect(chu[0].rankText == "#1")
+        #expect(chu[3].rankText == "#1")
+        #expect(chu[3].valueText == "2 首")
     }
 
     // MARK: - 8. HomeAttendanceReminderLogic

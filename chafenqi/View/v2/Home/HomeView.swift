@@ -283,7 +283,7 @@ struct HomeView: View {
         case "出勤记录":
             HomeDelta(user: user)
         case "排行榜":
-            HomeLeaderboard(user: user)
+            HomeLeaderboard(user: user, onSwitchTab: onSwitchTab)
         default:
             EmptyView()
         }
