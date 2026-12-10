@@ -22,7 +22,6 @@ struct LoginView: View {
     @State private var showRegister = false
     @State private var ambientPhase: LoginAmbientPhase = .idle
     @State private var contentHidden = false
-    @State private var handoffTask: Task<Void, Never>?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @FocusState private var focus: LoginField?
 
@@ -156,13 +155,17 @@ struct LoginView: View {
         }
         let account = username
         let user = user
-        handoffTask = Task { @MainActor in
+        // Unstructured on purpose: it must outlive this view being pushed off-screen (see onDisappear caveat).
+        Task { @MainActor in
             if !reduce { try? await Task.sleep(for: .milliseconds(550)) }
             guard !Task.isCancelled else { return }
             withAnimation(.easeOut(duration: 0.5)) {
                 user.username = account
                 user.didLogin = true
             }
+            // Fallback in case the animation completion above was lost; idempotent with it.
+            try? await Task.sleep(for: .milliseconds(1500))
+            isHandingOff = false
         }
     }
 

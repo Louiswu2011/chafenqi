@@ -69,6 +69,10 @@ struct RootView: View {
                 }
             }
         }
+        .onChange(of: user.didLogin) { _, didLogin in
+            // A logout must always yield a freshly created LoginView.
+            if !didLogin { loginHandoffActive = false }
+        }
         .onAppear {
             if (!user.jwtToken.isEmpty) {
                 // Already logged in
