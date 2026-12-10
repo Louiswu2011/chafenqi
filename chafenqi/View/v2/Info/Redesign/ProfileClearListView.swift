@@ -211,31 +211,9 @@ struct ProfileClearListView: View {
     private func summaryCard(_ level: ProfileClearLevelData) -> some View {
         let segments = ProfileClearListLogic.segments(ratios: level.ratios, unplayedRatio: level.unplayedRatio)
         return VStack(alignment: .leading, spacing: 10) {
-            Group {
-                if dynamicTypeSize.isAccessibilitySize {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(ProfileClearListLogic.levelTitle(level.levelString))
-                            .font(.system(.title, design: .rounded).weight(.bold))
-                            .contentTransition(reduceMotion ? .identity : .numericText())
-                        Text(ProfileClearListLogic.overviewText(played: level.playedCount, total: level.total))
-                            .font(.footnote.weight(.semibold).monospacedDigit())
-                            .foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                } else {
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Text(ProfileClearListLogic.levelTitle(level.levelString))
-                            .font(.system(.title, design: .rounded).weight(.bold))
-                            .contentTransition(reduceMotion ? .identity : .numericText())
-                        Spacer(minLength: 8)
-                        Text(ProfileClearListLogic.overviewText(played: level.playedCount, total: level.total))
-                            .font(.footnote.weight(.semibold).monospacedDigit())
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.8)
-                    }
-                }
-            }
+            Text(ProfileClearListLogic.levelTitle(level.levelString))
+                .font(.system(.title, design: .rounded).weight(.bold))
+                .contentTransition(reduceMotion ? .identity : .numericText())
             segmentedBar(segments)
         }
         .padding(.vertical, 4)
@@ -426,8 +404,8 @@ struct ProfileClearListView: View {
 }
 
 
-/// Capsule naming a completion group. The neutral "未游玩" group gets a fill and outline of its own because a faint
-/// tint of gray disappears on dark grouped backgrounds.
+/// Capsule naming a completion group. The neutral "未游玩" group gets a solid systemGray4 fill (no outline) because a
+/// faint tint of gray disappears on dark grouped backgrounds.
 struct ProfileClearGroupBadge: View {
     let name: String
     let tint: Color
@@ -439,11 +417,6 @@ struct ProfileClearGroupBadge: View {
             .foregroundStyle(.primary)
             .padding(.horizontal, 10)
             .padding(.vertical, 2)
-            .background(isUnplayed ? Color(.tertiarySystemFill) : tint.opacity(0.22), in: Capsule())
-            .overlay {
-                if isUnplayed {
-                    Capsule().strokeBorder(Color.secondary.opacity(0.45), lineWidth: 1)
-                }
-            }
+            .background(isUnplayed ? Color(.systemGray4) : tint.opacity(0.22), in: Capsule())
     }
 }

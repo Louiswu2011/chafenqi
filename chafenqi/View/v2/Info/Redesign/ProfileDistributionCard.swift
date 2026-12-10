@@ -240,7 +240,7 @@ struct ProfileDistributionSection: View {
                         Text(slice.name)
                             .font(.footnote.weight(isSelected ? .bold : .regular))
                             .foregroundStyle(.primary)
-                        Text("\(ProfileFormat.grouped(slice.count)) 谱 · \(ProfileFormat.percent(slice.fraction))")
+                        Text("\(ProfileFormat.grouped(slice.count)) 谱")
                             .font(.caption)
                             .monospacedDigit()
                             .foregroundStyle(.secondary)
@@ -263,16 +263,11 @@ struct ProfileDistributionSection: View {
                         .minimumScaleFactor(0.85)
                         .layoutPriority(2)
                     Spacer(minLength: 4)
-                    // Count over percent: a 4-5 digit count no longer competes with the name for width.
-                    VStack(alignment: .trailing, spacing: 0) {
-                        Text(ProfileFormat.grouped(slice.count))
-                            .font(.footnote.weight(.semibold))
-                            .foregroundStyle(interactive ? .primary : .secondary)
-                        Text(ProfileFormat.percent(slice.fraction))
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                    }
-                    .monospacedDigit()
+                    // Percent only shows in the ring center when a slice is selected.
+                    Text(ProfileFormat.grouped(slice.count))
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(interactive ? .primary : .secondary)
+                        .monospacedDigit()
                     .lineLimit(1)
                     .fixedSize(horizontal: true, vertical: false)
                 }

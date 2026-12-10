@@ -13,12 +13,6 @@ import Testing
 
 @Suite("Clear list texts")
 struct ProfileClearListTextTests {
-    @Test func overviewText() {
-        #expect(ProfileClearListLogic.overviewText(played: 84, total: 96) == "已玩 84 / 96 谱 · 87.5%")
-        #expect(ProfileClearListLogic.overviewText(played: 0, total: 0) == "已玩 0 / 0 谱 · 0.0%")
-        #expect(ProfileClearListLogic.overviewText(played: 1_234, total: 1_234) == "已玩 1,234 / 1,234 谱 · 100.0%")
-    }
-
     @Test func gradeCountText() {
         #expect(ProfileClearListLogic.gradeCountText(count: 12, total: 96) == "12 / 96")
     }

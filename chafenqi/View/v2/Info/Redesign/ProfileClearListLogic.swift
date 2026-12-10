@@ -57,12 +57,6 @@ enum ProfileClearListLogic {
 
     // MARK: Texts
 
-    /// `已玩 84 / 96 谱 · 87.5%`
-    static func overviewText(played: Int, total: Int) -> String {
-        let fraction = total > 0 ? Double(played) / Double(total) : 0
-        return "已玩 \(ProfileFormat.grouped(played)) / \(ProfileFormat.grouped(total)) 谱 · \(ProfileFormat.percent(fraction))"
-    }
-
     static func gradeCountText(count: Int, total: Int) -> String {
         "\(ProfileFormat.grouped(count)) / \(ProfileFormat.grouped(total))"
     }
