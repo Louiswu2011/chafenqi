@@ -1031,4 +1031,20 @@ struct HomeRedesignTests {
         #expect(fallback.topOffset == 6)
         #expect(fallback.trailingPadding == 16)
     }
+
+    // MARK: - Ambient header follows scroll (G1)
+
+    @Test func ambientHeaderOverscrollIgnoresScrollUpAndInvalidValues() {
+        #expect(AmbientHeaderScroll.overscroll(contentMinY: -40) == 0)
+        #expect(AmbientHeaderScroll.overscroll(contentMinY: 0) == 0)
+        #expect(AmbientHeaderScroll.overscroll(contentMinY: 36) == 36)
+        #expect(AmbientHeaderScroll.overscroll(contentMinY: .nan) == 0)
+        #expect(AmbientHeaderScroll.overscroll(contentMinY: .infinity) == 0)
+    }
+
+    @Test func ambientHeaderStretchCoversPullDownGap() {
+        #expect(AmbientHeaderScroll.stretchScale(height: 300, overscroll: 0) == 1)
+        #expect(AmbientHeaderScroll.stretchScale(height: 300, overscroll: 150) == 1.5)
+        #expect(AmbientHeaderScroll.stretchScale(height: 0, overscroll: 50) == 1)
+    }
 }

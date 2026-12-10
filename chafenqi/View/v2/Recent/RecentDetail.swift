@@ -156,13 +156,6 @@ struct RecentDetail: View {
                 ProgressView()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if hasEntry {
-                CoverAmbientHeaderBackground(
-                    ambientImage: coverLoader.ambientImage,
-                    palette: coverLoader.palette,
-                    theme: theme,
-                    height: 290
-                )
-
                 ScrollView {
                     VStack(alignment: .leading, spacing: 16) {
                         compactHeroHeader
@@ -193,6 +186,14 @@ struct RecentDetail: View {
                     .padding(.bottom, 32)
                     .frame(maxWidth: 680)
                     .frame(maxWidth: .infinity)
+                    .ambientHeaderFollowingScroll(height: 290) {
+                        CoverAmbientHeaderBackground(
+                            ambientImage: coverLoader.ambientImage,
+                            palette: coverLoader.palette,
+                            theme: theme,
+                            height: 290
+                        )
+                    }
                 }
             } else {
                 ContentUnavailableView(

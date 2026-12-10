@@ -69,11 +69,6 @@ struct HomeView: View {
                     .ignoresSafeArea()
                 }
 
-            HomeAmbientHeaderBackground(
-                isMaimai: isMaimai,
-                useVersionTheme: user.homeUseCurrentVersionTheme
-            )
-
             if user.didLogin {
                 ScrollView {
                     VStack(spacing: 0) {
@@ -96,6 +91,12 @@ struct HomeView: View {
                     .padding(.horizontal, 16)
                     .padding(.top, 6)
                     .padding(.bottom, 24)
+                    .ambientHeaderFollowingScroll(height: 300) {
+                        HomeAmbientHeaderBackground(
+                            isMaimai: isMaimai,
+                            useVersionTheme: user.homeUseCurrentVersionTheme
+                        )
+                    }
                 }
                 .scrollIndicators(.hidden)
                 .refreshable {

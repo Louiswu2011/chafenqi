@@ -20,7 +20,7 @@ struct ProfileChipOption<Value: Hashable>: Identifiable {
     var id: String { "\(title)|\(value.map { "\($0)" } ?? "all")" }
 }
 
-/// Horizontally scrolling filter capsules; each keeps a 44pt tall hit area.
+/// Horizontally scrolling filter capsules; each keeps a ~44pt tall hit area via padding.
 struct ProfileChipRow<Value: Hashable>: View {
     let options: [ProfileChipOption<Value>]
     @Binding var selection: Value?
@@ -52,8 +52,8 @@ struct ProfileChipRow<Value: Hashable>: View {
                             selected ? theme.primaryColor(for: colorScheme) : Color(.tertiarySystemFill),
                             in: Capsule()
                         )
-                        .frame(minHeight: 44)
-                        .contentShape(Rectangle())
+                        .padding(.vertical, 7)
+                        .contentShape(.rect)
                     }
                     .buttonStyle(.plain)
                     .disabled(option.isDisabled)
@@ -73,23 +73,17 @@ extension View {
     func profileChipBar<Bar: View>(isVisible: Bool = true, @ViewBuilder _ bar: () -> Bar) -> some View {
         if isVisible {
             safeAreaInset(edge: .top, spacing: 0) {
-                bar()
-                    .padding(.top, ProfileChipBarMetrics.topAdjust)
-                    .padding(.bottom, ProfileChipBarMetrics.bottomAdjust)
-                    .frame(maxWidth: .infinity)
-                    .background(Color(.systemGroupedBackground))
+                VStack(spacing: 0) {
+                    bar()
+                    Divider()
+                }
+                .frame(maxWidth: .infinity)
+                .background(.bar)
             }
         } else {
             self
         }
     }
-}
-
-enum ProfileChipBarMetrics {
-    /// The 44pt hit area leaves ~7pt around the 30pt capsules; these trim the gaps so the space between
-    /// search field and capsules equals the space between capsules and the first content (~12pt).
-    static let topAdjust: CGFloat = -10
-    static let bottomAdjust: CGFloat = -8
 }
 
 // MARK: - Empty result

@@ -279,13 +279,6 @@ private struct SongDetailScreen: View {
             Color(.systemGroupedBackground)
                 .ignoresSafeArea()
 
-            CoverAmbientHeaderBackground(
-                ambientImage: coverLoader.ambientImage,
-                palette: coverLoader.palette,
-                theme: theme,
-                height: displayMode.isStats ? 230 : 420
-            )
-
             GeometryReader { screenProxy in
                 ScrollViewReader { scrollProxy in
                     ScrollView {
@@ -331,6 +324,14 @@ private struct SongDetailScreen: View {
                                 .simultaneousGesture(leftEdgeBackGesture)
                                 .accessibilityAction(.escape) { returnToOverview() }
                             }
+                        }
+                        .ambientHeaderFollowingScroll(height: displayMode.isStats ? 230 : 420) {
+                            CoverAmbientHeaderBackground(
+                                ambientImage: coverLoader.ambientImage,
+                                palette: coverLoader.palette,
+                                theme: theme,
+                                height: displayMode.isStats ? 230 : 420
+                            )
                         }
                     }
                     .scrollDisabled(displayMode.isStats)
