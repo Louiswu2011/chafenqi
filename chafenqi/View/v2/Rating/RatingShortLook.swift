@@ -153,10 +153,13 @@ private struct RatingSpectrumHeader: View {
                     .fill(indicatorColor)
                     .frame(width: 8, height: 8)
 
-                Text("\(HomeRatingSpectrumLogic.sliceTitle(for: selectedSlice, isMaimai: isMaimai)) #\(selectedRank)")
-                    .font(.subheadline.weight(.semibold).monospacedDigit())
-                    .foregroundStyle(.primary)
-                    .contentTransition(.numericText())
+                HStack(spacing: 0) {
+                    Text("\(HomeRatingSpectrumLogic.sliceTitle(for: selectedSlice, isMaimai: isMaimai)) #")
+                    Text("\(selectedRank)")
+                        .contentTransition(.numericText())
+                }
+                .font(.subheadline.weight(.semibold).monospacedDigit())
+                .foregroundStyle(.primary)
             }
 
             Spacer(minLength: 8)

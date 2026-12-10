@@ -125,6 +125,20 @@ final class SongListRedesignTests: XCTestCase {
         XCTAssertEqual(SongListLogic.buildFavSet(favList: ""), Set<String>())
     }
 
+    func testDefaultSortDoesNotCountAsActiveFilter() {
+        var o = SongListFilterOptions()
+        XCTAssertEqual(SongListLogic.activeFilterCount(option: o, isMaimai: true), 0)
+        XCTAssertFalse(SongListLogic.isFilterOrSearchActive(option: o, searchText: "", isMaimai: true))
+        o.sortBy = .level
+        XCTAssertEqual(SongListLogic.activeFilterCount(option: o, isMaimai: true), 1)
+        o = SongListFilterOptions()
+        o.sortOrientation = .ascent
+        XCTAssertEqual(SongListLogic.activeFilterCount(option: o, isMaimai: false), 1)
+        o = SongListFilterOptions()
+        o.sortEnabled = false
+        XCTAssertEqual(SongListLogic.activeFilterCount(option: o, isMaimai: false), 0)
+    }
+
     func testDefaultSortIsReleaseDescending() {
         let o = SongListFilterOptions()
         XCTAssertTrue(o.sortEnabled)
@@ -135,8 +149,7 @@ final class SongListRedesignTests: XCTestCase {
     // MARK: - 2. Active Filter Count & Active State
 
     func testActiveFilterCountAndFilterOrSearchActive() {
-        var defaultOpt = SongListFilterOptions()
-        defaultOpt.sortEnabled = false // default is now sorted; this test checks the unsorted baseline
+        let defaultOpt = SongListFilterOptions()
         XCTAssertEqual(SongListLogic.activeFilterCount(option: defaultOpt, isMaimai: true), 0)
         XCTAssertEqual(SongListLogic.activeFilterCount(option: defaultOpt, isMaimai: false), 0)
         XCTAssertFalse(SongListLogic.isFilterOrSearchActive(option: defaultOpt, searchText: "", isMaimai: true))
@@ -144,10 +157,10 @@ final class SongListRedesignTests: XCTestCase {
         XCTAssertTrue(SongListLogic.isFilterOrSearchActive(option: defaultOpt, searchText: "Alpha", isMaimai: true))
 
         var maiOpt = SongListFilterOptions()
-        maiOpt.sortEnabled = false
         maiOpt.onlyShowLoved = true
         maiOpt.hideNotPlayed = true
         maiOpt.sortEnabled = true
+        maiOpt.sortBy = .level // non-default sort counts as one active filter
         maiOpt.levelSelection = ["14"]
         maiOpt.genreSelection = ["POPS"]
         maiOpt.versionSelection = ["DX"]
@@ -156,7 +169,6 @@ final class SongListRedesignTests: XCTestCase {
         XCTAssertEqual(SongListLogic.activeFilterCount(option: maiOpt, isMaimai: true), 7)
 
         var chuOpt = SongListFilterOptions()
-        chuOpt.sortEnabled = false
         chuOpt.hideUtage = false // ignored for chunithm count
         XCTAssertEqual(SongListLogic.activeFilterCount(option: chuOpt, isMaimai: false), 0)
         chuOpt.hideWorldsEnd = false

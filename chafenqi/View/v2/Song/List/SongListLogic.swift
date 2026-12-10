@@ -162,7 +162,12 @@ enum SongListLogic {
         if !option.levelSelection.isEmpty { count += 1 }
         if !option.genreSelection.isEmpty { count += 1 }
         if !option.versionSelection.isEmpty { count += 1 }
-        if option.sortEnabled { count += 1 }
+        // The default sort (release, newest first) is the baseline and not an active filter.
+        let defaults = SongListFilterOptions()
+        if option.sortEnabled,
+           option.sortBy != defaults.sortBy || option.sortOrientation != defaults.sortOrientation {
+            count += 1
+        }
         if option.hideNotPlayed { count += 1 }
         if option.onlyShowLoved { count += 1 }
         if isMaimai ? !option.hideUtage : !option.hideWorldsEnd { count += 1 }

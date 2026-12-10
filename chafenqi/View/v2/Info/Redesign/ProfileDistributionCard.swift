@@ -268,8 +268,8 @@ struct ProfileDistributionSection: View {
                         .font(.footnote.weight(.semibold))
                         .foregroundStyle(interactive ? .primary : .secondary)
                         .monospacedDigit()
-                    .lineLimit(1)
-                    .fixedSize(horizontal: true, vertical: false)
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
                 }
             }
         }

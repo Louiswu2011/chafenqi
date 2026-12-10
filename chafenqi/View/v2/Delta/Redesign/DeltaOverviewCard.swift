@@ -147,7 +147,7 @@ struct DeltaOverviewCard: View {
             recentAverageRatingGrowth: 16.7,
             recentAverageRatingGrowthText: "+16.7/次",
             recentAverageRatingGrowthTrend: .up,
-            unitPriceText: "¥1.0/曲"
+            unitPriceText: "¥1.0/首"
         )
     )
     .padding()

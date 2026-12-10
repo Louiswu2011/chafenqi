@@ -471,7 +471,7 @@ struct DeltaOverviewMetrics: Equatable, Hashable, Sendable {
         let costText = HomeDeltaCardLogic.formatEstimatedCost(playCount: totalPlays, pricePerTrack: pricePerTrack)
 
         let unitPrice = HomeDeltaCardLogic.resolvedUnitPrice(from: pricePerTrack)
-        let unitPriceText = String(format: "¥%.1f/曲", unitPrice)
+        let unitPriceText = String(format: "¥%.1f/首", unitPrice)
 
         let validRecent7 = sessions
             .sorted { $0.date < $1.date }

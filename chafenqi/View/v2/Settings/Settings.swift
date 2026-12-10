@@ -411,7 +411,7 @@ private struct SettingsPriceRow: View {
                     .monospacedDigit()
                     .focused(focus, equals: field)
                     .frame(width: 52)
-                Text("/曲").foregroundStyle(.secondary)
+                Text("/首").foregroundStyle(.secondary)
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 6)
