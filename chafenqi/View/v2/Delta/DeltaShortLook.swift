@@ -106,7 +106,6 @@ private struct DeltaShortLookHeader: View {
             Text(item.dateText)
                 .font(.subheadline.weight(.bold).monospacedDigit())
                 .foregroundStyle(.primary)
-                .contentTransition(.numericText())
 
             Text(item.deltaText)
                 .font(.caption2.weight(.bold).monospacedDigit())
@@ -121,15 +120,12 @@ private struct DeltaShortLookHeader: View {
             NavigationLink {
                 detailDestination
             } label: {
-                HStack(spacing: 3) {
-                    Text("详情")
-                    Image(systemName: "chevron.right")
-                        .font(.caption.weight(.semibold))
-                }
-                .font(.subheadline.weight(.medium))
-                .foregroundStyle(theme.primaryColor(for: colorScheme))
-                .contentShape(.rect)
+                Image(systemName: "chevron.right")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(theme.primaryColor(for: colorScheme))
+                    .contentShape(.rect)
             }
+            .accessibilityLabel("详情")
             .buttonStyle(.plain)
         }
     }
@@ -191,25 +187,16 @@ private struct DeltaMetricsGrid: View {
         VStack(spacing: 0) {
             HStack(spacing: 0) {
                 DeltaMetricCell(title: "游玩曲目", value: item.playCountText)
-                Color(.separator)
-                    .frame(width: 0.5)
                 DeltaMetricCell(title: "出勤时长", value: item.durationText)
             }
-            .fixedSize(horizontal: false, vertical: true)
-
-            Color(.separator)
-                .frame(height: 0.5)
 
             HStack(spacing: 0) {
                 DeltaMetricCell(
                     title: isMaimai ? "平均达成率" : "平均分数",
                     value: item.averageScoreText
                 )
-                Color(.separator)
-                    .frame(width: 0.5)
                 DeltaMetricCell(title: "估算花费", value: item.estimatedCostText)
             }
-            .fixedSize(horizontal: false, vertical: true)
         }
     }
 }
@@ -228,7 +215,6 @@ private struct DeltaMetricCell: View {
             Text(value)
                 .font(.system(size: 18, weight: .bold, design: .rounded).monospacedDigit())
                 .foregroundStyle(.primary)
-                .contentTransition(.numericText())
                 .lineLimit(1)
                 .minimumScaleFactor(0.75)
         }
@@ -258,7 +244,6 @@ private struct DeltaTrendBarSection: View {
                 Text(selectedSummary)
                     .font(.caption.monospacedDigit())
                     .foregroundStyle(.secondary)
-                    .contentTransition(.numericText())
             }
 
             HStack(alignment: .bottom, spacing: 8) {
@@ -282,6 +267,7 @@ private struct DeltaTrendBarSection: View {
                                 .font(.caption2.weight(isSelected ? .bold : .regular).monospacedDigit())
                                 .foregroundStyle(isSelected ? accentColor : .secondary)
                                 .lineLimit(1)
+                                .transaction { $0.animation = nil }
                         }
                         .frame(maxWidth: .infinity)
                         .frame(height: 46, alignment: .bottom)
@@ -306,7 +292,7 @@ private struct DeltaTrendBarSection: View {
                     deltaText: "+18",
                     deltaTrend: .up,
                     playCount: 18,
-                    playCountText: "18 曲",
+                    playCountText: "18 首",
                     durationText: "1h 12m",
                     averageScoreText: "99.84%",
                     estimatedCostText: "¥18",

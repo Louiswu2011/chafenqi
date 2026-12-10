@@ -106,18 +106,6 @@ struct RatingShortLook: View {
             .padding(.vertical, 11)
             .padding(.horizontal, 14)
 
-            Color(.separator)
-                .frame(height: 0.5)
-
-            Text(HomeRatingSpectrumLogic.floorSummary(items: items, isMaimai: isMaimai))
-                .font(.caption.monospacedDigit())
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-                .padding(.vertical, 8)
-                .padding(.horizontal, 14)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Color(.tertiarySystemFill).opacity(0.42))
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Color(.secondarySystemGroupedBackground))
@@ -331,34 +319,25 @@ private struct RatingFocusedSongRow: View {
                             in: Capsule()
                         )
                         .fixedSize()
+                        .layoutPriority(1)
 
-                    Text(item.scoreText)
+                    Text("Rating")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+
+                    Text(item.ratingText)
                         .font(.caption.weight(.medium).monospacedDigit())
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
-
-                    if !item.gradeText.isEmpty {
-                        Text(item.gradeText)
-                            .font(.caption2.weight(.semibold))
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                    }
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
 
             HStack(spacing: 6) {
-                VStack(alignment: .trailing, spacing: 1) {
-                    Text(item.ratingText)
-                        .font(.title3.weight(.bold).monospacedDigit())
-                        .foregroundStyle(accentColor)
-                        .contentTransition(.numericText())
-                        .lineLimit(1)
-
-                    Text("Rating")
-                        .font(.caption2)
-                        .foregroundStyle(.tertiary)
-                }
+                Text(item.scoreText)
+                    .font(.system(.title3, design: .rounded).weight(.bold).monospacedDigit())
+                    .foregroundStyle(accentColor)
+                    .lineLimit(1)
 
                 if showsChevron {
                     Image(systemName: "chevron.right")
