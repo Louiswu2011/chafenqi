@@ -287,6 +287,8 @@ struct DeltaRedesignTests {
         #expect(noSnapshot.playCount == 2)
         #expect(noSnapshot.timeRangeText == "19:15 – 20:17")
         #expect(noSnapshot.durationText == "1h 02m")
+        #expect(noSnapshot.playCountText == "2 首")
+        #expect(noSnapshot.rowSubtitleText == "2 首 · 1h 02m")
         #expect(noSnapshot.averageScoreText == "99.5000%")
         #expect(noSnapshot.newRecordCount == 1)
         #expect(noSnapshot.estimatedCostText == "¥3")
@@ -403,7 +405,7 @@ struct DeltaRedesignTests {
         #expect(metrics.attendanceDays == 9)
         #expect(metrics.totalPlayCount == 18)
         #expect(metrics.totalEstimatedCostText == "¥36")
-        #expect(metrics.dailyAveragePlaysText == "2.0 曲")
+        #expect(metrics.dailyAveragePlaysText == "2.0 首")
 
         // Recent 7 snapshots: 16.20 -> 16.48 over 7 snapshots => (16.48 - 16.20) / (7 - 1) = +0.046666...
         let growth = try #require(metrics.recentAverageRatingGrowth)
@@ -512,7 +514,7 @@ struct DeltaRedesignTests {
             isMaimai: true
         )
         #expect(d2Idle7.isPinned == false)
-        #expect(d2Idle7.subtitleText == "近 7 次出勤 · 单日最高 24 曲")
+        #expect(d2Idle7.subtitleText == "近 7 次出勤 · 单日最高 24 首")
         #expect(d2Idle7.subtitleText.contains("天") == false)
         #expect(d2Idle7.primaryText.hasPrefix("日均 "))
         #expect(d2Idle7.primaryText.contains("¥") == false)
@@ -532,7 +534,7 @@ struct DeltaRedesignTests {
             selectedSessionID: nil,
             isMaimai: true
         )
-        #expect(d2IdleAll.subtitleText == "全部 15 次出勤 · 单日最高 24 曲")
+        #expect(d2IdleAll.subtitleText == "全部 15 次出勤 · 单日最高 24 首")
 
         // Inverted custom dates (end earlier than start, with arbitrary time-of-day) -> auto normalized closed natural-day range
         let invertedStart = Self.makeDate(2026, 11, 10, 23, 30)
@@ -552,7 +554,7 @@ struct DeltaRedesignTests {
             selectedSessionID: nil,
             isMaimai: true
         )
-        #expect(d2IdleCustom.subtitleText == "区间内 6 次出勤 · 单日最高 14 曲")
+        #expect(d2IdleCustom.subtitleText == "区间内 6 次出勤 · 单日最高 14 首")
 
         // Y-axis headroom (~12%+)
         let yDomain = DeltaChartLogic.playCountYDomain(for: last7)
@@ -600,7 +602,7 @@ struct DeltaRedesignTests {
             isMaimai: true
         )
         #expect(d2Pinned.isPinned == true)
-        #expect(d2Pinned.primaryText == "\(pinnedTarget.playCount) 曲")
+        #expect(d2Pinned.primaryText == "\(pinnedTarget.playCount) 首")
         #expect(d2Pinned.deltaText == "+10")
         #expect(d2Pinned.subtitleText == "\(pinnedTarget.dateText) \(pinnedTarget.weekdayText) · 时长 \(pinnedTarget.durationText)")
         #expect(d2Pinned.subtitleText.contains("¥") == false)
@@ -733,7 +735,7 @@ struct DeltaRedesignTests {
         #expect(decMonth.canGoNext == false)
         #expect(decMonth.collapsedBadgeText == "12月 +15")
         #expect(decMonth.expandedBadgeText == "本月 +15")
-        #expect(decMonth.footerSummaryText == "共 3 次 · 4 曲")
+        #expect(decMonth.footerSummaryText == "共 3 次 · 4 首")
 
         let dec2Cell = try #require(decMonth.cells.first(where: { $0.day == 2 }))
         #expect(dec2Cell.deltaText == "+18")
@@ -888,8 +890,8 @@ struct DeltaRedesignTests {
         // SYNC / none / dummy must NOT count toward fsOrFdxCount
         #expect(maiBreakdown.fsOrFdxCount == 4)
         #expect(maiBreakdown.achievementBadges.map(\.text) == ["NEW ×2", "AP ×2", "FC ×2", "FS/FDX ×4"])
-        #expect(maiBreakdown.summaryText(highlightedGrade: nil) == "共 7 曲")
-        #expect(maiBreakdown.summaryText(highlightedGrade: "SSS+") == "SSS+ · 1 曲 (14.3%)")
+        #expect(maiBreakdown.summaryText(highlightedGrade: nil) == "共 7 首")
+        #expect(maiBreakdown.summaryText(highlightedGrade: "SSS+") == "SSS+ · 1 首 (14.3%)")
 
         let chuEntries = [
             Self.makeChuRecent(timestamp: baseTs + 0, score: 1_009_500, newRecord: true, judgeStatus: "alljusticecritical"),
@@ -910,7 +912,7 @@ struct DeltaRedesignTests {
         #expect(emptyBreakdown.totalCount == 0)
         #expect(emptyBreakdown.nonZeroBuckets.isEmpty)
         #expect(emptyBreakdown.achievementBadges.isEmpty)
-        #expect(emptyBreakdown.summaryText(highlightedGrade: "SSS+") == "共 0 曲")
+        #expect(emptyBreakdown.summaryText(highlightedGrade: "SSS+") == "共 0 首")
     }
 
     // MARK: - 7. DeltaPlayListLogic

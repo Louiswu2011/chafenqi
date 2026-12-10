@@ -8,6 +8,8 @@
 import SwiftUI
 
 struct GlobalLeaderboardScreen: View {
+    private static let scrollSpace = "leaderboard-scroll"
+
     private enum ScrollAnchor {
         case top
     }
@@ -22,7 +24,7 @@ struct GlobalLeaderboardScreen: View {
     @State private var model: GlobalLeaderboardModel
     @State private var kind: GlobalLeaderboardKind
     @State private var query = ""
-    @State private var isTopVisible = true
+    @State private var isPinned = false
     @State private var isSelfRowVisible = false
     @State private var isPulsingSelfRow = false
     @State private var pulseTask: Task<Void, Never>?
@@ -46,10 +48,8 @@ struct GlobalLeaderboardScreen: View {
             ScrollView {
                 LazyVStack(spacing: 0, pinnedViews: [.sectionHeaders]) {
                     Color.clear
-                        .frame(height: 1)
+                        .frame(height: 0)
                         .id(ScrollAnchor.top)
-                        .onAppear { isTopVisible = true }
-                        .onDisappear { isTopVisible = false }
 
                     Section {
                         boardContent(proxy: proxy)
@@ -58,6 +58,7 @@ struct GlobalLeaderboardScreen: View {
                     }
                 }
             }
+            .coordinateSpace(name: Self.scrollSpace)
             .background(Color(.systemGroupedBackground))
             .scrollDismissesKeyboard(.interactively)
             .searchable(
@@ -70,7 +71,7 @@ struct GlobalLeaderboardScreen: View {
                 selfBarInset(proxy: proxy)
             }
             .onChange(of: kind) {
-                if !isTopVisible {
+                if isPinned {
                     proxy.scrollTo(ScrollAnchor.top, anchor: .top)
                 }
             }
@@ -103,10 +104,13 @@ struct GlobalLeaderboardScreen: View {
         .background {
             Rectangle()
                 .fill(.bar)
-                .opacity(isTopVisible ? 0 : 1)
+                .opacity(isPinned ? 1 : 0)
                 .ignoresSafeArea(edges: .horizontal)
-                .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: isTopVisible)
+                .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: isPinned)
         }
+        .onGeometryChange(for: Bool.self) { proxy in
+            proxy.frame(in: .named(Self.scrollSpace)).minY <= proxy.safeAreaInsets.top + 0.5
+        } action: { isPinned = $0 }
     }
 
     // MARK: - Content

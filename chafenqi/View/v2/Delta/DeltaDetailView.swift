@@ -253,7 +253,7 @@ struct DeltaDetailView: View {
                     )
                 } label: {
                     HStack(spacing: 4) {
-                        Text("查看当日全部 \(session.playCount) 曲")
+                        Text("查看当日全部 \(session.playCount) 首")
                         Image(systemName: "chevron.right")
                             .font(.caption.weight(.semibold))
                     }

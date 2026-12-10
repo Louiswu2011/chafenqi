@@ -44,7 +44,7 @@ struct DeltaOverviewCard: View {
                     .frame(width: 0.5)
                     .padding(.vertical, 14)
 
-                kpiCell(title: "累计曲目", value: "\(metrics.totalPlayCount)", unit: "曲")
+                kpiCell(title: "累计曲目", value: "\(metrics.totalPlayCount)", unit: "首")
 
                 Color(.separator)
                     .frame(width: 0.5)
@@ -143,12 +143,11 @@ struct DeltaOverviewCard: View {
             totalPlayCount: 216,
             totalEstimatedCostText: "¥216",
             dailyAveragePlays: 15.4,
-            dailyAveragePlaysText: "15.4 曲",
+            dailyAveragePlaysText: "15.4 首",
             recentAverageRatingGrowth: 16.7,
             recentAverageRatingGrowthText: "+16.7/次",
             recentAverageRatingGrowthTrend: .up,
-            unitPriceText: "¥1.0/曲",
-            unitPriceSummaryText: "单曲金额 ¥1.0/曲"
+            unitPriceText: "¥1.0/曲"
         )
     )
     .padding()

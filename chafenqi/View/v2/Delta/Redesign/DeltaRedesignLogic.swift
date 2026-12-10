@@ -76,6 +76,11 @@ struct DeltaYearMonth: Equatable, Hashable, Comparable, Sendable, Identifiable {
 // MARK: - 1. DeltaSessionItem & Builders
 
 /// Normalized single-day attendance session shared across D1, D2, D3, D4, D5, and calendar views.
+extension DeltaSessionItem {
+    /// Row subtitle in the month list: play count and duration only.
+    var rowSubtitleText: String { "\(playCountText) · \(durationText)" }
+}
+
 struct DeltaSessionItem: Identifiable, Equatable {
     let id: Date
     let index: Int
@@ -396,7 +401,7 @@ enum DeltaRedesignLogic {
             durationSeconds: durationSecs,
             durationText: HomeDeltaCardLogic.formatDuration(seconds: durationSecs),
             playCount: playCount,
-            playCountText: "\(playCount) 曲",
+            playCountText: "\(playCount) 首",
             hasSnapshot: hasSnapshot,
             hasDelta: hasDelta,
             ratingValue: ratingValue,
@@ -453,7 +458,6 @@ struct DeltaOverviewMetrics: Equatable, Hashable, Sendable {
     let recentAverageRatingGrowthText: String
     let recentAverageRatingGrowthTrend: HomeDeltaTrend
     let unitPriceText: String
-    let unitPriceSummaryText: String
 
     static func make(
         sessions: [DeltaSessionItem],
@@ -463,7 +467,7 @@ struct DeltaOverviewMetrics: Equatable, Hashable, Sendable {
         let attendanceDays = sessions.count
         let totalPlays = sessions.reduce(0) { $0 + $1.playCount }
         let dailyAvg = attendanceDays > 0 ? Double(totalPlays) / Double(attendanceDays) : 0.0
-        let dailyAvgText = attendanceDays > 0 ? String(format: "%.1f 曲", dailyAvg) : "—"
+        let dailyAvgText = attendanceDays > 0 ? String(format: "%.1f 首", dailyAvg) : "—"
         let costText = HomeDeltaCardLogic.formatEstimatedCost(playCount: totalPlays, pricePerTrack: pricePerTrack)
 
         let unitPrice = HomeDeltaCardLogic.resolvedUnitPrice(from: pricePerTrack)
@@ -518,8 +522,7 @@ struct DeltaOverviewMetrics: Equatable, Hashable, Sendable {
             recentAverageRatingGrowth: growth,
             recentAverageRatingGrowthText: growthText,
             recentAverageRatingGrowthTrend: growthTrend,
-            unitPriceText: unitPriceText,
-            unitPriceSummaryText: "单曲金额 \(unitPriceText)"
+            unitPriceText: unitPriceText
         )
     }
 }
@@ -749,10 +752,10 @@ enum DeltaChartLogic {
                 "区间内 \(series.count) 次出勤"
             }
             return DeltaChartReadout(
-                primaryText: String(format: "日均 %.1f 曲", avg),
+                primaryText: String(format: "日均 %.1f 首", avg),
                 deltaText: nil,
                 deltaTrend: nil,
-                subtitleText: "\(scopePrefix) · 单日最高 \(maxCount) 曲",
+                subtitleText: "\(scopePrefix) · 单日最高 \(maxCount) 首",
                 isPinned: false,
                 jumpSession: nil,
                 footerHintText: footerHint
@@ -1003,7 +1006,7 @@ enum DeltaCalendarLogic {
             netDeltaTrend: netFmt.trend,
             attendanceCount: monthSessions.count,
             totalPlayCount: totalPlays,
-            footerSummaryText: "共 \(monthSessions.count) 次 · \(totalPlays) 曲",
+            footerSummaryText: "共 \(monthSessions.count) 次 · \(totalPlays) 首",
             canGoPrevious: canGoPrevious,
             canGoNext: canGoNext,
             cells: cells
@@ -1082,9 +1085,9 @@ struct DeltaDayBreakdown: Equatable, Hashable, Sendable {
     func summaryText(highlightedGrade: String?) -> String {
         if let highlightedGrade,
            let bucket = nonZeroBuckets.first(where: { $0.grade == highlightedGrade }) {
-            return "\(bucket.grade) · \(bucket.count) 曲 (\(bucket.percentageText))"
+            return "\(bucket.grade) · \(bucket.count) 首 (\(bucket.percentageText))"
         }
-        return "共 \(totalCount) 曲"
+        return "共 \(totalCount) 首"
     }
 }
 

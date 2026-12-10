@@ -56,7 +56,7 @@ struct DeltaDayBreakdownCard: View {
                                     .frame(maxHeight: .infinity)
                             }
                             .buttonStyle(.plain)
-                            .accessibilityLabel("\(bucket.grade) \(bucket.count) 曲，占比 \(bucket.percentageText)")
+                            .accessibilityLabel("\(bucket.grade) \(bucket.count) 首，占比 \(bucket.percentageText)")
                         }
                     }
                 }

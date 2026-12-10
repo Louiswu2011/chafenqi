@@ -125,10 +125,18 @@ final class SongListRedesignTests: XCTestCase {
         XCTAssertEqual(SongListLogic.buildFavSet(favList: ""), Set<String>())
     }
 
+    func testDefaultSortIsReleaseDescending() {
+        let o = SongListFilterOptions()
+        XCTAssertTrue(o.sortEnabled)
+        XCTAssertEqual(o.sortBy, .release)
+        XCTAssertEqual(o.sortOrientation, .descent)
+    }
+
     // MARK: - 2. Active Filter Count & Active State
 
     func testActiveFilterCountAndFilterOrSearchActive() {
-        let defaultOpt = SongListFilterOptions()
+        var defaultOpt = SongListFilterOptions()
+        defaultOpt.sortEnabled = false // default is now sorted; this test checks the unsorted baseline
         XCTAssertEqual(SongListLogic.activeFilterCount(option: defaultOpt, isMaimai: true), 0)
         XCTAssertEqual(SongListLogic.activeFilterCount(option: defaultOpt, isMaimai: false), 0)
         XCTAssertFalse(SongListLogic.isFilterOrSearchActive(option: defaultOpt, searchText: "", isMaimai: true))
@@ -136,6 +144,7 @@ final class SongListRedesignTests: XCTestCase {
         XCTAssertTrue(SongListLogic.isFilterOrSearchActive(option: defaultOpt, searchText: "Alpha", isMaimai: true))
 
         var maiOpt = SongListFilterOptions()
+        maiOpt.sortEnabled = false
         maiOpt.onlyShowLoved = true
         maiOpt.hideNotPlayed = true
         maiOpt.sortEnabled = true
@@ -147,6 +156,7 @@ final class SongListRedesignTests: XCTestCase {
         XCTAssertEqual(SongListLogic.activeFilterCount(option: maiOpt, isMaimai: true), 7)
 
         var chuOpt = SongListFilterOptions()
+        chuOpt.sortEnabled = false
         chuOpt.hideUtage = false // ignored for chunithm count
         XCTAssertEqual(SongListLogic.activeFilterCount(option: chuOpt, isMaimai: false), 0)
         chuOpt.hideWorldsEnd = false
@@ -157,6 +167,7 @@ final class SongListRedesignTests: XCTestCase {
 
     func testSortPresetsKeepTargetDifficultyAndLabels() {
         var opt = SongListFilterOptions()
+        opt.sortEnabled = false // unsorted baseline; the default is now release-descending
         XCTAssertEqual(opt.sortDifficulty, 3, "default target difficulty is Master")
         XCTAssertEqual(SongListLogic.sortChipLabel(option: opt, isMaimai: true), "排序")
         XCTAssertNil(SongListLogic.currentPreset(of: opt))

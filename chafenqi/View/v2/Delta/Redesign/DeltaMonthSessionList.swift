@@ -133,7 +133,7 @@ struct DeltaMonthSessionList: View {
     private func sessionRow(_ item: DeltaSessionItem) -> some View {
         HStack(spacing: 12) {
             VStack(spacing: 0) {
-                Text("\(item.month)月")
+                Text("\(item.month)/")
                     .font(.system(size: 10, weight: .semibold))
                     .foregroundStyle(accentColor)
 
@@ -164,7 +164,7 @@ struct DeltaMonthSessionList: View {
                     }
                 }
 
-                Text("\(item.playCountText) · \(item.durationText) · \(item.estimatedCostText)")
+                Text(item.rowSubtitleText)
                     .font(.caption.monospacedDigit())
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
@@ -178,11 +178,13 @@ struct DeltaMonthSessionList: View {
                     .font(.subheadline.weight(.bold).monospacedDigit())
                     .foregroundStyle(.primary)
 
-                DeltaTrendPill(
-                    text: item.hasSnapshot ? item.ratingDeltaText : "无快照",
-                    trend: item.ratingTrend,
-                    compact: true
-                )
+                if item.hasSnapshot {
+                    DeltaTrendPill(
+                        text: item.ratingDeltaText,
+                        trend: item.ratingTrend,
+                        compact: true
+                    )
+                }
             }
 
             Image(systemName: "chevron.right")

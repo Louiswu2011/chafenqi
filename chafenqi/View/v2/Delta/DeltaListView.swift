@@ -97,9 +97,6 @@ struct DeltaListView: View {
                         isOn: $shouldShowMarkers
                     )
 
-                    Section {
-                        Text(metrics.unitPriceSummaryText)
-                    }
                 } label: {
                     Image(systemName: "ellipsis.circle")
                         .accessibilityLabel("更多选项")
