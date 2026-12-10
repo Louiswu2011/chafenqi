@@ -172,6 +172,9 @@ enum LoginNotice: Equatable {
 
     func clearInlineError() { inlineError = nil }
 
+    /// True while a request is in flight or the flow has finished (the form is not shown).
+    var isBusy: Bool { phase != .editing }
+
     // MARK: Internals
 
     private func begin(prompt: String) -> Int {

@@ -31,39 +31,30 @@ struct LoginView: View {
     }
 
     private var theme: SongGameTheme { SongGameTheme(isMaimai: user.currentMode == 1) }
-    private var isBusy: Bool { model.phase != .editing }
     private var canSubmit: Bool { !username.isEmpty && !password.isEmpty }
-
-    private var heroSubtitle: String? {
-        guard isBusy else { return nil }
-        return model.isRetrying ? "重试中…" : LoginLoadProgress.displayText(model.stagePrompt ?? user.loadPrompt)
-    }
 
     var body: some View {
         NavigationStack {
-            LoginPageScaffold(isLoading: isBusy, focusedField: focus) {
-                LoginHero(title: "查分器 NEW", subtitle: heroSubtitle, theme: theme)
-                if isBusy {
-                    LoginLoadingSection(
-                        fraction: LoginLoadProgress.fraction(for: model.stagePrompt ?? user.loadPrompt),
-                        theme: theme, onCancel: model.cancel)
-                } else {
-                    form
-                        .transition(.opacity.combined(with: .offset(y: 8)))
-                }
+            LoginPageScaffold(isLoading: model.isBusy, focusedField: focus) {
+                LoginPageContent(user: user, model: model, title: "查分器 NEW", theme: theme) { form }
             }
             .navigationTitle("登录")
             .navigationDestination(isPresented: $showRegister) {
                 LoginRegisterPage(user: user, model: model, username: $username, theme: theme)
             }
         }
-        .animation(.easeInOut(duration: 0.25), value: isBusy)
+        .animation(.easeInOut(duration: 0.25), value: model.isBusy)
         .animation(.easeInOut(duration: 0.2), value: model.inlineError)
         .onChange(of: username) {
             model.clearInlineError()
             model.usernameDidChange()
         }
         .onChange(of: password) { model.clearInlineError() }
+        .onChange(of: showRegister) {
+            // The model is shared with the register page: don't leak its error / availability across pages.
+            model.clearInlineError()
+            model.usernameDidChange()
+        }
         .onChange(of: model.notice) { _, notice in present(notice) }
         .onChange(of: model.phase) { _, phase in
             guard phase == .finished else { return }

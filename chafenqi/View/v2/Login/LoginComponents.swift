@@ -69,6 +69,34 @@ struct LoginPageScaffold<Content: View>: View {
     }
 }
 
+// MARK: - Shared page body
+
+/// Hero plus either the loading section or the page's form; shared by the login and register pages.
+struct LoginPageContent<Form: View>: View {
+    @ObservedObject var user: CFQNUser
+    @ObservedObject var model: LoginFlowModel
+    let title: String
+    let theme: SongGameTheme
+    @ViewBuilder let form: Form
+
+    private var prompt: String { model.stagePrompt ?? user.loadPrompt }
+
+    private var heroSubtitle: String? {
+        guard model.isBusy else { return nil }
+        return model.isRetrying ? "重试中…" : LoginLoadProgress.displayText(prompt)
+    }
+
+    var body: some View {
+        LoginHero(title: title, subtitle: heroSubtitle, theme: theme)
+        if model.isBusy {
+            LoginLoadingSection(fraction: LoginLoadProgress.fraction(for: prompt), theme: theme, onCancel: model.cancel)
+        } else {
+            form
+                .transition(.opacity.combined(with: .offset(y: 8)))
+        }
+    }
+}
+
 // MARK: - Hero
 
 struct LoginHero: View {

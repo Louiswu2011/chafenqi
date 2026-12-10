@@ -20,8 +20,6 @@ struct LoginRegisterPage: View {
     @State private var touched: Set<LoginField> = []
     @FocusState private var focus: LoginField?
 
-    private var isBusy: Bool { model.phase != .editing }
-
     private var ruleStates: [(rule: LoginRegistrationRule, state: LoginRuleState)] {
         LoginRegistrationRule.allCases.map {
             ($0, LoginRegistrationRules.state(of: $0, username: username, password: password, confirm: confirm, touched: touched))
@@ -30,6 +28,13 @@ struct LoginRegisterPage: View {
 
     private func isViolated(_ rule: LoginRegistrationRule) -> Bool {
         ruleStates.first(where: { $0.rule == rule })?.state == .violated
+    }
+
+    private var hasAvailabilityBadge: Bool {
+        switch model.availability {
+        case .checking, .available, .taken: return true
+        default: return false
+        }
     }
 
     private var canSubmit: Bool {
@@ -42,25 +47,12 @@ struct LoginRegisterPage: View {
         }
     }
 
-    private var heroSubtitle: String? {
-        guard isBusy else { return nil }
-        return model.isRetrying ? "重试中…" : LoginLoadProgress.displayText(model.stagePrompt ?? user.loadPrompt)
-    }
-
     var body: some View {
-        LoginPageScaffold(isLoading: isBusy, focusedField: focus) {
-            LoginHero(title: "创建查分器账号", subtitle: heroSubtitle, theme: theme)
-            if isBusy {
-                LoginLoadingSection(
-                    fraction: LoginLoadProgress.fraction(for: model.stagePrompt ?? user.loadPrompt),
-                    theme: theme, onCancel: model.cancel)
-            } else {
-                form
-                    .transition(.opacity.combined(with: .offset(y: 8)))
-            }
+        LoginPageScaffold(isLoading: model.isBusy, focusedField: focus) {
+            LoginPageContent(user: user, model: model, title: "创建查分器账号", theme: theme) { form }
         }
         .navigationTitle("注册")
-        .animation(.easeInOut(duration: 0.25), value: isBusy)
+        .animation(.easeInOut(duration: 0.25), value: model.isBusy)
         .animation(.easeInOut(duration: 0.2), value: model.inlineError)
         .onChange(of: focus) { old, _ in
             guard let old else { return }
@@ -84,7 +76,7 @@ struct LoginRegisterPage: View {
                 LoginFieldRow(
                     icon: "person", theme: theme, isFocused: focus == .username,
                     isError: model.inlineError?.fields.contains(.username) == true || isViolated(.username),
-                    hasTrailing: model.availability != .idle) {
+                    hasTrailing: hasAvailabilityBadge) {
                     TextField("用户名", text: $username)
                         .textContentType(.username)
                         .textInputAutocapitalization(.never)
