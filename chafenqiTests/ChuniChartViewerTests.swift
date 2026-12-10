@@ -1,5 +1,6 @@
 import XCTest
 import UIKit
+import PencilKit
 @testable import chafenqi
 
 final class ChuniChartViewerLogicTests: XCTestCase {
@@ -193,5 +194,78 @@ final class AppOrientationControllerTests: XCTestCase {
         c.setAllowsLandscape(false)
         XCTAssertFalse(c.allowsLandscape)
         XCTAssertEqual(c.supportedMask, .portrait)
+    }
+}
+
+final class ChuniChartExportRendererTests: XCTestCase {
+    /// 像素尺寸 1000×400、`scale = 3` 的纯色图（size = 333.33×133.33 pt）。
+    private func makeImage(color: UIColor = .white) -> UIImage {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 3
+        format.opaque = true
+        let renderer = UIGraphicsImageRenderer(size: CGSize(width: 1000.0 / 3, height: 400.0 / 3), format: format)
+        return renderer.image { ctx in
+            color.setFill()
+            ctx.fill(CGRect(x: 0, y: 0, width: 1000.0 / 3, height: 400.0 / 3))
+        }
+    }
+
+    /// 读取 (x, y) 处像素的 RGBA（0...255）。
+    private func pixel(_ image: UIImage, x: Int, y: Int) -> (r: Int, g: Int, b: Int, a: Int) {
+        var data = [UInt8](repeating: 0, count: 4)
+        let space = CGColorSpaceCreateDeviceRGB()
+        let ctx = CGContext(data: &data, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: space,
+                            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        let cg = image.cgImage!
+        ctx.draw(cg, in: CGRect(x: -x, y: -(cg.height - 1 - y), width: cg.width, height: cg.height))
+        return (Int(data[0]), Int(data[1]), Int(data[2]), Int(data[3]))
+    }
+
+    private func blackStrokeDrawing() -> PKDrawing {
+        let ink = PKInk(.pen, color: .black)
+        let points = stride(from: CGFloat(200), through: 400, by: 10).enumerated().map { index, x in
+            PKStrokePoint(location: CGPoint(x: x, y: 200), timeOffset: TimeInterval(index) * 0.01,
+                          size: CGSize(width: 60, height: 60), opacity: 1, force: 1, azimuth: 0, altitude: .pi / 2)
+        }
+        let path = PKStrokePath(controlPoints: points, creationDate: Date())
+        return PKDrawing(strokes: [PKStroke(ink: ink, path: path)])
+    }
+
+    func testOutputPixelSizeMatchesRect() {
+        let out = ChuniChartExportRenderer.render(image: makeImage(), drawing: PKDrawing(), rect: CGRect(x: 100, y: 0, width: 300, height: 400))
+        XCTAssertEqual(out.cgImage?.width, 300)
+        XCTAssertEqual(out.cgImage?.height, 400)
+        XCTAssertEqual(out.scale, 1)
+    }
+
+    func testBackgroundIsBlackOutsideImage() {
+        let out = ChuniChartExportRenderer.render(image: makeImage(), drawing: PKDrawing(), rect: CGRect(x: 800, y: 0, width: 400, height: 400))
+        XCTAssertGreaterThan(pixel(out, x: 100, y: 200).r, 240)
+        let outside = pixel(out, x: 300, y: 200)
+        XCTAssertEqual(outside.r, 0)
+        XCTAssertEqual(outside.g, 0)
+        XCTAssertEqual(outside.b, 0)
+    }
+
+    /// 系统浅色外观下渲染黑色笔画，结果必须与屏幕（固定深色）一致：PencilKit 深色下把黑笔显示成白。
+    func testInkKeepsDarkAppearanceColor() {
+        var result: UIImage!
+        UITraitCollection(userInterfaceStyle: .light).performAsCurrent {
+            result = ChuniChartExportRenderer.render(
+                image: makeImage(color: .black), drawing: blackStrokeDrawing(), rect: CGRect(x: 0, y: 0, width: 1000, height: 400))
+        }
+        let center = pixel(result, x: 300, y: 200)
+        XCTAssertGreaterThan(center.r, 200, "黑笔在深色外观下应显示为浅色")
+        XCTAssertGreaterThan(center.g, 200)
+        XCTAssertGreaterThan(center.b, 200)
+    }
+
+    func testScaleMultipliesOutputSizeAndKeepsDrawingAligned() {
+        let out = ChuniChartExportRenderer.render(
+            image: makeImage(color: .black), drawing: blackStrokeDrawing(), rect: CGRect(x: 0, y: 0, width: 1000, height: 400), scale: 0.5)
+        XCTAssertEqual(out.cgImage?.width, 500)
+        XCTAssertEqual(out.cgImage?.height, 200)
+        XCTAssertGreaterThan(pixel(out, x: 150, y: 100).r, 200)
+        XCTAssertLessThan(pixel(out, x: 400, y: 20).r, 30)
     }
 }

@@ -7,6 +7,12 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		CF2C000000000000000000E0 /* ChuniChartExportSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF2C000000000000000000DF /* ChuniChartExportSheet.swift */; };
+		CF2C000000000000000000DE /* ChuniChartExportRequest.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF2C000000000000000000DD /* ChuniChartExportRequest.swift */; };
+		CF2C000000000000000000DC /* ChuniChartViewer.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF2C000000000000000000DB /* ChuniChartViewer.swift */; };
+		CF2C000000000000000000DA /* ChuniChartScrubber.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF2C000000000000000000D9 /* ChuniChartScrubber.swift */; };
+		CF2C000000000000000000D8 /* ChuniChartViewerItem.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF2C000000000000000000D7 /* ChuniChartViewerItem.swift */; };
+		CF2C000000000000000000D6 /* ChuniChartExportRenderer.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF2C000000000000000000D5 /* ChuniChartExportRenderer.swift */; };
 		CF2C000000000000000000D4 /* ChuniChartCanvasView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF2C000000000000000000D3 /* ChuniChartCanvasView.swift */; };
 		CF2C000000000000000000D2 /* ChuniChartCanvasController.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF2C000000000000000000D1 /* ChuniChartCanvasController.swift */; };
 		CF2C000000000000000000B6 /* AppOrientationController.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF2C000000000000000000B5 /* AppOrientationController.swift */; };
@@ -446,6 +452,12 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		CF2C000000000000000000DF /* ChuniChartExportSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChuniChartExportSheet.swift; sourceTree = "<group>"; };
+		CF2C000000000000000000DD /* ChuniChartExportRequest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChuniChartExportRequest.swift; sourceTree = "<group>"; };
+		CF2C000000000000000000DB /* ChuniChartViewer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChuniChartViewer.swift; sourceTree = "<group>"; };
+		CF2C000000000000000000D9 /* ChuniChartScrubber.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChuniChartScrubber.swift; sourceTree = "<group>"; };
+		CF2C000000000000000000D7 /* ChuniChartViewerItem.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChuniChartViewerItem.swift; sourceTree = "<group>"; };
+		CF2C000000000000000000D5 /* ChuniChartExportRenderer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChuniChartExportRenderer.swift; sourceTree = "<group>"; };
 		CF2C000000000000000000D3 /* ChuniChartCanvasView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChuniChartCanvasView.swift; sourceTree = "<group>"; };
 		CF2C000000000000000000D1 /* ChuniChartCanvasController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChuniChartCanvasController.swift; sourceTree = "<group>"; };
 		CF2C000000000000000000B5 /* AppOrientationController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppOrientationController.swift; sourceTree = "<group>"; };
@@ -857,6 +869,12 @@
 			children = (
 				CF2C000000000000000000B1 /* ChuniChartViewerLogic.swift */,
 				CF2C000000000000000000B3 /* ChuniChartColumnDetector.swift */,
+				CF2C000000000000000000DF /* ChuniChartExportSheet.swift */,
+				CF2C000000000000000000DD /* ChuniChartExportRequest.swift */,
+				CF2C000000000000000000DB /* ChuniChartViewer.swift */,
+				CF2C000000000000000000D9 /* ChuniChartScrubber.swift */,
+				CF2C000000000000000000D7 /* ChuniChartViewerItem.swift */,
+				CF2C000000000000000000D5 /* ChuniChartExportRenderer.swift */,
 				CF2C000000000000000000D3 /* ChuniChartCanvasView.swift */,
 				CF2C000000000000000000D1 /* ChuniChartCanvasController.swift */,
 			);
@@ -2285,6 +2303,12 @@
 				BFCE1B2C29EE93A600BFAA67 /* AppDelegate.swift in Sources */,
 				CF2C000000000000000000B6 /* AppOrientationController.swift in Sources */,
 				CF2C000000000000000000B2 /* ChuniChartViewerLogic.swift in Sources */,
+				CF2C000000000000000000E0 /* ChuniChartExportSheet.swift in Sources */,
+				CF2C000000000000000000DE /* ChuniChartExportRequest.swift in Sources */,
+				CF2C000000000000000000DC /* ChuniChartViewer.swift in Sources */,
+				CF2C000000000000000000DA /* ChuniChartScrubber.swift in Sources */,
+				CF2C000000000000000000D8 /* ChuniChartViewerItem.swift in Sources */,
+				CF2C000000000000000000D6 /* ChuniChartExportRenderer.swift in Sources */,
 				CF2C000000000000000000D4 /* ChuniChartCanvasView.swift in Sources */,
 				CF2C000000000000000000D2 /* ChuniChartCanvasController.swift in Sources */,
 				CF2C000000000000000000B4 /* ChuniChartColumnDetector.swift in Sources */,
