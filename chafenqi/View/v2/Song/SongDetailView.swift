@@ -92,8 +92,7 @@ private struct SongDetailScreen: View {
     private let grabber = ChartImageGrabber()
     @State private var availableChuChartDiffs: [Int]?
     @State private var isLoadingChuChart = false
-    @State private var chuChartImage: UIImage?
-    @State private var showingChuChart = false
+    @State private var chuChartViewerItem: ChuniChartViewerItem?
 
     // Comments state
     @State private var comments: [UserComment] = []
@@ -400,13 +399,8 @@ private struct SongDetailScreen: View {
                 )
             }
         }
-        .sheet(isPresented: $showingChuChart) {
-            if let chuChartImage {
-                SongChartPreviewSheet(
-                    chartImage: chuChartImage,
-                    title: "\(title) · \(currentOption?.fullName ?? "")"
-                )
-            }
+        .fullScreenCover(item: $chuChartViewerItem) { item in
+            ChuniChartViewer(item: item)
         }
         .sheet(isPresented: $showingCommentComposer) {
             CommentComposerView(
@@ -1345,8 +1339,13 @@ private struct SongDetailScreen: View {
                     diffIndex: selectedLevelIndex
                 )
                 guard !Task.isCancelled else { return }
-                chuChartImage = image
-                showingChuChart = true
+                if let option = currentOption {
+                    chuChartViewerItem = ChuniChartViewerItem(image: image, title: title, option: option)
+                } else {
+                    chuChartViewerItem = ChuniChartViewerItem(
+                        image: image, title: title, difficultyText: "",
+                        difficultyColor: SongGameTheme.chunithm.difficultyColor(for: selectedLevelIndex))
+                }
             } catch {
                 guard !Task.isCancelled else { return }
                 alertToast.toast = AlertToast(
@@ -1533,29 +1532,6 @@ private struct SongDetailScreen: View {
 }
 
 // MARK: - Supporting Sheets
-
-private struct SongChartPreviewSheet: View {
-    @Environment(\.dismiss) private var dismiss
-
-    let chartImage: UIImage
-    let title: String
-
-    var body: some View {
-        NavigationStack {
-            SongChartView(chartImage: chartImage)
-                .background(Color.black.ignoresSafeArea())
-                .navigationTitle(title)
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        Button("完成") {
-                            dismiss()
-                        }
-                    }
-                }
-        }
-    }
-}
 
 #if DEBUG
 private struct ChartPlayerDevServerSheet: View {

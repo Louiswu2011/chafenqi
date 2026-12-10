@@ -269,3 +269,21 @@ final class ChuniChartExportRendererTests: XCTestCase {
         XCTAssertLessThan(pixel(out, x: 400, y: 20).r, 30)
     }
 }
+
+final class ChuniChartViewerItemTests: XCTestCase {
+    private func option(constant: Double, level: String) -> SongDifficultyOption {
+        SongDifficultyOption(levelIndex: 3, shortName: "MAS", fullName: "Master", levelString: level, constant: constant, charter: "")
+    }
+
+    func testDifficultyTextFromOption() {
+        XCTAssertEqual(ChuniChartViewerItem.difficultyText(for: option(constant: 14.2, level: "14")), "Master 14.2")
+    }
+
+    func testDifficultyTextFallsBackToLevelStringWhenConstantIsZero() {
+        XCTAssertEqual(ChuniChartViewerItem.difficultyText(for: option(constant: 0, level: "14+")), "Master 14+")
+    }
+
+    func testDifficultyTextWithoutAnyLevelIsJustName() {
+        XCTAssertEqual(ChuniChartViewerItem.difficultyText(for: option(constant: 0, level: "")), "Master")
+    }
+}
