@@ -97,6 +97,9 @@
 		CF0A00012D00000100AAAA14 /* MaimaiPreviewResourceStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF0A00012D00000100AAAA13 /* MaimaiPreviewResourceStoreTests.swift */; };
 		CF7BF8BD273CA68DEE879F27 /* DaysSinceLastPlayedTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF7AF8BD273CA68DEE879F27 /* DaysSinceLastPlayedTests.swift */; };
 		CF7B1F7A8CD12A0377536011 /* GameDataFetchTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF7A1F7A8CD12A0377536011 /* GameDataFetchTests.swift */; };
+		CF0C0000000000000000A014 /* LoginComponents.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF0C0000000000000000A010 /* LoginComponents.swift */; };
+		CF0C0000000000000000A015 /* LoginRegisterPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF0C0000000000000000A011 /* LoginRegisterPage.swift */; };
+		CF0C0000000000000000A016 /* LoginAmbientBackground.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF0C0000000000000000A012 /* LoginAmbientBackground.swift */; };
 		CF0C0000000000000000A005 /* LoginFlowModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF0C0000000000000000A004 /* LoginFlowModel.swift */; };
 		CF0C0000000000000000A002 /* LoginRedesignLogic.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF0C0000000000000000A001 /* LoginRedesignLogic.swift */; };
 		CF0C0000000000000000B002 /* LoginRedesignTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF0C0000000000000000B001 /* LoginRedesignTests.swift */; };
@@ -545,6 +548,9 @@
 		CF0A00012D00000100AAAA01 /* MaimaiChartPreviewTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MaimaiChartPreviewTests.swift; sourceTree = "<group>"; };
 		CF7AF8BD273CA68DEE879F27 /* DaysSinceLastPlayedTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DaysSinceLastPlayedTests.swift; sourceTree = "<group>"; };
 		CF7A1F7A8CD12A0377536011 /* GameDataFetchTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GameDataFetchTests.swift; sourceTree = "<group>"; };
+		CF0C0000000000000000A010 /* LoginComponents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoginComponents.swift; sourceTree = "<group>"; };
+		CF0C0000000000000000A011 /* LoginRegisterPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoginRegisterPage.swift; sourceTree = "<group>"; };
+		CF0C0000000000000000A012 /* LoginAmbientBackground.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoginAmbientBackground.swift; sourceTree = "<group>"; };
 		CF0C0000000000000000A004 /* LoginFlowModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoginFlowModel.swift; sourceTree = "<group>"; };
 		CF0C0000000000000000A001 /* LoginRedesignLogic.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoginRedesignLogic.swift; sourceTree = "<group>"; };
 		CF0C0000000000000000B001 /* LoginRedesignTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoginRedesignTests.swift; sourceTree = "<group>"; };
@@ -1312,6 +1318,9 @@
 			children = (
 				CF0C0000000000000000A001 /* LoginRedesignLogic.swift */,
 				CF0C0000000000000000A004 /* LoginFlowModel.swift */,
+				CF0C0000000000000000A012 /* LoginAmbientBackground.swift */,
+				CF0C0000000000000000A011 /* LoginRegisterPage.swift */,
+				CF0C0000000000000000A010 /* LoginComponents.swift */,
 			);
 			path = Login;
 			sourceTree = "<group>";
@@ -2126,6 +2135,9 @@
 				CF0300000000000000000006 /* HomeAmbientHeaderBackground.swift in Sources */,
 				CF0C0000000000000000A002 /* LoginRedesignLogic.swift in Sources */,
 				CF0C0000000000000000A005 /* LoginFlowModel.swift in Sources */,
+				CF0C0000000000000000A016 /* LoginAmbientBackground.swift in Sources */,
+				CF0C0000000000000000A015 /* LoginRegisterPage.swift in Sources */,
+				CF0C0000000000000000A014 /* LoginComponents.swift in Sources */,
 				CF0300000000000000000008 /* HomeDuplicateDXBadge.swift in Sources */,
 				CF030000000000000000000A /* HomeProLockCard.swift in Sources */,
 				CF030000000000000000000C /* HomeRefreshPill.swift in Sources */,

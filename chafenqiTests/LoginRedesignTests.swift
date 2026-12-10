@@ -184,6 +184,29 @@ extension LoginRedesignTests {
         XCTAssertNil(h.model.inlineError)
     }
 
+    @MainActor func testSubmitCancelResubmitGoesThroughTaskPath() async {
+        let h = FlowHarness()
+        let gate1 = Suspender<String>()
+        let gate2 = Suspender<String>()
+        let service = h.service
+        h.service.loginHandler = { service.loginCalls == 1 ? try await gate1.wait() : try await gate2.wait() }
+        h.model.submitLogin(username: "u", password: "abcd1234")
+        await waitUntil { gate1.isWaiting }
+        h.model.submitLogin(username: "u", password: "abcd1234")
+        XCTAssertEqual(h.service.loginCalls, 1)
+        h.model.cancel()
+        h.model.submitLogin(username: "u", password: "abcd1234")
+        await waitUntil { gate2.isWaiting }
+        XCTAssertEqual(h.service.loginCalls, 2)
+        gate1.resume("first")
+        try? await Task.sleep(nanoseconds: 50_000_000)
+        XCTAssertEqual(h.model.phase, .loading)
+        XCTAssertFalse(h.tokens.contains("first"))
+        gate2.resume("second")
+        await waitUntil { h.model.phase == .finished }
+        XCTAssertEqual(h.tokens, ["second"])
+    }
+
     @MainActor func testAssociationErrorRetriesOnceWithForceReload() async {
         let h = FlowHarness()
         h.loadHandler = { n in if n == 1 { throw CFQNUserError.AssociationError(in: ["a"]) } }
