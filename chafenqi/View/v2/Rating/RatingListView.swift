@@ -221,14 +221,8 @@ struct RatingListView: View {
             Button {
                 isBoost.toggle()
             } label: {
-                Image(systemName: "chart.line.uptrend.xyaxis")
-                    .foregroundStyle(isBoost ? Color.white : Color.accentColor)
-                    .padding(4)
-                    .background {
-                        if isBoost {
-                            Circle().fill(theme.primaryColor(for: colorScheme))
-                        }
-                    }
+                Image(systemName: isBoost ? "chart.line.uptrend.xyaxis.circle.fill" : "chart.line.uptrend.xyaxis.circle")
+                    .contentTransition(.symbolEffect(.replace))
             }
             .accessibilityLabel("推分模式")
             .accessibilityAddTraits(isBoost ? .isSelected : [])

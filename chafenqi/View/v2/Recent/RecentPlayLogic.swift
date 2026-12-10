@@ -169,11 +169,17 @@ struct RecentSessionSection<Entry>: Identifiable {
 
     /// Header as of build time. Views use `dynamicHeaderText` so "今天/昨天" follows the clock.
     var headerText: String {
-        "\(title) · \(totalCountInDay) 局"
+        "\(title) · \(countText)"
+    }
+
+    var countText: String { "\(totalCountInDay) 首" }
+
+    func dynamicTitleText(now: Date, calendar: Calendar = .current) -> String {
+        RecentPlayLogic.sessionDayTitle(for: id, now: now, calendar: calendar)
     }
 
     func dynamicHeaderText(now: Date, calendar: Calendar = .current) -> String {
-        "\(RecentPlayLogic.sessionDayTitle(for: id, now: now, calendar: calendar)) · \(totalCountInDay) 局"
+        "\(dynamicTitleText(now: now, calendar: calendar)) · \(countText)"
     }
 }
 

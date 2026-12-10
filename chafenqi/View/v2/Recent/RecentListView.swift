@@ -144,10 +144,16 @@ struct RecentListView: View {
                             }
                         }
                     } header: {
-                        Text(section.dynamicHeaderText(now: headerNow))
-                            .font(.footnote.weight(.semibold))
-                            .foregroundStyle(.secondary)
-                            .textCase(nil)
+                        HStack {
+                            Text(section.dynamicTitleText(now: headerNow))
+                            Spacer()
+                            Text(section.countText)
+                        }
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                        .textCase(nil)
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel(section.dynamicHeaderText(now: headerNow))
                     }
                 }
 

@@ -97,6 +97,8 @@ struct RatingRowView: View {
                 .padding(.vertical, 2)
                 .foregroundStyle(theme.difficultySolidForegroundColor(for: row.levelIndex))
                 .background(theme.difficultyColor(for: row.levelIndex), in: .capsule)
+                .fixedSize()
+                .layoutPriority(1)
             HStack(spacing: 3) {
                 Text("Rating")
                     .font(.caption2)
