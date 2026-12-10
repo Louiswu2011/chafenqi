@@ -12,6 +12,7 @@ struct LoginRegisterPage: View {
     @ObservedObject var model: LoginFlowModel
     @Binding var username: String
     let theme: SongGameTheme
+    let ambient: LoginAmbientState
 
     @Environment(\.dismiss) private var dismiss
     @State private var password = ""
@@ -48,8 +49,8 @@ struct LoginRegisterPage: View {
     }
 
     var body: some View {
-        LoginPageScaffold(isLoading: model.isBusy, focusedField: focus) {
-            LoginPageContent(user: user, model: model, title: "创建查分器账号", theme: theme) { form }
+        LoginPageScaffold(isLoading: model.isBusy, focusedField: focus, ambient: ambient) {
+            LoginPageContent(user: user, model: model, title: "创建查分器账号", theme: theme, contentHidden: ambient.contentHidden) { form }
         }
         .navigationTitle("注册")
         .animation(.easeInOut(duration: 0.25), value: model.isBusy)

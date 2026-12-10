@@ -11,7 +11,7 @@ import FirebaseAnalyticsSwift
 
 struct LoginView: View {
     @ObservedObject var user: CFQNUser
-    /// Reserved for the hand-off animation into the main interface.
+    /// True while the hand-off animation runs; `RootView` keeps this view on screen until it ends.
     @Binding var isHandingOff: Bool
     @ObservedObject private var alertToast = AlertToastModel.shared
     @StateObject private var model: LoginFlowModel
@@ -20,6 +20,10 @@ struct LoginView: View {
     @State private var password = ""
     @State private var isRevealed = false
     @State private var showRegister = false
+    @State private var ambientPhase: LoginAmbientPhase = .idle
+    @State private var contentHidden = false
+    @State private var handoffTask: Task<Void, Never>?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @FocusState private var focus: LoginField?
 
     init(user: CFQNUser, isHandingOff: Binding<Bool> = .constant(false)) {
@@ -31,16 +35,23 @@ struct LoginView: View {
     }
 
     private var theme: SongGameTheme { SongGameTheme(isMaimai: user.currentMode == 1) }
+    private var ambient: LoginAmbientState {
+        LoginAmbientState(phase: ambientPhase, contentHidden: contentHidden,
+                          isMaimai: user.currentMode == 1, useVersionTheme: user.homeUseCurrentVersionTheme)
+    }
+    private var loadFraction: Double {
+        LoginLoadProgress.fraction(for: model.stagePrompt ?? user.loadPrompt)
+    }
     private var canSubmit: Bool { !username.isEmpty && !password.isEmpty }
 
     var body: some View {
         NavigationStack {
-            LoginPageScaffold(isLoading: model.isBusy, focusedField: focus) {
-                LoginPageContent(user: user, model: model, title: "查分器 NEW", theme: theme) { form }
+            LoginPageScaffold(isLoading: model.isBusy, focusedField: focus, ambient: ambient) {
+                LoginPageContent(user: user, model: model, title: "查分器 NEW", theme: theme, contentHidden: contentHidden) { form }
             }
             .navigationTitle("登录")
             .navigationDestination(isPresented: $showRegister) {
-                LoginRegisterPage(user: user, model: model, username: $username, theme: theme)
+                LoginRegisterPage(user: user, model: model, username: $username, theme: theme, ambient: ambient)
             }
         }
         .animation(.easeInOut(duration: 0.25), value: model.isBusy)
@@ -57,11 +68,15 @@ struct LoginView: View {
         }
         .onChange(of: model.notice) { _, notice in present(notice) }
         .onChange(of: model.phase) { _, phase in
-            guard phase == .finished else { return }
-            withAnimation {
-                user.username = username
-                user.didLogin = true
+            switch phase {
+            case .editing: setAmbient(.idle)
+            case .loading: setAmbient(.loading(progress: loadFraction))
+            case .finished: beginHandoff()
             }
+        }
+        .onChange(of: loadFraction) { _, fraction in
+            guard model.phase == .loading else { return }
+            setAmbient(.loading(progress: fraction))
         }
         .toast(isPresenting: $alertToast.show, duration: 1, tapToDismiss: true) {
             alertToast.toast
@@ -119,6 +134,35 @@ struct LoginView: View {
                 .accessibilityIdentifier("login.submit")
                 #endif
             LoginSwitchRow(prompt: "还没有账号？", actionTitle: "注册", theme: theme) { showRegister = true }
+        }
+    }
+
+    private func setAmbient(_ phase: LoginAmbientPhase) {
+        withAnimation(.easeInOut(duration: 0.45)) { ambientPhase = phase }
+    }
+
+    /// Spreads the ambient header into the home header, fades the content out, then flips `didLogin`
+    /// part-way through so the home screen fades in over the spreading glow.
+    private func beginHandoff() {
+        guard !isHandingOff else { return }
+        isHandingOff = true
+        let reduce = reduceMotion
+        let animation: Animation = reduce ? .easeInOut(duration: 0.35) : .timingCurve(0.22, 1, 0.36, 1, duration: 1.2)
+        withAnimation(animation, completionCriteria: .logicallyComplete) {
+            ambientPhase = .spread
+            contentHidden = true
+        } completion: {
+            isHandingOff = false
+        }
+        let account = username
+        let user = user
+        handoffTask = Task { @MainActor in
+            if !reduce { try? await Task.sleep(for: .milliseconds(550)) }
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeOut(duration: 0.5)) {
+                user.username = account
+                user.didLogin = true
+            }
         }
     }
 

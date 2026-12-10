@@ -2,33 +2,43 @@
 //  LoginAmbientBackground.swift
 //  chafenqi
 //
-//  Static ambient header for the login pages: two soft game-colored glows under a wash.
+//  Ambient header for the login pages: two game-colored glows under a wash. Driven by a
+//  `LoginAmbientLayout` so it can grow while loading and spread into the home header on completion.
 //
 
 import SwiftUI
 
 struct LoginAmbientBackground: View {
+    let layout: LoginAmbientLayout
+    /// The default game's glow is the primary one and is drawn on top.
+    let primaryIsMaimai: Bool
+    /// True once the hand-off spread starts; the secondary glow's color then follows a beat later.
+    let isSpread: Bool
     @Environment(\.colorScheme) private var colorScheme
-
-    private static let height: CGFloat = 400
-    private static let glowRadius: CGFloat = 204
 
     var body: some View {
         let dark = colorScheme == .dark
         ZStack {
-            RadialGradient(
-                colors: [LoginPalette.color(dark ? 0x4DA3FF : 0x2F7CF6, dark ? 0.34 : 0.30), .clear],
-                center: UnitPoint(x: 0.12, y: 0.04), startRadius: 0, endRadius: Self.glowRadius)
-            RadialGradient(
-                colors: [LoginPalette.color(dark ? 0xF5B82E : 0xEBA800, 0.26), .clear],
-                center: UnitPoint(x: 0.90, y: 0.18), startRadius: 0, endRadius: Self.glowRadius)
+            // Secondary glow first, so the primary one is drawn above it.
+            glow(secondary)
+                .animation(.easeInOut(duration: 0.7).delay(0.15), value: isSpread)
+            glow(primary)
             LinearGradient(stops: [
-                .init(color: dark ? .black.opacity(0.32) : .white.opacity(0.28), location: 0),
-                .init(color: .clear, location: 0.42),
+                .init(color: (dark ? Color.black.opacity(0.32) : Color.white.opacity(0.28)).opacity(layout.washFactor), location: 0),
+                .init(color: .clear, location: layout.washClearStop),
                 .init(color: Color(.systemGroupedBackground), location: 1)
             ], startPoint: .top, endPoint: .bottom)
         }
-        .frame(height: Self.height)
+        .frame(height: layout.height)
         .accessibilityHidden(true)
+    }
+
+    private var primary: LoginAmbientBlob { primaryIsMaimai ? layout.maimai : layout.chunithm }
+    private var secondary: LoginAmbientBlob { primaryIsMaimai ? layout.chunithm : layout.maimai }
+
+    private func glow(_ blob: LoginAmbientBlob) -> some View {
+        RadialGradient(colors: [blob.color.swiftUIColor, .clear], center: blob.center, startRadius: 0, endRadius: blob.endRadius)
+            .scaleEffect(x: blob.scaleX, y: blob.scaleY, anchor: .center)
+            .opacity(blob.opacity)
     }
 }

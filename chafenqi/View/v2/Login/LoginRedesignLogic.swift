@@ -5,7 +5,7 @@
 //  Pure validation / classification logic for the redesigned login & register flow.
 //
 
-import Foundation
+import SwiftUI
 
 enum LoginRegistrationRule: CaseIterable, Hashable { case username, passwordLength, passwordMix, passwordsMatch }
 enum LoginRuleState: Equatable { case pending, satisfied, violated }
@@ -112,5 +112,77 @@ enum LoginLoadProgress {
     /// "..." -> "…", surrounding whitespace removed.
     static func displayText(_ prompt: String) -> String {
         prompt.replacingOccurrences(of: "...", with: "…").trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+}
+
+// MARK: - Ambient header (idle -> loading -> spread into the home header)
+
+enum LoginAmbientPhase: Equatable { case idle, loading(progress: Double), spread }
+
+struct LoginAmbientBlob: Equatable {
+    var color: HomeColorStop
+    var center: UnitPoint
+    var endRadius: CGFloat
+    var scaleX: CGFloat
+    var scaleY: CGFloat
+    var opacity: Double
+}
+
+struct LoginAmbientLayout: Equatable {
+    var maimai: LoginAmbientBlob
+    var chunithm: LoginAmbientBlob
+    var height: CGFloat
+    /// Multiplier of the top tint of the wash; `washClearStop` is where the wash turns transparent.
+    var washFactor: Double
+    var washClearStop: Double
+
+    static func resolve(phase: LoginAmbientPhase, defaultIsMaimai: Bool, isDark: Bool, home: HomeNameplateStyle) -> LoginAmbientLayout {
+        var maimai = LoginAmbientBlob(
+            color: isDark ? HomeColorStop(red255: 0x4D, green255: 0xA3, blue255: 0xFF, opacity: 0.34)
+                          : HomeColorStop(red255: 0x2F, green255: 0x7C, blue255: 0xF6, opacity: 0.30),
+            center: UnitPoint(x: 0.12, y: 0.04), endRadius: 204, scaleX: 1, scaleY: 1, opacity: 1)
+        var chunithm = LoginAmbientBlob(
+            color: isDark ? HomeColorStop(red255: 0xF5, green255: 0xB8, blue255: 0x2E, opacity: 0.26)
+                          : HomeColorStop(red255: 0xEB, green255: 0xA8, blue255: 0x00, opacity: 0.26),
+            center: UnitPoint(x: 0.90, y: 0.18), endRadius: 204, scaleX: 1, scaleY: 1, opacity: 1)
+        var layout = LoginAmbientLayout(maimai: maimai, chunithm: chunithm, height: 400, washFactor: 1.0, washClearStop: 0.42)
+
+        func update(primary: (inout LoginAmbientBlob) -> Void, secondary: (inout LoginAmbientBlob) -> Void) {
+            if defaultIsMaimai { primary(&maimai); secondary(&chunithm) } else { primary(&chunithm); secondary(&maimai) }
+        }
+
+        switch phase {
+        case .idle:
+            break
+        case .loading(let progress):
+            let p = CGFloat(min(max(progress, 0), 1))
+            update(primary: { $0.scaleX = 1 + 0.32 * p; $0.scaleY = 1 + 0.32 * p },
+                   secondary: { $0.opacity = 0.45 })
+        case .spread:
+            update(primary: {
+                $0.center = UnitPoint(x: 0.42, y: 0.09); $0.scaleX = 1.75; $0.scaleY = 0.95
+                $0.color = home.ambientPrimary; $0.opacity = 1
+            }, secondary: { $0.color = home.ambientSecondary; $0.opacity = 1 })
+            layout.height = 300
+            layout.washFactor = 0.3
+            layout.washClearStop = 0.52
+        }
+        layout.maimai = maimai
+        layout.chunithm = chunithm
+        return layout
+    }
+
+    /// Reduce Motion: keep this layout's colors and opacities, but take positions, scales and height from `base`.
+    func keepingGeometry(of base: LoginAmbientLayout) -> LoginAmbientLayout {
+        var result = self
+        for keyPath in [\LoginAmbientLayout.maimai, \LoginAmbientLayout.chunithm] {
+            result[keyPath: keyPath].center = base[keyPath: keyPath].center
+            result[keyPath: keyPath].endRadius = base[keyPath: keyPath].endRadius
+            result[keyPath: keyPath].scaleX = base[keyPath: keyPath].scaleX
+            result[keyPath: keyPath].scaleY = base[keyPath: keyPath].scaleY
+        }
+        result.height = base.height
+        result.washClearStop = base.washClearStop
+        return result
     }
 }

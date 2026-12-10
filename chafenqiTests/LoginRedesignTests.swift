@@ -1,4 +1,5 @@
 import XCTest
+import SwiftUI
 @testable import chafenqi
 
 final class LoginRedesignTests: XCTestCase {
@@ -284,5 +285,67 @@ extension LoginRedesignTests {
         await task.value
         XCTAssertEqual(h.model.availability, .idle)
         XCTAssertNil(h.model.inlineError)
+    }
+
+    // MARK: Ambient layout (L12)
+
+    private func home(_ isMaimai: Bool, _ version: Bool, _ dark: Bool) -> HomeNameplateStyle {
+        HomeNameplateStyle.resolve(isMaimai: isMaimai, useVersionTheme: version, isDark: dark)
+    }
+
+    func testAmbientIdleLayout() {
+        let l = LoginAmbientLayout.resolve(phase: .idle, defaultIsMaimai: true, isDark: false, home: home(true, false, false))
+        XCTAssertEqual(l.height, 400)
+        XCTAssertEqual(l.maimai.center, UnitPoint(x: 0.12, y: 0.04))
+        XCTAssertEqual(l.maimai.color, HomeColorStop(red255: 47, green255: 124, blue255: 246, opacity: 0.30))
+        XCTAssertEqual(l.chunithm.center, UnitPoint(x: 0.90, y: 0.18))
+        XCTAssertEqual(l.maimai.endRadius, 204)
+        XCTAssertEqual(l.washFactor, 1.0, accuracy: 0.0001)
+        XCTAssertEqual(l.washClearStop, 0.42, accuracy: 0.0001)
+    }
+
+    func testAmbientLoadingGrowsPrimaryAndDimsOther() {
+        let h = home(false, false, false)
+        let l = LoginAmbientLayout.resolve(phase: .loading(progress: 1), defaultIsMaimai: false, isDark: false, home: h)
+        XCTAssertEqual(l.chunithm.scaleX, 1.32, accuracy: 0.0001)
+        XCTAssertEqual(l.chunithm.scaleY, 1.32, accuracy: 0.0001)
+        XCTAssertEqual(l.maimai.opacity, 0.45, accuracy: 0.0001)
+        let c = LoginAmbientLayout.resolve(phase: .loading(progress: 2), defaultIsMaimai: false, isDark: false, home: h)
+        XCTAssertEqual(c.chunithm.scaleX, 1.32, accuracy: 0.0001)
+    }
+
+    func testAmbientSpreadEndsOnHomeColors() {
+        for isMaimai in [true, false] { for version in [true, false] { for dark in [true, false] {
+            let h = home(isMaimai, version, dark)
+            let l = LoginAmbientLayout.resolve(phase: .spread, defaultIsMaimai: isMaimai, isDark: dark, home: h)
+            let primary = isMaimai ? l.maimai : l.chunithm
+            let secondary = isMaimai ? l.chunithm : l.maimai
+            XCTAssertEqual(primary.color, h.ambientPrimary)
+            XCTAssertEqual(secondary.color, h.ambientSecondary)
+            XCTAssertEqual(l.height, 300)
+            XCTAssertEqual(primary.center, UnitPoint(x: 0.42, y: 0.09))
+            XCTAssertEqual(primary.scaleX, 1.75, accuracy: 0.0001)
+            XCTAssertEqual(primary.scaleY, 0.95, accuracy: 0.0001)
+            XCTAssertEqual(l.washFactor, 0.3, accuracy: 0.0001)
+            XCTAssertEqual(l.washClearStop, 0.52, accuracy: 0.0001)
+        } } }
+    }
+
+    func testAmbientSpreadFollowsVersionTheme() {
+        let l = LoginAmbientLayout.resolve(phase: .spread, defaultIsMaimai: true, isDark: false, home: home(true, true, false))
+        XCTAssertEqual(l.maimai.color, HomeColorStop(red255: 114, green255: 224, blue255: 212, opacity: 0.42))
+    }
+
+    func testReducedMotionKeepsIdleGeometryAndSpreadColors() {
+        let h = home(true, false, false)
+        let idle = LoginAmbientLayout.resolve(phase: .idle, defaultIsMaimai: true, isDark: false, home: h)
+        let spread = LoginAmbientLayout.resolve(phase: .spread, defaultIsMaimai: true, isDark: false, home: h)
+        let r = spread.keepingGeometry(of: idle)
+        XCTAssertEqual(r.height, 400)
+        XCTAssertEqual(r.maimai.center, idle.maimai.center)
+        XCTAssertEqual(r.maimai.scaleX, 1, accuracy: 0.0001)
+        XCTAssertEqual(r.maimai.color, h.ambientPrimary)
+        XCTAssertEqual(r.chunithm.color, h.ambientSecondary)
+        XCTAssertEqual(r.washClearStop, 0.42, accuracy: 0.0001)
     }
 }

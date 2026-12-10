@@ -35,13 +35,34 @@ extension LoginRegistrationRule {
     }
 }
 
+// MARK: - Ambient / hand-off state
+
+/// Ambient phase and the "content faded out" flag. Owned by `LoginView` so both pages show the same state.
+struct LoginAmbientState: Equatable {
+    var phase: LoginAmbientPhase = .idle
+    var contentHidden = false
+    var isMaimai: Bool
+    var useVersionTheme: Bool
+}
+
 // MARK: - Scaffold
 
 /// Scrollable page with the ambient header, the 680pt iPad width cap and keyboard handling.
 struct LoginPageScaffold<Content: View>: View {
     let isLoading: Bool
     let focusedField: LoginField?
+    let ambient: LoginAmbientState
     @ViewBuilder let content: Content
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var layout: LoginAmbientLayout {
+        let home = HomeNameplateStyle.resolve(isMaimai: ambient.isMaimai, useVersionTheme: ambient.useVersionTheme, isDark: colorScheme == .dark)
+        let resolved = LoginAmbientLayout.resolve(phase: ambient.phase, defaultIsMaimai: ambient.isMaimai, isDark: colorScheme == .dark, home: home)
+        guard reduceMotion else { return resolved }
+        let idle = LoginAmbientLayout.resolve(phase: .idle, defaultIsMaimai: ambient.isMaimai, isDark: colorScheme == .dark, home: home)
+        return resolved.keepingGeometry(of: idle)
+    }
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -52,7 +73,8 @@ struct LoginPageScaffold<Content: View>: View {
                     .frame(maxWidth: 680)
                     .frame(maxWidth: .infinity)
                     .background(alignment: .top) {
-                        LoginAmbientBackground().ignoresSafeArea(edges: .top)
+                        LoginAmbientBackground(layout: layout, primaryIsMaimai: ambient.isMaimai, isSpread: ambient.phase == .spread)
+                            .ignoresSafeArea(edges: .top)
                     }
             }
             .scrollDismissesKeyboard(.interactively)
@@ -65,7 +87,8 @@ struct LoginPageScaffold<Content: View>: View {
         .toolbarBackground(.hidden, for: .navigationBar)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { ToolbarItem(placement: .principal) { Text("").accessibilityHidden(true) } }
-        .modifier(LoginMoreMenu(isHidden: isLoading))
+        .navigationBarBackButtonHidden(ambient.contentHidden)
+        .modifier(LoginMoreMenu(isHidden: isLoading || ambient.contentHidden))
     }
 }
 
@@ -77,6 +100,7 @@ struct LoginPageContent<Form: View>: View {
     @ObservedObject var model: LoginFlowModel
     let title: String
     let theme: SongGameTheme
+    var contentHidden = false
     @ViewBuilder let form: Form
 
     private var prompt: String { model.stagePrompt ?? user.loadPrompt }
@@ -87,13 +111,17 @@ struct LoginPageContent<Form: View>: View {
     }
 
     var body: some View {
-        LoginHero(title: title, subtitle: heroSubtitle, theme: theme)
-        if model.isBusy {
-            LoginLoadingSection(fraction: LoginLoadProgress.fraction(for: prompt), theme: theme, onCancel: model.cancel)
-        } else {
-            form
-                .transition(.opacity.combined(with: .offset(y: 8)))
+        VStack(spacing: 0) {
+            LoginHero(title: title, subtitle: heroSubtitle, theme: theme)
+            if model.isBusy {
+                LoginLoadingSection(fraction: LoginLoadProgress.fraction(for: prompt), theme: theme, onCancel: model.cancel)
+            } else {
+                form
+                    .transition(.opacity.combined(with: .offset(y: 8)))
+            }
         }
+        .opacity(contentHidden ? 0 : 1)
+        .animation(.easeOut(duration: 0.35), value: contentHidden)
     }
 }
 

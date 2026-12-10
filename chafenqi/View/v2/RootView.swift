@@ -16,48 +16,57 @@ struct RootView: View {
     var refreshToken: Int = 0
     
     @State var loadingCache = false
+    @State private var loginHandoffActive = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     
     var body: some View {
         VStack {
             if (loadingCache) {
                 RootLoadingCacheView(loadPrompt: user.loadPrompt)
-            } else if (user.didLogin) {
-                TabView(selection: $currentTab) {
-                    NavigationStack {
-                        HomeView(user: user, refreshToken: refreshToken) { targetTab in
-                            currentTab = targetTab
-                        }
-                    }
-                    .tabItem {
-                        Image(systemName: "house.fill")
-                        Text("主页")
-                    }
-                    .tag(RootTab.home)
-                    
-                    NavigationStack {
-                        UpdaterRootView(user: user)
-                    }
-                    .tabItem {
-                        Image(systemName: "paperplane")
-                        Text("传分")
-                    }
-                    .tag(RootTab.updater)
-                    
-                    NavigationStack {
-                        SongListView(user: user)
-                    }
-                    .tabItem {
-                        Image(systemName: "music.note.list")
-                        Text("歌曲")
-                    }
-                    .tag(RootTab.songs)
-                }
-                .environment(\.switchRootTab, { tab in currentTab = tab })
-                .toast(isPresenting: $alertToast.show, duration: 5, tapToDismiss: true) {
-                    alertToast.toast
-                }
             } else {
-                LoginView(user: user)
+                ZStack {
+                    if !user.didLogin || loginHandoffActive {
+                        LoginView(user: user, isHandingOff: $loginHandoffActive)
+                    }
+                    if user.didLogin {
+                        TabView(selection: $currentTab) {
+                            NavigationStack {
+                                HomeView(user: user, refreshToken: refreshToken) { targetTab in
+                                    currentTab = targetTab
+                                }
+                            }
+                            .tabItem {
+                                Image(systemName: "house.fill")
+                                Text("主页")
+                            }
+                            .tag(RootTab.home)
+
+                            NavigationStack {
+                                UpdaterRootView(user: user)
+                            }
+                            .tabItem {
+                                Image(systemName: "paperplane")
+                                Text("传分")
+                            }
+                            .tag(RootTab.updater)
+
+                            NavigationStack {
+                                SongListView(user: user)
+                            }
+                            .tabItem {
+                                Image(systemName: "music.note.list")
+                                Text("歌曲")
+                            }
+                            .tag(RootTab.songs)
+                        }
+                        .environment(\.switchRootTab, { tab in currentTab = tab })
+                        .toast(isPresenting: $alertToast.show, duration: 5, tapToDismiss: true) {
+                            alertToast.toast
+                        }
+                        .zIndex(1)
+                        .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: 14)))
+                    }
+                }
             }
         }
         .onAppear {
