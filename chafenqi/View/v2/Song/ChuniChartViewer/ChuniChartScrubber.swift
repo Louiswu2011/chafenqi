@@ -1,7 +1,7 @@
 import SwiftUI
 import UIKit
 
-/// 底部滑块：缩略图、可见范围框、涂鸦位置标记。
+/// 底部滑块：缩略图和可见范围框。框内按下为相对拖动；框外按下先跳转，再继续跟手。
 /// 只有这个子视图读取 `visibleFraction`，缩放滚动时外壳不会重算。
 struct ChuniChartScrubber: View {
     let controller: ChuniChartCanvasController
@@ -40,7 +40,8 @@ struct ChuniChartScrubber: View {
                             } else {
                                 let jump = min(max(value.startLocation.x / width, 0), 1)
                                 controller.scrub(to: jump)
-                                dragStartCenter = jump
+                                // 靠近两端时跳转会被夹住，以实际中心为起点，避免拖动出现死区。
+                                dragStartCenter = (controller.visibleFraction.lowerBound + controller.visibleFraction.upperBound) / 2
                             }
                         }
                         guard let start = dragStartCenter else { return }
