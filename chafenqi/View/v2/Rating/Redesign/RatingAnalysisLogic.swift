@@ -212,3 +212,36 @@ enum RatingAnalysisLogic {
         return sorted.prefix(max(limit, 0)).map(\.entry)
     }
 }
+
+/// Sequencing of push mode: rows move first, the "可 +x" tips appear afterwards (and vanish first on exit).
+enum RatingBoostTransition {
+    enum Target: Hashable { case isBoost, showsBoostTips }
+
+    struct Step: Equatable {
+        let target: Target
+        let value: Bool
+        /// Seconds after the tap before this step starts.
+        let delay: Double
+        /// Animation duration in seconds; 0 means no animation.
+        let duration: Double
+    }
+
+    static func steps(enabling: Bool, reduceMotion: Bool) -> [Step] {
+        if reduceMotion {
+            return [
+                Step(target: .isBoost, value: enabling, delay: 0, duration: 0),
+                Step(target: .showsBoostTips, value: enabling, delay: 0, duration: 0)
+            ]
+        }
+        if enabling {
+            return [
+                Step(target: .isBoost, value: true, delay: 0, duration: 0.35),
+                Step(target: .showsBoostTips, value: true, delay: 0.55, duration: 0.2)
+            ]
+        }
+        return [
+            Step(target: .showsBoostTips, value: false, delay: 0, duration: 0.2),
+            Step(target: .isBoost, value: false, delay: 0.2, duration: 0.35)
+        ]
+    }
+}
