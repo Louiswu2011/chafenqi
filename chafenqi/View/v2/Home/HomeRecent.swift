@@ -62,7 +62,6 @@ struct HomeRecent: View {
                         if index < currentItems.count - 1 {
                             Color(.separator)
                                 .frame(height: 0.5)
-                                .padding(.leading, 78)
                         }
                     }
                 }

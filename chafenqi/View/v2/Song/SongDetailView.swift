@@ -279,13 +279,6 @@ private struct SongDetailScreen: View {
             Color(.systemGroupedBackground)
                 .ignoresSafeArea()
 
-            CoverAmbientHeaderBackground(
-                ambientImage: coverLoader.ambientImage,
-                palette: coverLoader.palette,
-                theme: theme,
-                height: displayMode.isStats ? 230 : 420
-            )
-
             GeometryReader { screenProxy in
                 ScrollViewReader { scrollProxy in
                     ScrollView {
@@ -332,7 +325,16 @@ private struct SongDetailScreen: View {
                                 .accessibilityAction(.escape) { returnToOverview() }
                             }
                         }
+                        .ambientHeaderFollowingScroll(height: displayMode.isStats ? 230 : 420) {
+                            CoverAmbientHeaderBackground(
+                                ambientImage: coverLoader.ambientImage,
+                                palette: coverLoader.palette,
+                                theme: theme,
+                                height: displayMode.isStats ? 230 : 420
+                            )
+                        }
                     }
+                    .ambientHeaderScrollHost()
                     .scrollDisabled(displayMode.isStats)
                     .coordinateSpace(name: "songDetailScroll")
                 }
@@ -341,19 +343,13 @@ private struct SongDetailScreen: View {
         .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden(displayMode.isStats)
-        .toolbarBackground(
-            !displayMode.isStats && showInlineTitle ? .visible : .hidden,
-            for: .navigationBar
-        )
-        .toolbarBackground(.ultraThinMaterial, for: .navigationBar)
         .toolbar {
             if displayMode.isStats {
                 ToolbarItem(placement: .topBarLeading) {
-                    HeroToolbarCircleButton(
-                        systemName: "chevron.left",
-                        accessibilityLabel: "返回歌曲详情",
-                        action: returnToOverview
-                    )
+                    Button(action: returnToOverview) {
+                        Label("返回", systemImage: "chevron.backward")
+                    }
+                    .accessibilityLabel(Text("返回歌曲详情"))
                 }
             } else {
                 ToolbarItem(placement: .principal) {
@@ -361,17 +357,20 @@ private struct SongDetailScreen: View {
                 }
 
                 ToolbarItemGroup(placement: .topBarTrailing) {
-                    HeroToolbarCircleButton(
-                        systemName: loved ? "heart.fill" : "heart",
-                        tint: loved ? .red : .primary,
-                        isLoading: isSyncingFav,
-                        bounceTrigger: loved,
-                        accessibilityLabel: loved ? "取消收藏" : "收藏曲目"
-                    ) {
+                    Button {
                         Task {
                             await toggleLoved(targetState: !loved)
                         }
+                    } label: {
+                        if isSyncingFav {
+                            ProgressView()
+                        } else {
+                            Image(systemName: loved ? "heart.fill" : "heart")
+                                .contentTransition(.symbolEffect(.replace))
+                        }
                     }
+                    .tint(loved ? .red : nil)
+                    .accessibilityLabel(Text(loved ? "取消收藏" : "收藏曲目"))
                     .disabled(isSyncingFav)
                     .sensoryFeedback(.impact(weight: .light), trigger: loved)
                     #if DEBUG
@@ -1189,7 +1188,7 @@ private struct SongDetailScreen: View {
             }
             #endif
         } label: {
-            HeroToolbarCircleLabel(systemName: "ellipsis")
+            Image(systemName: "ellipsis.circle")
         }
         .accessibilityLabel(Text("更多操作"))
     }

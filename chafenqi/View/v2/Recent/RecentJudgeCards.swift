@@ -143,8 +143,10 @@ struct RecentNewRecordBadge: View {
         HStack(spacing: compact ? 2 : 4) {
             Image(systemName: "sparkles")
                 .font(compact ? .system(size: 8.5, weight: .bold) : .caption2.weight(.bold))
-            Text(compact ? "NEW" : "NEW RECORD")
-                .font(compact ? .system(size: 10, weight: .bold) : .caption.weight(.bold))
+            if !compact {
+                Text("NEW RECORD")
+                    .font(.caption.weight(.bold))
+            }
         }
         .foregroundStyle(foreground)
         .padding(.horizontal, compact ? 6 : 9)
@@ -344,7 +346,7 @@ struct MaimaiSyncCompanionCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
-                Text("同步与同行")
+                Text("拼机信息")
                     .font(.headline)
                 Spacer(minLength: 8)
                 if let maxSyncText = summary.maxSyncText {

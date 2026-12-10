@@ -11,7 +11,10 @@ struct RatingListView: View {
     @ObservedObject var user: CFQNUser
 
     @State private var tab: RatingTab = .old
+    @State private var wantsBoost = false
     @State private var isBoost = false
+    @State private var showsBoostTips = false
+    @State private var boostTask: Task<Void, Never>?
     @State private var display: RatingDisplayMode = .list
     @State private var isShareSheetPresented = false
     @State private var pageData: RatingPageData?
@@ -48,6 +51,7 @@ struct RatingListView: View {
             .task(id: dataKey) {
                 pageData = RatingPageData.make(user: user)
             }
+            .onDisappear { boostTask?.cancel() }
             .sheet(isPresented: $isShareSheetPresented) {
                 RatingShareSheet(user: user)
             }
@@ -84,6 +88,10 @@ struct RatingListView: View {
                     }
                     .padding(.horizontal, 16)
                     .padding(.top, 4)
+
+                    shareButton
+                        .padding(.horizontal, 16)
+                        .padding(.top, 12)
 
                     Section {
                         listArea(data)
@@ -148,7 +156,7 @@ struct RatingListView: View {
             let rows = orderedRows(group)
             card {
                 if display == .list {
-                    rowStack(rows, isMaimai: isMaimai, showsTip: isBoost) { $0.rank == group.cap && group.isFull }
+                    rowStack(rows, isMaimai: isMaimai, showsTip: showsBoostTips, reservesTip: isBoost) { $0.rank == group.cap && group.isFull }
                 } else {
                     RatingGridView(
                         user: user, rows: rows, isMaimai: isMaimai,
@@ -156,7 +164,6 @@ struct RatingListView: View {
                     )
                 }
             }
-            .animation(reduceMotion ? nil : .smooth(duration: 0.35), value: isBoost)
         }
     }
 
@@ -191,7 +198,7 @@ struct RatingListView: View {
     }
 
     private func rowStack(
-        _ rows: [RatingRowModel], isMaimai: Bool, showsTip: Bool, isFloor: @escaping (RatingRowModel) -> Bool
+        _ rows: [RatingRowModel], isMaimai: Bool, showsTip: Bool, reservesTip: Bool = false, isFloor: @escaping (RatingRowModel) -> Bool
     ) -> some View {
         VStack(spacing: 0) {
             ForEach(rows) { row in
@@ -199,7 +206,7 @@ struct RatingListView: View {
                     Divider().padding(.leading, 102)
                 }
                 RatingSongLink(user: user, row: row) {
-                    RatingRowView(row: row, isMaimai: isMaimai, showsTip: showsTip, isFloor: isFloor(row))
+                    RatingRowView(row: row, isMaimai: isMaimai, showsTip: showsTip, reservesTip: reservesTip, isFloor: isFloor(row))
                 }
             }
         }
@@ -219,20 +226,14 @@ struct RatingListView: View {
             let noData = pageData?.isEmpty ?? true
 
             Button {
-                isBoost.toggle()
+                toggleBoost()
             } label: {
-                Image(systemName: "chart.line.uptrend.xyaxis")
-                    .foregroundStyle(isBoost ? Color.white : Color.accentColor)
-                    .padding(4)
-                    .background {
-                        if isBoost {
-                            Circle().fill(theme.primaryColor(for: colorScheme))
-                        }
-                    }
+                Image(systemName: wantsBoost ? "chart.line.uptrend.xyaxis.circle.fill" : "chart.line.uptrend.xyaxis.circle")
+                    .contentTransition(.symbolEffect(.replace))
             }
             .accessibilityLabel("推分模式")
-            .accessibilityAddTraits(isBoost ? .isSelected : [])
-            .sensoryFeedback(.selection, trigger: isBoost)
+            .accessibilityAddTraits(wantsBoost ? .isSelected : [])
+            .sensoryFeedback(.selection, trigger: wantsBoost)
             .disabled(noData || tab == .candidates)
 
             Menu {
@@ -246,11 +247,58 @@ struct RatingListView: View {
             }
             .accessibilityLabel("显示方式")
             .disabled(noData || tab == .candidates)
+        }
+    }
 
-            Button("生成分表图", systemImage: "square.and.arrow.up") {
-                isShareSheetPresented = true
+    private var shareButton: some View {
+        let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
+        let bg = theme.primaryColor(for: colorScheme)
+        let fg = theme.primaryButtonForegroundColor(for: colorScheme)
+        let noData = pageData?.isEmpty ?? true
+        return Button {
+            isShareSheetPresented = true
+        } label: {
+            Label("生成分表图", systemImage: "square.and.arrow.up")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(fg)
+                .frame(maxWidth: .infinity)
+                .frame(height: 50)
+                .background(shape.fill(bg))
+                .shadow(color: bg.opacity(0.28), radius: 10, y: 5)
+        }
+        .buttonStyle(.plain)
+        .disabled(noData)
+        .opacity(noData ? 0.5 : 1)
+    }
+
+    /// Runs the push-mode steps; a new tap cancels the unfinished sequence so the last tap wins.
+    private func toggleBoost() {
+        boostTask?.cancel()
+        wantsBoost.toggle()
+        let steps = RatingBoostTransition.steps(enabling: wantsBoost, reduceMotion: reduceMotion)
+        boostTask = Task { @MainActor in
+            for step in steps {
+                if step.delay > 0 {
+                    try? await Task.sleep(for: .seconds(step.delay))
+                }
+                guard !Task.isCancelled else { return }
+                apply(step)
             }
-            .disabled(noData)
+        }
+    }
+
+    private func apply(_ step: RatingBoostTransition.Step) {
+        let change = {
+            switch step.target {
+            case .isBoost: isBoost = step.value
+            case .showsBoostTips: showsBoostTips = step.value
+            }
+        }
+        if step.duration > 0 {
+            let animation: Animation = step.target == .isBoost ? .smooth(duration: step.duration) : .easeOut(duration: step.duration)
+            withAnimation(animation, change)
+        } else {
+            change()
         }
     }
 }

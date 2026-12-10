@@ -432,3 +432,30 @@ struct RatingRedesignTests {
         #expect(cache.image(for: "k") != nil)
     }
 }
+
+struct RatingBoostTransitionTests {
+    @Test func enablingMovesRowsBeforeShowingTips() {
+        let steps = RatingBoostTransition.steps(enabling: true, reduceMotion: false)
+        #expect(steps == [
+            .init(target: .isBoost, value: true, delay: 0, duration: 0.35),
+            .init(target: .showsBoostTips, value: true, delay: 0.55, duration: 0.2)
+        ])
+    }
+
+    @Test func disablingHidesTipsBeforeMovingRows() {
+        let steps = RatingBoostTransition.steps(enabling: false, reduceMotion: false)
+        #expect(steps == [
+            .init(target: .showsBoostTips, value: false, delay: 0, duration: 0.2),
+            .init(target: .isBoost, value: false, delay: 0.2, duration: 0.35)
+        ])
+    }
+
+    @Test func reduceMotionSwitchesBothAtOnceWithoutAnimation() {
+        for enabling in [true, false] {
+            let steps = RatingBoostTransition.steps(enabling: enabling, reduceMotion: true)
+            #expect(steps.count == 2)
+            #expect(steps.allSatisfy { $0.delay == 0 && $0.duration == 0 && $0.value == enabling })
+            #expect(Set(steps.map(\.target)) == [.isBoost, .showsBoostTips])
+        }
+    }
+}

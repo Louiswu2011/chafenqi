@@ -264,9 +264,9 @@ final class RecentPlayRedesignTests: XCTestCase {
         XCTAssertEqual(paged.totalFilteredCount, 5)
         XCTAssertTrue(paged.hasMore)
         XCTAssertEqual(paged.sections.count, 2)
-        XCTAssertEqual(paged.sections[0].headerText, "今天 · 3 局")
+        XCTAssertEqual(paged.sections[0].headerText, "今天 · 3 首")
         XCTAssertEqual(paged.sections[0].items.count, 3)
-        XCTAssertEqual(paged.sections[1].headerText, "昨天 · 2 局")
+        XCTAssertEqual(paged.sections[1].headerText, "昨天 · 2 首")
         XCTAssertEqual(paged.sections[1].items.count, 1)
 
         // Unique IDs across all items
@@ -772,11 +772,13 @@ final class RecentPlayRedesignTests: XCTestCase {
             visibleLimit: 30, now: built, calendar: fixedCalendar
         )
         let section = result.sections[0]
-        XCTAssertEqual(section.dynamicHeaderText(now: built, calendar: fixedCalendar), "今天 · 2 局")
+        XCTAssertEqual(section.dynamicHeaderText(now: built, calendar: fixedCalendar), "今天 · 2 首")
         let nextDay = makeDate(year: 2026, month: 12, day: 7, hour: 0, minute: 5)
-        XCTAssertEqual(section.dynamicHeaderText(now: nextDay, calendar: fixedCalendar), "昨天 · 2 局")
+        XCTAssertEqual(section.dynamicHeaderText(now: nextDay, calendar: fixedCalendar), "昨天 · 2 首")
         let later = makeDate(year: 2026, month: 12, day: 9, hour: 8, minute: 0)
-        XCTAssertEqual(section.dynamicHeaderText(now: later, calendar: fixedCalendar), "12 月 6 日 · 2 局")
+        XCTAssertEqual(section.dynamicHeaderText(now: later, calendar: fixedCalendar), "12 月 6 日 · 2 首")
+        XCTAssertEqual(section.countText, "2 首")
+        XCTAssertEqual(section.dynamicTitleText(now: later, calendar: fixedCalendar), "12 月 6 日")
     }
 
     func testChunithmWorldsEndFilterOptionMatchesOnlyWorldsEndRecords() {

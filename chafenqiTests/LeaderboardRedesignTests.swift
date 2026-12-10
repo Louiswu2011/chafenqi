@@ -269,6 +269,19 @@ struct LeaderboardRedesignTests {
     }
 
     @MainActor
+    @Test func modelLoadMoreDropsRowsAlreadyLoaded() async {
+        let model = GlobalLeaderboardModel { _, range in
+            range.lowerBound == 0 ? Self.page(0..<100) : Self.page(95..<150)
+        }
+        await model.loadFirstPage(.rating)
+        await model.loadMore(.rating)
+        guard case .ready(let all, _, _) = model.state(for: .rating) else {
+            Issue.record("expected ready state"); return
+        }
+        #expect(all.map(\.uid) == Array(0..<150))
+    }
+
+    @MainActor
     @Test func modelShowsFailureWithReasonAndRetrySucceeds() async {
         var shouldFail = true
         let model = GlobalLeaderboardModel { _, _ in

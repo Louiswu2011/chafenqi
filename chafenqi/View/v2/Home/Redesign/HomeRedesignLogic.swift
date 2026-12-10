@@ -746,32 +746,6 @@ enum HomeRatingSpectrumLogic {
         }
     }
 
-    static func floorSummary(items: [HomeRatingSpectrumItem], isMaimai: Bool) -> String {
-        let oldRatings = items.filter { $0.slice == .old }.map(\.ratingValue)
-        let newRatings = items.filter { $0.slice == .new }.map(\.ratingValue)
-        return floorSummary(oldRatings: oldRatings, newRatings: newRatings, isMaimai: isMaimai)
-    }
-
-    static func floorSummary(oldRatings: [Double], newRatings: [Double], isMaimai: Bool) -> String {
-        func formatSlice(label: String, values: [Double]) -> String? {
-            guard !values.isEmpty, let floorValue = values.min() else { return nil }
-            let average = values.reduce(0.0, +) / Double(values.count)
-            if isMaimai {
-                return "\(label)均值 \(String(format: "%.1f", average)) · 地板 \(Int(floorValue.rounded()))"
-            }
-            return "\(label)均值 \(String(format: "%.2f", average)) · 地板 \(String(format: "%.2f", floorValue))"
-        }
-
-        let oldLabel = isMaimai ? "旧曲" : "Best "
-        let newLabel = isMaimai ? "新曲" : "New "
-        return [
-            formatSlice(label: oldLabel, values: oldRatings),
-            formatSlice(label: newLabel, values: newRatings),
-        ]
-        .compactMap { $0 }
-        .joined(separator: " ｜ ")
-    }
-
     static func maimaiItems(
         pastSlice: UserMaimaiBestScores,
         currentSlice: UserMaimaiBestScores,
@@ -963,7 +937,7 @@ enum HomeDeltaCardLogic {
                 deltaText: delta.text,
                 deltaTrend: delta.trend,
                 playCount: playCount,
-                playCountText: "\(playCount) 曲",
+                playCountText: "\(playCount) 首",
                 durationText: formatDuration(seconds: durationSeconds),
                 averageScoreText: avgScoreText,
                 estimatedCostText: formatEstimatedCost(playCount: playCount, pricePerTrack: pricePerTrack),
@@ -1000,7 +974,7 @@ enum HomeDeltaCardLogic {
                 deltaText: delta.text,
                 deltaTrend: delta.trend,
                 playCount: playCount,
-                playCountText: "\(playCount) 曲",
+                playCountText: "\(playCount) 首",
                 durationText: formatDuration(seconds: durationSeconds),
                 averageScoreText: avgScoreText,
                 estimatedCostText: formatEstimatedCost(playCount: playCount, pricePerTrack: pricePerTrack),

@@ -8,6 +8,8 @@
 import SwiftUI
 
 struct GlobalLeaderboardScreen: View {
+    private static let scrollSpace = "leaderboard-scroll"
+
     private enum ScrollAnchor {
         case top
     }
@@ -22,7 +24,7 @@ struct GlobalLeaderboardScreen: View {
     @State private var model: GlobalLeaderboardModel
     @State private var kind: GlobalLeaderboardKind
     @State private var query = ""
-    @State private var isTopVisible = true
+    @State private var isPinned = false
     @State private var isSelfRowVisible = false
     @State private var isPulsingSelfRow = false
     @State private var pulseTask: Task<Void, Never>?
@@ -48,8 +50,6 @@ struct GlobalLeaderboardScreen: View {
                     Color.clear
                         .frame(height: 1)
                         .id(ScrollAnchor.top)
-                        .onAppear { isTopVisible = true }
-                        .onDisappear { isTopVisible = false }
 
                     Section {
                         boardContent(proxy: proxy)
@@ -58,6 +58,7 @@ struct GlobalLeaderboardScreen: View {
                     }
                 }
             }
+            .coordinateSpace(name: Self.scrollSpace)
             .background(Color(.systemGroupedBackground))
             .scrollDismissesKeyboard(.interactively)
             .searchable(
@@ -70,7 +71,7 @@ struct GlobalLeaderboardScreen: View {
                 selfBarInset(proxy: proxy)
             }
             .onChange(of: kind) {
-                if !isTopVisible {
+                if isPinned {
                     proxy.scrollTo(ScrollAnchor.top, anchor: .top)
                 }
             }
@@ -103,33 +104,79 @@ struct GlobalLeaderboardScreen: View {
         .background {
             Rectangle()
                 .fill(.bar)
-                .opacity(isTopVisible ? 0 : 1)
+                .opacity(isPinned ? 1 : 0)
                 .ignoresSafeArea(edges: .horizontal)
-                .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: isTopVisible)
+                .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: isPinned)
         }
+        .onGeometryChange(for: Bool.self) { proxy in
+            proxy.frame(in: .named(Self.scrollSpace)).minY <= proxy.safeAreaInsets.top + 0.5
+        } action: { isPinned = $0 }
     }
 
     // MARK: - Content
 
+    /// Direct children of the outer lazy stack (no inner container), so rows stay lazy and
+    /// `scrollTo` can address them. The card look is drawn per row (see `rowCardBackground`).
+    @ViewBuilder
     private func boardContent(proxy: ScrollViewProxy) -> some View {
-        VStack(spacing: 0) {
-            Text(kind.updateCaption)
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 20)
-                .padding(.top, 12)
-                .padding(.bottom, 8)
+        Text(kind.updateCaption)
+            .font(.footnote)
+            .foregroundStyle(.secondary)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 20)
+            .padding(.top, 12)
+            .padding(.bottom, 8)
 
+        switch boardState {
+        case .ready(let rows, let canLoadMore, let isLoadingMore)
+            where GlobalLeaderboardCardContent.resolve(rows: rows, query: query) == .list:
+            let matches = GlobalLeaderboardSearch.filter(rows: rows, query: query)
+            let showsLoadMore = canLoadMore && query.isEmpty
+            ForEach(matches, id: \.row.uid) { match in
+                let isSelf = isSelfRow(match.row)
+                let isFirst = match.row.uid == matches.first?.row.uid
+                let isLast = !showsLoadMore && match.row.uid == matches.last?.row.uid
+                GlobalLeaderboardRowView(
+                    row: match.row,
+                    unit: kind.unit(isMaimai: isMaimai),
+                    theme: theme,
+                    isSelf: isSelf,
+                    isPulsing: isSelf && isPulsingSelfRow,
+                    highlight: match.range,
+                    showsSeparator: !isFirst
+                )
+                .background(rowCardBackground(isFirst: isFirst, isLast: isLast))
+                .padding(.horizontal, 16)
+                .onAppear { if isSelf { isSelfRowVisible = true } }
+                .onDisappear { if isSelf { isSelfRowVisible = false } }
+            }
+            if showsLoadMore {
+                loadMoreButton(isLoading: isLoadingMore, lastRowID: rows.last?.uid, proxy: proxy)
+                    .background(rowCardBackground(isFirst: false, isLast: true))
+                    .padding(.horizontal, 16)
+            }
+        default:
             card
                 .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 20, style: .continuous))
                 .clipShape(.rect(cornerRadius: 20, style: .continuous))
                 .padding(.horizontal, 16)
-
-            searchFooter
         }
+
+        searchFooter
     }
 
+    private func rowCardBackground(isFirst: Bool, isLast: Bool) -> some View {
+        UnevenRoundedRectangle(
+            topLeadingRadius: isFirst ? 20 : 0,
+            bottomLeadingRadius: isLast ? 20 : 0,
+            bottomTrailingRadius: isLast ? 20 : 0,
+            topTrailingRadius: isFirst ? 20 : 0,
+            style: .continuous
+        )
+        .fill(Color(.secondarySystemGroupedBackground))
+    }
+
+    /// Non-list states only; the list is rendered row by row in `boardContent`.
     @ViewBuilder
     private var card: some View {
         switch boardState {
@@ -139,8 +186,7 @@ struct GlobalLeaderboardScreen: View {
             GlobalLeaderboardFailureView(message: message) {
                 Task { await model.loadFirstPage(kind, force: true) }
             }
-        case .ready(let rows, let canLoadMore, let isLoadingMore):
-            let matches = GlobalLeaderboardSearch.filter(rows: rows, query: query)
+        case .ready(let rows, _, _):
             switch GlobalLeaderboardCardContent.resolve(rows: rows, query: query) {
             case .emptyBoard:
                 ContentUnavailableView {
@@ -149,6 +195,8 @@ struct GlobalLeaderboardScreen: View {
                     Text(kind.emptyBoardDescription)
                 }
                 .padding(.vertical, 24)
+            case .list:
+                EmptyView()
             case .noSearchResult:
                 ContentUnavailableView {
                     Label("没有找到“\(query)”", systemImage: "magnifyingglass")
@@ -156,33 +204,13 @@ struct GlobalLeaderboardScreen: View {
                     Text("只在已加载的前 \(rows.count) 名中搜索。清除搜索后可加载更多名次。")
                 }
                 .padding(.vertical, 24)
-            case .list:
-                LazyVStack(spacing: 0) {
-                    ForEach(matches, id: \.row.uid) { match in
-                        let isSelf = isSelfRow(match.row)
-                        GlobalLeaderboardRowView(
-                            row: match.row,
-                            unit: kind.unit(isMaimai: isMaimai),
-                            theme: theme,
-                            isSelf: isSelf,
-                            isPulsing: isSelf && isPulsingSelfRow,
-                            highlight: match.range,
-                            showsSeparator: match.row.uid != matches.first?.row.uid
-                        )
-                        .onAppear { if isSelf { isSelfRowVisible = true } }
-                        .onDisappear { if isSelf { isSelfRowVisible = false } }
-                    }
-                    if canLoadMore && query.isEmpty {
-                        loadMoreButton(isLoading: isLoadingMore)
-                    }
-                }
             }
         }
     }
 
-    private func loadMoreButton(isLoading: Bool) -> some View {
+    private func loadMoreButton(isLoading: Bool, lastRowID: Int?, proxy: ScrollViewProxy) -> some View {
         Button {
-            Task { await model.loadMore(kind) }
+            Task { await loadMore(keeping: lastRowID, proxy: proxy) }
         } label: {
             HStack(spacing: 8) {
                 if isLoading {
@@ -279,6 +307,18 @@ struct GlobalLeaderboardScreen: View {
     }
 
     // MARK: - Actions
+
+    /// Appends the next page, then puts the previously-last row back at the bottom so the
+    /// viewport does not jump to the end of the longer list.
+    private func loadMore(keeping lastRowID: Int?, proxy: ScrollViewProxy) async {
+        await model.loadMore(kind)
+        guard let lastRowID else { return }
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction) {
+            proxy.scrollTo(lastRowID, anchor: .bottom)
+        }
+    }
 
     private func refresh() async {
         async let ranks: Void = GlobalLeaderboardRankRefresher.refresh(user: user)

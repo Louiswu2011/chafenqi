@@ -536,7 +536,7 @@ final class SongListFilterTests: XCTestCase {
     }
 
     func testLovedFilterNonEmpty() {
-        var opt = SongListFilterOptions(); opt.onlyShowLoved = true
+        var opt = SongListFilterOptions(); opt.sortEnabled = false; opt.onlyShowLoved = true
         let ctx = SongListFilter.ChunithmContext(favList: "1,3", playedIds: [])
         XCTAssertEqual(SongListFilter.chunithm(songs: chuSongs, option: opt, searchText: "", context: ctx).map(\.musicID), [1, 3])
     }

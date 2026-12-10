@@ -287,6 +287,8 @@ struct DeltaRedesignTests {
         #expect(noSnapshot.playCount == 2)
         #expect(noSnapshot.timeRangeText == "19:15 – 20:17")
         #expect(noSnapshot.durationText == "1h 02m")
+        #expect(noSnapshot.playCountText == "2 首")
+        #expect(noSnapshot.rowSubtitleText == "2 首 · 1h 02m")
         #expect(noSnapshot.averageScoreText == "99.5000%")
         #expect(noSnapshot.newRecordCount == 1)
         #expect(noSnapshot.estimatedCostText == "¥3")
@@ -403,7 +405,7 @@ struct DeltaRedesignTests {
         #expect(metrics.attendanceDays == 9)
         #expect(metrics.totalPlayCount == 18)
         #expect(metrics.totalEstimatedCostText == "¥36")
-        #expect(metrics.dailyAveragePlaysText == "2.0 曲")
+        #expect(metrics.dailyAveragePlaysText == "2.0 首")
 
         // Recent 7 snapshots: 16.20 -> 16.48 over 7 snapshots => (16.48 - 16.20) / (7 - 1) = +0.046666...
         let growth = try #require(metrics.recentAverageRatingGrowth)
@@ -512,7 +514,7 @@ struct DeltaRedesignTests {
             isMaimai: true
         )
         #expect(d2Idle7.isPinned == false)
-        #expect(d2Idle7.subtitleText == "近 7 次出勤 · 单日最高 24 曲")
+        #expect(d2Idle7.subtitleText == "近 7 次出勤 · 单日最高 24 首")
         #expect(d2Idle7.subtitleText.contains("天") == false)
         #expect(d2Idle7.primaryText.hasPrefix("日均 "))
         #expect(d2Idle7.primaryText.contains("¥") == false)
@@ -532,7 +534,7 @@ struct DeltaRedesignTests {
             selectedSessionID: nil,
             isMaimai: true
         )
-        #expect(d2IdleAll.subtitleText == "全部 15 次出勤 · 单日最高 24 曲")
+        #expect(d2IdleAll.subtitleText == "全部 15 次出勤 · 单日最高 24 首")
 
         // Inverted custom dates (end earlier than start, with arbitrary time-of-day) -> auto normalized closed natural-day range
         let invertedStart = Self.makeDate(2026, 11, 10, 23, 30)
@@ -552,7 +554,7 @@ struct DeltaRedesignTests {
             selectedSessionID: nil,
             isMaimai: true
         )
-        #expect(d2IdleCustom.subtitleText == "区间内 6 次出勤 · 单日最高 14 曲")
+        #expect(d2IdleCustom.subtitleText == "区间内 6 次出勤 · 单日最高 14 首")
 
         // Y-axis headroom (~12%+)
         let yDomain = DeltaChartLogic.playCountYDomain(for: last7)
@@ -600,7 +602,7 @@ struct DeltaRedesignTests {
             isMaimai: true
         )
         #expect(d2Pinned.isPinned == true)
-        #expect(d2Pinned.primaryText == "\(pinnedTarget.playCount) 曲")
+        #expect(d2Pinned.primaryText == "\(pinnedTarget.playCount) 首")
         #expect(d2Pinned.deltaText == "+10")
         #expect(d2Pinned.subtitleText == "\(pinnedTarget.dateText) \(pinnedTarget.weekdayText) · 时长 \(pinnedTarget.durationText)")
         #expect(d2Pinned.subtitleText.contains("¥") == false)
@@ -621,8 +623,6 @@ struct DeltaRedesignTests {
         #expect(d3Pinned.jumpSession?.id == pinnedTarget.id)
 
         // Tapping same day toggles pin off; tapping another switches
-        #expect(DeltaChartLogic.toggledSelection(current: pinnedTarget.id, tapped: pinnedTarget.id) == nil)
-        #expect(DeltaChartLogic.toggledSelection(current: nil, tapped: pinnedTarget.id) == pinnedTarget.id)
 
         // Single-point D3 degradation
         let singleOnly = [sessions[0]]
@@ -733,7 +733,7 @@ struct DeltaRedesignTests {
         #expect(decMonth.canGoNext == false)
         #expect(decMonth.collapsedBadgeText == "12月 +15")
         #expect(decMonth.expandedBadgeText == "本月 +15")
-        #expect(decMonth.footerSummaryText == "共 3 次 · 4 曲")
+        #expect(decMonth.footerSummaryText == "共 3 次 · 4 首")
 
         let dec2Cell = try #require(decMonth.cells.first(where: { $0.day == 2 }))
         #expect(dec2Cell.deltaText == "+18")
@@ -888,8 +888,8 @@ struct DeltaRedesignTests {
         // SYNC / none / dummy must NOT count toward fsOrFdxCount
         #expect(maiBreakdown.fsOrFdxCount == 4)
         #expect(maiBreakdown.achievementBadges.map(\.text) == ["NEW ×2", "AP ×2", "FC ×2", "FS/FDX ×4"])
-        #expect(maiBreakdown.summaryText(highlightedGrade: nil) == "共 7 曲")
-        #expect(maiBreakdown.summaryText(highlightedGrade: "SSS+") == "SSS+ · 1 曲 (14.3%)")
+        #expect(maiBreakdown.summaryText(highlightedGrade: nil) == "共 7 首")
+        #expect(maiBreakdown.summaryText(highlightedGrade: "SSS+") == "SSS+ · 1 首 (14.3%)")
 
         let chuEntries = [
             Self.makeChuRecent(timestamp: baseTs + 0, score: 1_009_500, newRecord: true, judgeStatus: "alljusticecritical"),
@@ -910,7 +910,7 @@ struct DeltaRedesignTests {
         #expect(emptyBreakdown.totalCount == 0)
         #expect(emptyBreakdown.nonZeroBuckets.isEmpty)
         #expect(emptyBreakdown.achievementBadges.isEmpty)
-        #expect(emptyBreakdown.summaryText(highlightedGrade: "SSS+") == "共 0 曲")
+        #expect(emptyBreakdown.summaryText(highlightedGrade: "SSS+") == "共 0 首")
     }
 
     // MARK: - 7. DeltaPlayListLogic
@@ -1000,32 +1000,36 @@ struct DeltaRedesignTests {
         #expect(DeltaPlayListLogic.navigationTitle(for: Self.makeDate(2026, 12, 7), calendar: calendar) == "12月7日 游玩")
     }
 
-    @Test func chartPinTrackerPinsAcrossDragAndUnpinsOnlyOnSameDayTap() {
-        let d1 = Self.makeDate(2026, 12, 1)
-        let d2 = Self.makeDate(2026, 12, 2)
-        let mapping: [Int: Date] = [0: d1, 1: d2]
+    @Test func toggledSelectionTogglesAndValidates() {
+        let keys: Set<String> = ["2026-12-01", "2026-12-02"]
+        #expect(DeltaChartLogic.toggledSelection(current: nil, tapped: "2026-12-01", validKeys: keys) == "2026-12-01")
+        #expect(DeltaChartLogic.toggledSelection(current: "2026-12-01", tapped: "2026-12-01", validKeys: keys) == nil)
+        #expect(DeltaChartLogic.toggledSelection(current: "2026-12-01", tapped: "2026-12-02", validKeys: keys) == "2026-12-02")
+        #expect(DeltaChartLogic.toggledSelection(current: "2026-12-01", tapped: "2026-11-30", validKeys: keys) == nil)
+        #expect(DeltaChartLogic.toggledSelection(current: "2026-12-01", tapped: nil, validKeys: keys) == nil)
+    }
 
-        var tracker = DeltaChartPinTracker<Int>()
-        var selected: Date? = nil
+    @Test func validSelectionClearsWhenOutsideNewRange() throws {
+        let calendar = Self.shanghaiCalendar
+        let sessions = Self.makeMaimai15DaySessions()
+        func ids(_ range: DeltaChartRange) -> [Date] {
+            DeltaChartLogic.filteredSessions(from: sessions, range: range, calendar: calendar).map(\.id)
+        }
+        let recent = try #require(sessions.last)
+        let oldest = try #require(sessions.first)
+        // 7次 -> 全部: retained
+        #expect(DeltaChartLogic.validSelection(current: recent.id, validIDs: ids(.all)) == recent.id)
+        // 全部 -> 7次: old selection cleared
+        #expect(DeltaChartLogic.validSelection(current: oldest.id, validIDs: ids(.recent7)) == nil)
+        // -> custom range excluding selection
+        let custom = DeltaChartRange.custom(start: recent.date, end: recent.date)
+        #expect(DeltaChartLogic.validSelection(current: oldest.id, validIDs: ids(custom)) == nil)
+        #expect(DeltaChartLogic.validSelection(current: nil, validIDs: ids(.all)) == nil)
+    }
 
-        // 1. Tap day 0 when nothing is selected -> pins d1 even after finger lifts (nil)
-        tracker.handleRawSelectionChange(0, resolvedID: { mapping[$0] }, selectedSessionID: &selected)
-        #expect(selected == d1)
-        tracker.handleRawSelectionChange(nil, resolvedID: { mapping[$0] }, selectedSessionID: &selected)
-        #expect(selected == d1)
-
-        // 2. Drag starting on d1 (0) -> d2 (1) -> lift keeps d2 pinned
-        tracker.handleRawSelectionChange(0, resolvedID: { mapping[$0] }, selectedSessionID: &selected)
-        #expect(selected == d1)
-        tracker.handleRawSelectionChange(1, resolvedID: { mapping[$0] }, selectedSessionID: &selected)
-        #expect(selected == d2)
-        tracker.handleRawSelectionChange(nil, resolvedID: { mapping[$0] }, selectedSessionID: &selected)
-        #expect(selected == d2)
-
-        // 3. Tap already-pinned d2 (1) without dragging -> unpins on finger lift
-        tracker.handleRawSelectionChange(1, resolvedID: { mapping[$0] }, selectedSessionID: &selected)
-        #expect(selected == d2)
-        tracker.handleRawSelectionChange(nil, resolvedID: { mapping[$0] }, selectedSessionID: &selected)
-        #expect(selected == nil)
+    @Test func customRangeLabelFormatsSameAndCrossYear() {
+        let calendar = Self.shanghaiCalendar
+        #expect(DeltaChartLogic.customRangeLabel(start: Self.makeDate(2026, 11, 2), end: Self.makeDate(2026, 12, 4), calendar: calendar) == "11/2–12/4")
+        #expect(DeltaChartLogic.customRangeLabel(start: Self.makeDate(2025, 11, 2), end: Self.makeDate(2026, 1, 4), calendar: calendar) == "2025/11/2–2026/1/4")
     }
 }

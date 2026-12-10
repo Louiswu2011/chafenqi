@@ -76,6 +76,11 @@ struct DeltaYearMonth: Equatable, Hashable, Comparable, Sendable, Identifiable {
 // MARK: - 1. DeltaSessionItem & Builders
 
 /// Normalized single-day attendance session shared across D1, D2, D3, D4, D5, and calendar views.
+extension DeltaSessionItem {
+    /// Row subtitle in the month list: play count and duration only.
+    var rowSubtitleText: String { "\(playCountText) · \(durationText)" }
+}
+
 struct DeltaSessionItem: Identifiable, Equatable {
     let id: Date
     let index: Int
@@ -396,7 +401,7 @@ enum DeltaRedesignLogic {
             durationSeconds: durationSecs,
             durationText: HomeDeltaCardLogic.formatDuration(seconds: durationSecs),
             playCount: playCount,
-            playCountText: "\(playCount) 曲",
+            playCountText: "\(playCount) 首",
             hasSnapshot: hasSnapshot,
             hasDelta: hasDelta,
             ratingValue: ratingValue,
@@ -453,7 +458,6 @@ struct DeltaOverviewMetrics: Equatable, Hashable, Sendable {
     let recentAverageRatingGrowthText: String
     let recentAverageRatingGrowthTrend: HomeDeltaTrend
     let unitPriceText: String
-    let unitPriceSummaryText: String
 
     static func make(
         sessions: [DeltaSessionItem],
@@ -463,11 +467,11 @@ struct DeltaOverviewMetrics: Equatable, Hashable, Sendable {
         let attendanceDays = sessions.count
         let totalPlays = sessions.reduce(0) { $0 + $1.playCount }
         let dailyAvg = attendanceDays > 0 ? Double(totalPlays) / Double(attendanceDays) : 0.0
-        let dailyAvgText = attendanceDays > 0 ? String(format: "%.1f 曲", dailyAvg) : "—"
+        let dailyAvgText = attendanceDays > 0 ? String(format: "%.1f 首", dailyAvg) : "—"
         let costText = HomeDeltaCardLogic.formatEstimatedCost(playCount: totalPlays, pricePerTrack: pricePerTrack)
 
         let unitPrice = HomeDeltaCardLogic.resolvedUnitPrice(from: pricePerTrack)
-        let unitPriceText = String(format: "¥%.1f/曲", unitPrice)
+        let unitPriceText = String(format: "¥%.1f/首", unitPrice)
 
         let validRecent7 = sessions
             .sorted { $0.date < $1.date }
@@ -518,8 +522,7 @@ struct DeltaOverviewMetrics: Equatable, Hashable, Sendable {
             recentAverageRatingGrowth: growth,
             recentAverageRatingGrowthText: growthText,
             recentAverageRatingGrowthTrend: growthTrend,
-            unitPriceText: unitPriceText,
-            unitPriceSummaryText: "单曲金额 \(unitPriceText)"
+            unitPriceText: unitPriceText
         )
     }
 }
@@ -667,8 +670,27 @@ enum DeltaChartLogic {
         formatRatingValue(value, isMaimai: isMaimai)
     }
 
-    static func toggledSelection(current: Date?, tapped: Date) -> Date? {
-        current == tapped ? nil : tapped
+    /// Keeps the current selection only if it is still among the visible sessions.
+    static func validSelection(current: Date?, validIDs: some Collection<Date>) -> Date? {
+        guard let current, validIDs.contains(current) else { return nil }
+        return current
+    }
+
+    /// Tap-to-toggle selection keyed by stable `dayKey`; keys outside `validKeys` clear the selection.
+    static func toggledSelection(current: String?, tapped: String?, validKeys: Set<String>) -> String? {
+        guard let tapped, validKeys.contains(tapped) else { return nil }
+        return current == tapped ? nil : tapped
+    }
+
+    /// Pill label for the custom range, e.g. `11/2–12/4` or `2025/11/2–2026/1/4` across years.
+    static func customRangeLabel(start: Date, end: Date, calendar: Calendar = .current) -> String {
+        let range = normalizedCustomRange(start: start, end: end, calendar: calendar)
+        let s = calendar.dateComponents([.year, .month, .day], from: range.lowerBound)
+        let e = calendar.dateComponents([.year, .month, .day], from: range.upperBound)
+        if s.year == e.year {
+            return "\(s.month!)/\(s.day!)–\(e.month!)/\(e.day!)"
+        }
+        return "\(s.year!)/\(s.month!)/\(s.day!)–\(e.year!)/\(e.month!)/\(e.day!)"
     }
 
     static func defaultCustomDateBounds(
@@ -749,10 +771,10 @@ enum DeltaChartLogic {
                 "区间内 \(series.count) 次出勤"
             }
             return DeltaChartReadout(
-                primaryText: String(format: "日均 %.1f 曲", avg),
+                primaryText: String(format: "日均 %.1f 首", avg),
                 deltaText: nil,
                 deltaTrend: nil,
-                subtitleText: "\(scopePrefix) · 单日最高 \(maxCount) 曲",
+                subtitleText: "\(scopePrefix) · 单日最高 \(maxCount) 首",
                 isPinned: false,
                 jumpSession: nil,
                 footerHintText: footerHint
@@ -785,42 +807,6 @@ enum DeltaChartLogic {
                     footerHintText: footerHint
                 )
             }
-        }
-    }
-}
-
-/// Shared tap/drag-to-pin tracker for Swift Charts `.chartXSelection` bindings.
-/// Keeps selection pinned on finger lift, and unpins only when tapping an already-pinned day without dragging.
-struct DeltaChartPinTracker<Key: Equatable>: Equatable, Sendable where Key: Sendable {
-    private(set) var lastObservedRawKey: Key?
-    private(set) var selectionAtGestureStart: Date?
-    private(set) var didChangeDuringGesture = false
-
-    mutating func handleRawSelectionChange(
-        _ newRawKey: Key?,
-        resolvedID: (Key) -> Date?,
-        selectedSessionID: inout Date?
-    ) {
-        if let newRawKey {
-            if lastObservedRawKey == nil {
-                selectionAtGestureStart = selectedSessionID
-                didChangeDuringGesture = false
-            } else if lastObservedRawKey != newRawKey {
-                didChangeDuringGesture = true
-            }
-            lastObservedRawKey = newRawKey
-            if let mapped = resolvedID(newRawKey), selectedSessionID != mapped {
-                selectedSessionID = mapped
-            }
-        } else if let endedKey = lastObservedRawKey {
-            if !didChangeDuringGesture,
-               let mapped = resolvedID(endedKey),
-               selectionAtGestureStart == mapped {
-                selectedSessionID = nil
-            }
-            lastObservedRawKey = nil
-            selectionAtGestureStart = nil
-            didChangeDuringGesture = false
         }
     }
 }
@@ -1003,7 +989,7 @@ enum DeltaCalendarLogic {
             netDeltaTrend: netFmt.trend,
             attendanceCount: monthSessions.count,
             totalPlayCount: totalPlays,
-            footerSummaryText: "共 \(monthSessions.count) 次 · \(totalPlays) 曲",
+            footerSummaryText: "共 \(monthSessions.count) 次 · \(totalPlays) 首",
             canGoPrevious: canGoPrevious,
             canGoNext: canGoNext,
             cells: cells
@@ -1082,9 +1068,9 @@ struct DeltaDayBreakdown: Equatable, Hashable, Sendable {
     func summaryText(highlightedGrade: String?) -> String {
         if let highlightedGrade,
            let bucket = nonZeroBuckets.first(where: { $0.grade == highlightedGrade }) {
-            return "\(bucket.grade) · \(bucket.count) 曲 (\(bucket.percentageText))"
+            return "\(bucket.grade) · \(bucket.count) 首 (\(bucket.percentageText))"
         }
-        return "共 \(totalCount) 曲"
+        return "共 \(totalCount) 首"
     }
 }
 

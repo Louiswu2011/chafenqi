@@ -765,38 +765,7 @@ struct HomeRedesignTests {
         #expect(HomeRatingSpectrumLogic.sliceStartIndex(for: .new, oldCount: 0, newCount: 15) == 0)
     }
 
-    @Test func ratingSpectrumFloorSummaryFormatsAndHandlesEmptySlices() {
-        let maiFull = HomeRatingSpectrumLogic.floorSummary(
-            oldRatings: [323.6, 296.0],
-            newRatings: [320.6, 298.0],
-            isMaimai: true
-        )
-        #expect(maiFull == "旧曲均值 309.8 · 地板 296 ｜ 新曲均值 309.3 · 地板 298")
-
-        let chuFull = HomeRatingSpectrumLogic.floorSummary(
-            oldRatings: [16.54, 16.18],
-            newRatings: [16.90, 16.42],
-            isMaimai: false
-        )
-        #expect(chuFull == "Best 均值 16.36 · 地板 16.18 ｜ New 均值 16.66 · 地板 16.42")
-
-        let maiOldOnly = HomeRatingSpectrumLogic.floorSummary(
-            oldRatings: [310.0, 300.0],
-            newRatings: [],
-            isMaimai: true
-        )
-        #expect(maiOldOnly == "旧曲均值 305.0 · 地板 300")
-
-        let chuNewOnly = HomeRatingSpectrumLogic.floorSummary(
-            oldRatings: [],
-            newRatings: [16.60, 16.40],
-            isMaimai: false
-        )
-        #expect(chuNewOnly == "New 均值 16.50 · 地板 16.40")
-
-        #expect(HomeRatingSpectrumLogic.floorSummary(oldRatings: [], newRatings: [], isMaimai: true) == "")
-        #expect(HomeRatingSpectrumLogic.floorSummary(items: [], isMaimai: false) == "")
-
+    @Test func ratingSpectrumSliceTitlesFormat() {
         #expect(HomeRatingSpectrumLogic.sliceTitle(for: .old, isMaimai: true) == "旧曲 B35")
         #expect(HomeRatingSpectrumLogic.sliceTitle(for: .new, isMaimai: true) == "新曲 B15")
         #expect(HomeRatingSpectrumLogic.sliceTitle(for: .old, isMaimai: false) == "Best 30")
@@ -845,7 +814,7 @@ struct HomeRedesignTests {
         #expect(latest.deltaText == "+18")
         #expect(latest.deltaTrend == .up)
         #expect(latest.playCount == 2)
-        #expect(latest.playCountText == "2 曲")
+        #expect(latest.playCountText == "2 首")
         #expect(latest.durationText == "1h 42m")
         #expect(latest.averageScoreText == "100.3820%")
         #expect(latest.estimatedCostText == "¥4")
@@ -1061,5 +1030,28 @@ struct HomeRedesignTests {
         #expect(fallback.isAnchored == false)
         #expect(fallback.topOffset == 6)
         #expect(fallback.trailingPadding == 16)
+    }
+
+    // MARK: - Ambient header follows scroll (G1)
+
+    @Test func ambientHeaderOverscrollIgnoresScrollUpAndInvalidValues() {
+        // Scroll view top at 100 with a 60pt top inset: content rests at 160.
+        #expect(AmbientHeaderScroll.overscroll(contentMinY: 120, scrollMinY: 100, topInset: 60) == 0)
+        #expect(AmbientHeaderScroll.overscroll(contentMinY: 160, scrollMinY: 100, topInset: 60) == 0)
+        #expect(AmbientHeaderScroll.overscroll(contentMinY: 190, scrollMinY: 100, topInset: 60) == 30)
+        #expect(AmbientHeaderScroll.overscroll(contentMinY: .nan, scrollMinY: 100, topInset: 60) == 0)
+        #expect(AmbientHeaderScroll.overscroll(contentMinY: .infinity, scrollMinY: 100, topInset: 60) == 0)
+        #expect(AmbientHeaderScroll.overscroll(contentMinY: 10, scrollMinY: .nan, topInset: 60) == 0)
+    }
+
+    @Test func ambientHeaderOverscrollIsZeroAtRestWithoutInset() {
+        #expect(AmbientHeaderScroll.overscroll(contentMinY: 0, scrollMinY: 0, topInset: 0) == 0)
+        #expect(AmbientHeaderScroll.overscroll(contentMinY: 30, scrollMinY: 0, topInset: 0) == 30)
+    }
+
+    @Test func ambientHeaderStretchCoversPullDownGap() {
+        #expect(AmbientHeaderScroll.stretchScale(height: 300, overscroll: 0) == 1)
+        #expect(AmbientHeaderScroll.stretchScale(height: 300, overscroll: 150) == 1.5)
+        #expect(AmbientHeaderScroll.stretchScale(height: 0, overscroll: 50) == 1)
     }
 }

@@ -75,7 +75,7 @@ struct DeltaDaySummaryCard: View {
                 if session.isMaimai {
                     footerCell(title: "平均达成率", value: session.averageScoreText, valueColor: .primary)
                     Color(.separator).frame(width: 0.5).padding(.vertical, 10)
-                    footerCell(title: "新纪录", value: "\(session.newRecordCount) 曲", valueColor: .primary)
+                    footerCell(title: "新纪录", value: "\(session.newRecordCount) 首", valueColor: .primary)
                     Color(.separator).frame(width: 0.5).padding(.vertical, 10)
                     footerCell(title: "估算花费", value: session.estimatedCostText, valueColor: .primary)
                 } else {

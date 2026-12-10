@@ -16,46 +16,42 @@ struct RatingDeltaChart: View {
     let showMarkers: Bool
     let theme: SongGameTheme
 
-    @State private var rawSelectedIndex: Int?
-    @State private var pinTracker = DeltaChartPinTracker<Int>()
-
     private struct IndexedPoint: Identifiable {
         let index: Int
         let item: DeltaSessionItem
         let rating: Double
+        let key: String
         var id: Date { item.id }
     }
 
     private var indexedPoints: [IndexedPoint] {
         series.enumerated().compactMap { index, item in
             guard let rating = item.ratingValue else { return nil }
-            return IndexedPoint(index: index, item: item, rating: rating)
+            return IndexedPoint(index: index, item: item, rating: rating, key: item.dayKey)
         }
     }
 
-    private var visibleAxisIndices: [Int] {
-        Self.axisIndices(count: indexedPoints.count)
+    private var visibleAxisKeys: [String] {
+        let points = indexedPoints
+        return Self.axisIndices(count: points.count).map { points[$0].key }
     }
 
     private var accentColor: Color {
         theme.primaryColor(for: colorScheme)
     }
 
-    private var selectedIndex: Int? {
+    private var selectedKey: String? {
         guard let selectedSessionID else { return nil }
-        return indexedPoints.first(where: { $0.item.id == selectedSessionID })?.index
+        return indexedPoints.first(where: { $0.item.id == selectedSessionID })?.key
     }
 
     var body: some View {
         let points = indexedPoints
         let yDomain = DeltaChartLogic.ratingYDomain(for: series, isMaimai: isMaimai)
-        let xDomain: ClosedRange<Double> = points.count <= 1
-            ? -0.5...0.5
-            : 0.0...Double(max(points.count - 1, 1))
 
         Chart {
-            if let selectedIndex {
-                RuleMark(x: .value("选中", selectedIndex))
+            if let selectedKey {
+                RuleMark(x: .value("选中", selectedKey))
                     .foregroundStyle(accentColor.opacity(0.42))
                     .lineStyle(StrokeStyle(lineWidth: 1.5, dash: [3, 3]))
             }
@@ -63,7 +59,7 @@ struct RatingDeltaChart: View {
             if points.count >= 2 {
                 ForEach(points) { point in
                     AreaMark(
-                        x: .value("顺序", point.index),
+                        x: .value("日期", point.key),
                         yStart: .value("基线", yDomain.lowerBound),
                         yEnd: .value("Rating", point.rating)
                     )
@@ -80,7 +76,7 @@ struct RatingDeltaChart: View {
                     )
 
                     LineMark(
-                        x: .value("顺序", point.index),
+                        x: .value("日期", point.key),
                         y: .value("Rating", point.rating)
                     )
                     .interpolationMethod(.catmullRom)
@@ -98,7 +94,7 @@ struct RatingDeltaChart: View {
                 if points.count == 1 || showMarkers || isSelected {
                     if isSelected {
                         PointMark(
-                            x: .value("顺序", point.index),
+                            x: .value("日期", point.key),
                             y: .value("Rating", point.rating)
                         )
                         .symbolSize(120)
@@ -106,7 +102,7 @@ struct RatingDeltaChart: View {
                     }
 
                     PointMark(
-                        x: .value("顺序", point.index),
+                        x: .value("日期", point.key),
                         y: .value("Rating", point.rating)
                     )
                     .symbolSize(isSelected ? 54 : (points.count == 1 ? 68 : 32))
@@ -114,7 +110,6 @@ struct RatingDeltaChart: View {
                 }
             }
         }
-        .chartXScale(domain: xDomain)
         .chartYScale(domain: yDomain)
         .chartYAxis {
             AxisMarks(position: .leading, values: .automatic(desiredCount: 4)) { value in
@@ -130,10 +125,9 @@ struct RatingDeltaChart: View {
             }
         }
         .chartXAxis {
-            AxisMarks(values: visibleAxisIndices) { value in
+            AxisMarks(values: visibleAxisKeys) { value in
                 AxisValueLabel {
-                    if let idx = value.as(Int.self), points.indices.contains(idx) {
-                        let item = points[idx].item
+                    if let key = value.as(String.self), let item = points.first(where: { $0.key == key })?.item {
                         Text("\(item.month)/\(item.day)")
                             .font(.caption2.monospacedDigit())
                             .foregroundStyle(.secondary)
@@ -141,22 +135,17 @@ struct RatingDeltaChart: View {
                 }
             }
         }
-        .chartXSelection(value: $rawSelectedIndex)
-        .onChange(of: rawSelectedIndex) { _, newValue in
-            let currentPoints = indexedPoints
-            pinTracker.handleRawSelectionChange(
-                newValue,
-                resolvedID: { idx in
-                    guard !currentPoints.isEmpty else { return nil }
-                    let clamped = min(max(idx, 0), currentPoints.count - 1)
-                    return currentPoints[clamped].item.id
-                },
-                selectedSessionID: &selectedSessionID
-            )
-        }
-        .onChange(of: series) { _, _ in
-            rawSelectedIndex = nil
-            pinTracker = DeltaChartPinTracker()
+        .chartGesture { proxy in
+            SpatialTapGesture().onEnded { value in
+                let tapped = proxy.value(atX: value.location.x, as: String.self)
+                let current = indexedPoints
+                let next = DeltaChartLogic.toggledSelection(
+                    current: selectedKey,
+                    tapped: tapped,
+                    validKeys: Set(current.map(\.key))
+                )
+                selectedSessionID = next.flatMap { key in current.first(where: { $0.key == key })?.item.id }
+            }
         }
     }
 

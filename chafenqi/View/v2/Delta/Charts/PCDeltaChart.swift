@@ -15,9 +15,6 @@ struct PCDeltaChart: View {
     let showMarkers: Bool
     let theme: SongGameTheme
 
-    @State private var rawSelectedKey: String?
-    @State private var pinTracker = DeltaChartPinTracker<String>()
-
     private struct IndexedPoint: Identifiable {
         let index: Int
         let key: String
@@ -27,12 +24,12 @@ struct PCDeltaChart: View {
 
     private var indexedPoints: [IndexedPoint] {
         series.enumerated().map { index, item in
-            IndexedPoint(index: index, key: "\(index)-\(item.dayKey)", item: item)
+            IndexedPoint(index: index, key: item.dayKey, item: item)
         }
     }
 
     private var keyToItem: [String: DeltaSessionItem] {
-        Dictionary(uniqueKeysWithValues: indexedPoints.map { ($0.key, $0.item) })
+        Dictionary(indexedPoints.map { ($0.key, $0.item) }, uniquingKeysWith: { first, _ in first })
     }
 
     private var visibleAxisKeys: [String] {
@@ -118,18 +115,17 @@ struct PCDeltaChart: View {
                 }
             }
         }
-        .chartXSelection(value: $rawSelectedKey)
-        .onChange(of: rawSelectedKey) { _, newValue in
-            let map = keyToItem
-            pinTracker.handleRawSelectionChange(
-                newValue,
-                resolvedID: { map[$0]?.id },
-                selectedSessionID: &selectedSessionID
-            )
-        }
-        .onChange(of: series) { _, _ in
-            rawSelectedKey = nil
-            pinTracker = DeltaChartPinTracker()
+        .chartGesture { proxy in
+            SpatialTapGesture().onEnded { value in
+                let tapped = proxy.value(atX: value.location.x, as: String.self)
+                let map = keyToItem
+                let next = DeltaChartLogic.toggledSelection(
+                    current: selectedKey,
+                    tapped: tapped,
+                    validKeys: Set(map.keys)
+                )
+                selectedSessionID = next.flatMap { map[$0]?.id }
+            }
         }
     }
 
