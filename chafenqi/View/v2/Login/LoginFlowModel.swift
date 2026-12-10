@@ -48,17 +48,22 @@ enum LoginNotice: Equatable {
     private let defaults: UserDefaults
     private let setToken: @MainActor (String) -> Void
     private let loadAccount: @MainActor (_ username: String, _ forceReload: Bool) async throws -> Void
+    private let discardSession: @MainActor () -> Void
 
     private var currentTask: Task<Void, Never>?
     /// Bumped by `cancel()`; results from awaits that started under an older value are discarded.
     private var generation = 0
     /// Username of the in-flight availability request; cleared by `usernameDidChange()`.
     private var availabilityUsername: String?
+    /// True once this run has written a token via `setToken`; `cancel()` then rolls the session back.
+    private var tokenWritten = false
 
     init(service: any LoginAuthService = LiveLoginAuthService(),
          defaults: UserDefaults = .standard,
          setToken: @escaping @MainActor (String) -> Void,
-         loadAccount: @escaping @MainActor (_ username: String, _ forceReload: Bool) async throws -> Void) {
+         loadAccount: @escaping @MainActor (_ username: String, _ forceReload: Bool) async throws -> Void,
+         discardSession: @escaping @MainActor () -> Void = {}) {
+        self.discardSession = discardSession
         self.service = service
         self.defaults = defaults
         self.setToken = setToken
@@ -134,11 +139,16 @@ enum LoginNotice: Equatable {
     }
 
     func cancel() {
+        guard phase != .finished else { return }
         currentTask?.cancel()
         currentTask = nil
         generation += 1
         if availability == .checking { availability = .idle }
         availabilityUsername = nil
+        if tokenWritten {
+            tokenWritten = false
+            discardSession()
+        }
         backToEditing()
     }
 
@@ -179,6 +189,7 @@ enum LoginNotice: Equatable {
 
     private func begin(prompt: String) -> Int {
         phase = .loading
+        tokenWritten = false
         inlineError = nil
         isRetrying = false
         stagePrompt = prompt
@@ -191,16 +202,22 @@ enum LoginNotice: Equatable {
         isRetrying = false
     }
 
+    private static func userFacingDescription(of error: Error) -> String {
+        (error as? CFQServerError)?.description ?? error.localizedDescription
+    }
+
     private func fail(with error: Error) {
         if let inline = LoginInlineError.from(error) {
             inlineError = inline
+            if inline == .usernameTaken { availability = .taken }
         } else {
-            notice = .toast(title: "发生错误", subtitle: String(describing: error))
+            notice = .toast(title: "发生错误", subtitle: Self.userFacingDescription(of: error))
         }
         backToEditing()
     }
 
     private func loadAfterToken(username: String, token: String, gen: Int) async {
+        tokenWritten = true
         setToken(token)
         stagePrompt = nil
         await load(username: username, force: defaults.bool(forKey: Self.forceReloadKey), gen: gen)
@@ -230,7 +247,7 @@ enum LoginNotice: Equatable {
                 notice = .toast(title: "网络连接错误", subtitle: cause)
                 backToEditing()
             default:
-                notice = .toast(title: "加载错误", subtitle: String(describing: error))
+                notice = .toast(title: "加载错误", subtitle: Self.userFacingDescription(of: error))
                 backToEditing()
             }
         }

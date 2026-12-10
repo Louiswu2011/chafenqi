@@ -47,6 +47,11 @@ final class LoginRedesignTests: XCTestCase {
         XCTAssertEqual(LoginInlineError.usernameInvalid.fields, [.username])
         XCTAssertNil(LoginInlineError.from(CFQServerError.unexpectedStatus(code: 400, message: "客户端数据错误")))
     }
+    func testClassify400WithoutUsernameTextIsUnknown() {
+        XCTAssertEqual(LoginUsernameAvailability.classify(statusCode: 400, body: "客户端数据错误，请联系开发者"), .unknown)
+        XCTAssertEqual(LoginUsernameAvailability.classify(statusCode: 400, body: "INVALID"), .unknown)
+        XCTAssertEqual(LoginUsernameAvailability.classify(statusCode: 400, body: "用户名格式不合法"), .invalidFormat)
+    }
     func testLoadProgressFollowsStages() {
         XCTAssertEqual(LoginLoadProgress.fraction(for: "获取游戏与账号数据..."), 0.40, accuracy: 0.001)
         XCTAssertEqual(LoginLoadProgress.fraction(for: "更新本地缓存…"), 0.86, accuracy: 0.001)
@@ -104,6 +109,7 @@ final class FakeLoginAuthService: LoginAuthService, @unchecked Sendable {
     var tokens: [String] = []
     var loads: [(username: String, force: Bool)] = []
     var loadHandler: (Int) async throws -> Void = { _ in }
+    var discards = 0
     var model: LoginFlowModel!
 
     init() {
@@ -113,7 +119,8 @@ final class FakeLoginAuthService: LoginAuthService, @unchecked Sendable {
             loadAccount: { [unowned self] username, force in
                 self.loads.append((username, force))
                 try await self.loadHandler(self.loads.count)
-            })
+            },
+            discardSession: { [unowned self] in self.discards += 1 })
     }
 }
 
@@ -285,6 +292,61 @@ extension LoginRedesignTests {
         await task.value
         XCTAssertEqual(h.model.availability, .idle)
         XCTAssertNil(h.model.inlineError)
+    }
+
+    @MainActor func testOfflineErrorToastUsesLocalizedDescription() async {
+        let h = FlowHarness()
+        // URLSession errors carry a localized message; a bare URLError(code) does not, so supply one.
+        let offline = URLError(.notConnectedToInternet,
+                               userInfo: [NSLocalizedDescriptionKey: "The Internet connection appears to be offline."])
+        h.service.loginHandler = { throw offline }
+        await h.model.performLogin(username: "u", password: "abcd1234")
+        guard case .toast(_, let subtitle)? = h.model.notice else { return XCTFail("expected toast") }
+        XCTAssertEqual(subtitle, offline.localizedDescription)
+        XCTAssertFalse(subtitle?.contains("NSURLErrorDomain") ?? true)
+    }
+
+    @MainActor func testCancelAfterFinishedKeepsFinished() async {
+        let h = FlowHarness()
+        await h.model.performLogin(username: "u", password: "abcd1234")
+        XCTAssertEqual(h.model.phase, .finished)
+        h.model.cancel()
+        XCTAssertEqual(h.model.phase, .finished)
+        XCTAssertEqual(h.discards, 0)
+    }
+
+    @MainActor func testRegisterTakenFromRegisterEndpointMarksAvailabilityTaken() async {
+        let h = FlowHarness()
+        h.service.availabilityHandler = { .available }
+        h.service.registerHandler = { throw CFQServerError.UsernameOccupiedError }
+        await h.model.performRegister(username: "newuser", password: "abcd1234")
+        XCTAssertEqual(h.model.inlineError, .usernameTaken)
+        XCTAssertEqual(h.model.availability, .taken)
+    }
+
+    @MainActor func testCancelAfterTokenWrittenDiscardsSessionOnce() async {
+        let h = FlowHarness()
+        let gate = Suspender<Void>()
+        h.loadHandler = { _ in try await gate.wait() }
+        h.model.submitLogin(username: "u", password: "abcd1234")
+        await waitUntil { gate.isWaiting }
+        XCTAssertEqual(h.tokens, ["t"])
+        h.model.cancel()
+        XCTAssertEqual(h.discards, 1)
+        h.model.cancel()
+        XCTAssertEqual(h.discards, 1)
+        gate.resume(())
+    }
+
+    @MainActor func testCancelBeforeTokenDoesNotDiscardSession() async {
+        let h = FlowHarness()
+        let gate = Suspender<String>()
+        h.service.loginHandler = { try await gate.wait() }
+        h.model.submitLogin(username: "u", password: "abcd1234")
+        await waitUntil { gate.isWaiting }
+        h.model.cancel()
+        XCTAssertEqual(h.discards, 0)
+        XCTAssertTrue(h.tokens.isEmpty)
     }
 
     // MARK: Ambient layout (L12)

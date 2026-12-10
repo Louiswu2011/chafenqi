@@ -55,6 +55,8 @@ struct LoginRegisterPage: View {
         .navigationTitle("注册")
         .animation(.easeInOut(duration: 0.25), value: model.isBusy)
         .animation(.easeInOut(duration: 0.2), value: model.inlineError)
+        .onChange(of: model.inlineError) { _, error in loginAnnounce(error?.message) }
+        .onChange(of: model.availability) { _, availability in loginAnnounce(availability.announcement) }
         .onChange(of: focus) { old, _ in
             guard let old else { return }
             touched.insert(old)

@@ -121,6 +121,7 @@ struct LoginPageContent<Form: View>: View {
             }
         }
         .opacity(contentHidden ? 0 : 1)
+        .allowsHitTesting(!contentHidden)
         .animation(.easeOut(duration: 0.35), value: contentHidden)
     }
 }
@@ -206,6 +207,7 @@ struct LoginFieldRow<Field: View, Trailing: View>: View {
                 .frame(width: 22)
                 .accessibilityHidden(true)
             field.font(.body)
+                .accessibilityHint(isError ? "有错误" : "")
             trailing
         }
         .padding(.leading, 16)
@@ -260,6 +262,23 @@ struct LoginRevealButton: View {
         .buttonStyle(.plain)
         .accessibilityLabel(isRevealed ? "隐藏密码" : "显示密码")
     }
+}
+
+extension LoginUsernameAvailability {
+    /// VoiceOver text announced when the result arrives; nil for states that need no announcement.
+    var announcement: String? {
+        switch self {
+        case .available: return "用户名可以使用"
+        case .taken: return "用户名已被占用"
+        default: return nil
+        }
+    }
+}
+
+/// Posts a VoiceOver announcement for a newly shown inline error or availability result.
+@MainActor func loginAnnounce(_ text: String?) {
+    guard let text else { return }
+    AccessibilityNotification.Announcement(text).post()
 }
 
 struct LoginAvailabilityBadge: View {

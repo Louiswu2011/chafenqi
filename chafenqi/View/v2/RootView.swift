@@ -70,7 +70,8 @@ struct RootView: View {
             }
         }
         .onChange(of: user.didLogin) { _, didLogin in
-            // A logout must always yield a freshly created LoginView.
+            // Reset the hand-off flag on logout. A logout inside the hand-off window keeps the existing
+            // LoginView alive (it is not recreated) until the hand-off ends.
             if !didLogin { loginHandoffActive = false }
         }
         .onAppear {

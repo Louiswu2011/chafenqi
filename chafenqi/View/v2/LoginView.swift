@@ -30,7 +30,8 @@ struct LoginView: View {
         _isHandingOff = isHandingOff
         _model = StateObject(wrappedValue: LoginFlowModel(
             setToken: { user.jwtToken = $0 },
-            loadAccount: { try await user.login(username: $0, forceReload: $1) }))
+            loadAccount: { try await user.login(username: $0, forceReload: $1) },
+            discardSession: { user.logout() }))
     }
 
     private var theme: SongGameTheme { SongGameTheme(isMaimai: user.currentMode == 1) }
@@ -60,6 +61,9 @@ struct LoginView: View {
             model.usernameDidChange()
         }
         .onChange(of: password) { model.clearInlineError() }
+        .onChange(of: model.inlineError) { _, error in
+            if error == .credentialsMismatch { loginAnnounce(error?.message) }
+        }
         .onChange(of: showRegister) {
             // The model is shared with the register page: don't leak its error / availability across pages.
             model.clearInlineError()
@@ -91,7 +95,7 @@ struct LoginView: View {
             LoginFieldCard {
                 LoginFieldRow(
                     icon: "person", theme: theme, isFocused: focus == .username,
-                    isError: model.inlineError?.fields.contains(.username) == true, hasTrailing: false) {
+                    isError: model.inlineError == .credentialsMismatch, hasTrailing: false) {
                     TextField("用户名", text: $username)
                         .textContentType(.username)
                         .textInputAutocapitalization(.never)
@@ -108,7 +112,7 @@ struct LoginView: View {
                 LoginRowSeparator()
                 LoginFieldRow(
                     icon: "lock", theme: theme, isFocused: focus == .password,
-                    isError: model.inlineError?.fields.contains(.password) == true, hasTrailing: true) {
+                    isError: model.inlineError == .credentialsMismatch, hasTrailing: true) {
                     LoginPasswordField(placeholder: "密码", text: $password, isRevealed: isRevealed,
                                        contentType: .password, field: .password, focus: $focus,
                                        accessibilityID: "login.password")
@@ -120,7 +124,7 @@ struct LoginView: View {
             }
             .padding(.top, 30)
 
-            if let error = model.inlineError {
+            if let error = model.inlineError, error == .credentialsMismatch {
                 LoginInlineMessage(text: error.message)
             }
 
@@ -155,10 +159,9 @@ struct LoginView: View {
         }
         let account = username
         let user = user
-        // Unstructured on purpose: it must outlive this view being pushed off-screen (see onDisappear caveat).
+        // Unstructured on purpose: it must outlive this view being pushed off-screen.
         Task { @MainActor in
             if !reduce { try? await Task.sleep(for: .milliseconds(550)) }
-            guard !Task.isCancelled else { return }
             withAnimation(.easeOut(duration: 0.5)) {
                 user.username = account
                 user.didLogin = true

@@ -56,7 +56,7 @@ extension LoginUsernameAvailability {
     static func classify(statusCode: Int, body: String) -> LoginUsernameAvailability {
         if statusCode == 200 { return .available }
         if statusCode == 409 || body.trimmingCharacters(in: .whitespacesAndNewlines) == "NOT UNIQUE" { return .taken }
-        if statusCode == 400 { return .invalidFormat }
+        if statusCode == 400 && body.contains("用户名") { return .invalidFormat }
         return .unknown
     }
 }
