@@ -103,3 +103,64 @@ final class ChuniChartViewerLogicTests: XCTestCase {
         XCTAssertEqual((r.contentOffset.y + 393 / 2) / r.zoom, center.y, accuracy: 0.01)
     }
 }
+
+final class ChuniChartColumnDetectorTests: XCTestCase {
+    /// 4 列，每列 200 宽、间隙 40，起点 40；第 `noisyColumn` 列里插入窄黑缝
+    private func makeImage(opaque: Bool, columnCount: Int = 4, noisyColumn: Int? = nil, columnFill: UIColor = UIColor(white: 0.5, alpha: 1), uniform: Bool = false) -> CGImage {
+        let size = CGSize(width: 40 + CGFloat(columnCount) * 240, height: 200)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = opaque
+        return UIGraphicsImageRenderer(size: size, format: format).image { ctx in
+            if opaque {
+                UIColor.black.setFill()
+                ctx.fill(CGRect(origin: .zero, size: size))
+            }
+            if uniform {
+                columnFill.setFill()
+                ctx.fill(CGRect(origin: .zero, size: size))
+                return
+            }
+            for i in 0..<columnCount {
+                let x = 40 + CGFloat(i) * 240
+                columnFill.setFill()
+                ctx.fill(CGRect(x: x, y: 0, width: 200, height: 200))
+                if i == noisyColumn {
+                    UIColor.black.setFill()
+                    ctx.fill(CGRect(x: x + 80, y: 0, width: 12, height: 200))
+                    ctx.fill(CGRect(x: x + 140, y: 0, width: 8, height: 200))
+                }
+            }
+        }.cgImage!
+    }
+
+    private func assertColumns(_ cols: [ClosedRange<CGFloat>], count: Int, file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertEqual(cols.count, count, file: file, line: line)
+        for (i, c) in cols.enumerated() where i < count {
+            let x = 40 + CGFloat(i) * 240
+            XCTAssertEqual(c.lowerBound, x, accuracy: 2, file: file, line: line)
+            XCTAssertEqual(c.upperBound, x + 200, accuracy: 2, file: file, line: line)
+        }
+    }
+
+    func testDetectsSyntheticColumns() {
+        assertColumns(ChuniChartColumnDetector.columns(in: makeImage(opaque: true)), count: 4)
+    }
+
+    func testDetectsColumnsSeparatedByTransparentGaps() {
+        // 线上合成的谱面图列间隙是透明的，列内部底色很暗（实测均亮度可低于间隙），只能靠透明度区分
+        let img = makeImage(opaque: false, columnFill: UIColor(white: 0.02, alpha: 1))
+        assertColumns(ChuniChartColumnDetector.columns(in: img), count: 4)
+    }
+
+    func testIgnoresNarrowDarkGapsInsideColumn() {
+        assertColumns(ChuniChartColumnDetector.columns(in: makeImage(opaque: true, noisyColumn: 1)), count: 4)
+        assertColumns(ChuniChartColumnDetector.columns(in: makeImage(opaque: false, noisyColumn: 2)), count: 4)
+    }
+
+    func testReturnsEmptyForUniformImage() {
+        XCTAssertEqual(ChuniChartColumnDetector.columns(in: makeImage(opaque: true, uniform: true)), [])
+        XCTAssertEqual(ChuniChartColumnDetector.columns(in: makeImage(opaque: true, columnFill: .black, uniform: true)), [])
+        XCTAssertEqual(ChuniChartColumnDetector.columns(in: makeImage(opaque: true, columnCount: 1)), [])
+    }
+}
