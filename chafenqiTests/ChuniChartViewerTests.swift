@@ -319,3 +319,71 @@ final class ChuniChartViewerItemTests: XCTestCase {
         XCTAssertEqual(ChuniChartViewerItem.difficultyText(for: option(constant: 0, level: "")), "Master")
     }
 }
+
+@MainActor
+final class ChuniChartCanvasDrawingModeTests: XCTestCase {
+    private func makeController() -> ChuniChartCanvasController {
+        let size = CGSize(width: 400, height: 200)
+        let image = UIGraphicsImageRenderer(size: size).image { ctx in
+            UIColor.gray.setFill(); ctx.fill(CGRect(origin: .zero, size: size))
+        }
+        return ChuniChartCanvasController(image: image)
+    }
+
+    private func mount(_ controller: ChuniChartCanvasController) -> UIWindow {
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 393, height: 852))
+        let host = UIViewController()
+        window.rootViewController = host
+        controller.canvas.frame = host.view.bounds
+        host.view.addSubview(controller.canvas)
+        window.makeKeyAndVisible()
+        window.layoutIfNeeded()
+        return window
+    }
+
+    private var lastState = ""
+    /// 画布此刻是否会接受手指笔画。
+    private func canDraw(_ canvas: PKCanvasView, file: StaticString = #filePath, line: UInt = #line) -> Bool {
+        let rec = canvas.drawingGestureRecognizer.isEnabled
+        let policy = canvas.drawingPolicy == .anyInput
+        var flag = true
+        if #available(iOS 18.0, *) { flag = canvas.isDrawingEnabled }
+        lastState = "recognizer=\(rec) policyAny=\(policy) isDrawingEnabled=\(flag)"
+        return rec && policy && flag
+    }
+
+    func testBrowseModeBlocksDrawingBeforeMount() {
+        let c = makeController()
+        XCTAssertFalse(canDraw(c.canvas), lastState)
+    }
+
+    func testBrowseModeBlocksDrawingAfterMountingInWindow() {
+        let c = makeController()
+        let window = mount(c)
+        XCTAssertFalse(canDraw(c.canvas), "mounted " + lastState)
+        _ = window
+    }
+
+    func testBrowseModeBlocksDrawingAfterResponderChanges() {
+        let c = makeController()
+        let window = mount(c)
+        _ = c.canvas.becomeFirstResponder()
+        XCTAssertFalse(canDraw(c.canvas), "after becomeFirstResponder")
+        _ = c.canvas.resignFirstResponder()
+        XCTAssertFalse(canDraw(c.canvas), "after resignFirstResponder")
+        _ = window
+    }
+
+    func testDrawingModeToggle() {
+        let c = makeController()
+        let window = mount(c)
+        c.setDrawingMode(true)
+        XCTAssertTrue(canDraw(c.canvas))
+        c.setDrawingMode(false)
+        XCTAssertFalse(canDraw(c.canvas), lastState)
+        c.setDrawingMode(true)
+        c.setDrawingMode(false)
+        XCTAssertFalse(canDraw(c.canvas), lastState)
+        _ = window
+    }
+}

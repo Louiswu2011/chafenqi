@@ -53,6 +53,7 @@ final class ChuniChartCanvasController: NSObject {
         configureCanvas(image: image)
         configureGestures()
         configureToolPicker()
+        applyDrawingState()
     }
 
     // MARK: - 计算属性
@@ -103,7 +104,6 @@ final class ChuniChartCanvasController: NSObject {
         canvas.alwaysBounceHorizontal = false
         canvas.contentSize = imagePixelSize
         canvas.drawingPolicy = .anyInput
-        canvas.drawingGestureRecognizer.isEnabled = false
         canvas.panGestureRecognizer.minimumNumberOfTouches = 1
         canvas.tool = PKInkingTool(.pen, color: Self.defaultInkColor, width: 6)
         canvas.delegate = self
@@ -270,7 +270,6 @@ final class ChuniChartCanvasController: NSObject {
     func setDrawingMode(_ on: Bool) {
         guard on != isDrawingMode else { return }
         isDrawingMode = on
-        canvas.drawingGestureRecognizer.isEnabled = on
         canvas.panGestureRecognizer.minimumNumberOfTouches = on ? 2 : 1
         singleTap?.isEnabled = !on
         doubleTap?.isEnabled = !on
@@ -278,12 +277,21 @@ final class ChuniChartCanvasController: NSObject {
         if on {
             canvas.becomeFirstResponder()
             toolPicker.setVisible(true, forFirstResponder: canvas)
+            applyDrawingState()
         } else {
             toolPicker.setVisible(false, forFirstResponder: canvas)
             canvas.resignFirstResponder()
             toolPickerObscuredHeight = 0
         }
+        applyDrawingState()
         updateInsetsKeepingOffset()
+    }
+
+    /// 手指能否画线只由 `isDrawingMode` 决定。PencilKit 会在初始化、进入窗口、响应者变化时自行重置识别器，所以这里集中重设，并在这些时机再调用。
+    func applyDrawingState() {
+        if #available(iOS 18.0, *) { canvas.isDrawingEnabled = isDrawingMode }
+        canvas.drawingGestureRecognizer.isEnabled = isDrawingMode
+        canvas.drawingPolicy = isDrawingMode ? .anyInput : .pencilOnly
     }
 
     func undo() { canvas.undoManager?.undo(); refreshDrawingState() }

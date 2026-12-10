@@ -11,7 +11,8 @@ struct ChuniChartCanvasView: UIViewRepresentable {
 
     func makeUIView(context: Context) -> UIView {
         // 外面包一层容器：SwiftUI 对容器布局，画布自身的 bounds 由 UIKit 约束撑满。
-        let container = UIView()
+        let container = DrawingStateContainerView()
+        container.onDidMoveToWindow = { [weak controller] in controller?.applyDrawingState() }
         container.backgroundColor = .clear
         let canvas = controller.canvas
         canvas.translatesAutoresizingMaskIntoConstraints = false
@@ -29,5 +30,15 @@ struct ChuniChartCanvasView: UIViewRepresentable {
         controller.onSingleTap = onSingleTap
         controller.onDismissPanChanged = onDismissPanChanged
         controller.onDismissPanEnded = onDismissPanEnded
+        controller.applyDrawingState()
+    }
+}
+
+/// 画布进入窗口后 PencilKit 可能重置绘制识别器，这里在进入窗口时让控制器重新套用状态。
+final class DrawingStateContainerView: UIView {
+    var onDidMoveToWindow: (() -> Void)?
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        onDidMoveToWindow?()
     }
 }
