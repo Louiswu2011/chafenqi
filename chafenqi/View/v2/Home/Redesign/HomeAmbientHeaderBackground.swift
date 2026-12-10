@@ -71,10 +71,11 @@ struct HomeAmbientHeaderBackground: View {
 
 /// Pure helpers for the pull-down stretch of an ambient header.
 enum AmbientHeaderScroll {
-    /// Pull-down distance; zero while the content is at rest or scrolled up.
-    static func overscroll(contentMinY: CGFloat) -> CGFloat {
-        guard contentMinY.isFinite else { return 0 }
-        return max(contentMinY, 0)
+    /// Pull-down distance. The content rests at `scrollMinY + topInset` (global coordinates);
+    /// anything below that is overscroll, anything above (scrolled up) is zero.
+    static func overscroll(contentMinY: CGFloat, scrollMinY: CGFloat, topInset: CGFloat) -> CGFloat {
+        guard contentMinY.isFinite, scrollMinY.isFinite, topInset.isFinite else { return 0 }
+        return max(contentMinY - (scrollMinY + topInset), 0)
     }
 
     /// Vertical scale (anchored at top) that keeps the header covering the gap opened by a pull-down.
@@ -84,37 +85,84 @@ enum AmbientHeaderScroll {
     }
 }
 
-private struct AmbientHeaderFollowingScroll<Header: View>: ViewModifier {
-    let height: CGFloat
-    let header: Header
+/// Geometry of the hosting `ScrollView`, shared with the header modifier inside its content.
+@Observable
+final class AmbientHeaderMetrics {
+    var topInset: CGFloat = 0
+    var scrollMinY: CGFloat = 0
+}
 
-    @State private var overscroll: CGFloat = 0
+private struct AmbientHeaderMetricsKey: EnvironmentKey {
+    static let defaultValue: AmbientHeaderMetrics? = nil
+}
+
+private extension EnvironmentValues {
+    var ambientHeaderMetrics: AmbientHeaderMetrics? {
+        get { self[AmbientHeaderMetricsKey.self] }
+        set { self[AmbientHeaderMetricsKey.self] = newValue }
+    }
+}
+
+private struct AmbientHeaderScrollHost: ViewModifier {
+    @State private var metrics = AmbientHeaderMetrics()
 
     func body(content: Content) -> some View {
         content
-            .onGeometryChange(for: CGFloat.self) { proxy in
-                AmbientHeaderScroll.overscroll(contentMinY: proxy.frame(in: .scrollView).minY)
+            .onGeometryChange(for: CGSize.self) { proxy in
+                CGSize(width: proxy.safeAreaInsets.top, height: proxy.frame(in: .global).minY)
             } action: { newValue in
-                overscroll = newValue
+                metrics.topInset = newValue.width
+                metrics.scrollMinY = newValue.height
+            }
+            .environment(\.ambientHeaderMetrics, metrics)
+    }
+}
+
+private struct AmbientHeaderFollowingScroll<Header: View>: ViewModifier {
+    @Environment(\.ambientHeaderMetrics) private var metrics
+
+    let height: CGFloat
+    let header: Header
+
+    @State private var contentMinY: CGFloat = 0
+
+    func body(content: Content) -> some View {
+        let topInset = max(metrics?.topInset ?? 0, 0)
+        let overscroll = AmbientHeaderScroll.overscroll(
+            contentMinY: contentMinY,
+            scrollMinY: metrics?.scrollMinY ?? contentMinY - topInset,
+            topInset: topInset
+        )
+        let fullHeight = height + topInset
+        content
+            .onGeometryChange(for: CGFloat.self) { proxy in
+                proxy.frame(in: .global).minY
+            } action: { newValue in
+                contentMinY = newValue
             }
             .background(alignment: .top) {
                 header
-                    .frame(height: height, alignment: .top)
+                    .frame(height: fullHeight, alignment: .top)
                     .scaleEffect(
                         x: 1,
-                        y: AmbientHeaderScroll.stretchScale(height: height, overscroll: overscroll),
+                        y: AmbientHeaderScroll.stretchScale(height: fullHeight, overscroll: overscroll),
                         anchor: .top
                     )
-                    .offset(y: -overscroll)
-                    .ignoresSafeArea(edges: .top)
+                    .offset(y: -(topInset + overscroll))
                     .allowsHitTesting(false)
             }
     }
 }
 
 extension View {
+    /// Apply to the `ScrollView` itself: publishes its top inset and position for `ambientHeaderFollowingScroll`.
+    func ambientHeaderScrollHost() -> some View {
+        modifier(AmbientHeaderScrollHost())
+    }
+
     /// Hosts an ambient header in the scroll content's background so it moves with the content when scrolling up,
-    /// and stays pinned (stretched) to the top while pulling down. Apply to the direct child of a `ScrollView`.
+    /// and stays pinned (stretched) to the top while pulling down. Apply to the direct child of a `ScrollView`
+    /// that also uses `ambientHeaderScrollHost()`; the header extends up under the top bars.
     func ambientHeaderFollowingScroll<Header: View>(
         height: CGFloat,
         @ViewBuilder _ header: () -> Header

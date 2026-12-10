@@ -195,6 +195,7 @@ struct RecentDetail: View {
                         )
                     }
                 }
+                .ambientHeaderScrollHost()
             } else {
                 ContentUnavailableView(
                     "暂无游玩详情",

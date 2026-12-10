@@ -334,6 +334,7 @@ private struct SongDetailScreen: View {
                             )
                         }
                     }
+                    .ambientHeaderScrollHost()
                     .scrollDisabled(displayMode.isStats)
                     .coordinateSpace(name: "songDetailScroll")
                 }

@@ -98,6 +98,7 @@ struct HomeView: View {
                         )
                     }
                 }
+                .ambientHeaderScrollHost()
                 .scrollIndicators(.hidden)
                 .refreshable {
                     await refresh(showsProgress: false)

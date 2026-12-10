@@ -51,6 +51,7 @@ struct RatingListView: View {
             .task(id: dataKey) {
                 pageData = RatingPageData.make(user: user)
             }
+            .onDisappear { boostTask?.cancel() }
             .sheet(isPresented: $isShareSheetPresented) {
                 RatingShareSheet(user: user)
             }
@@ -155,7 +156,7 @@ struct RatingListView: View {
             let rows = orderedRows(group)
             card {
                 if display == .list {
-                    rowStack(rows, isMaimai: isMaimai, showsTip: showsBoostTips) { $0.rank == group.cap && group.isFull }
+                    rowStack(rows, isMaimai: isMaimai, showsTip: showsBoostTips, reservesTip: isBoost) { $0.rank == group.cap && group.isFull }
                 } else {
                     RatingGridView(
                         user: user, rows: rows, isMaimai: isMaimai,
@@ -197,7 +198,7 @@ struct RatingListView: View {
     }
 
     private func rowStack(
-        _ rows: [RatingRowModel], isMaimai: Bool, showsTip: Bool, isFloor: @escaping (RatingRowModel) -> Bool
+        _ rows: [RatingRowModel], isMaimai: Bool, showsTip: Bool, reservesTip: Bool = false, isFloor: @escaping (RatingRowModel) -> Bool
     ) -> some View {
         VStack(spacing: 0) {
             ForEach(rows) { row in
@@ -205,7 +206,7 @@ struct RatingListView: View {
                     Divider().padding(.leading, 102)
                 }
                 RatingSongLink(user: user, row: row) {
-                    RatingRowView(row: row, isMaimai: isMaimai, showsTip: showsTip, isFloor: isFloor(row))
+                    RatingRowView(row: row, isMaimai: isMaimai, showsTip: showsTip, reservesTip: reservesTip, isFloor: isFloor(row))
                 }
             }
         }

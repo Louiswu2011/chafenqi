@@ -48,7 +48,7 @@ struct GlobalLeaderboardScreen: View {
             ScrollView {
                 LazyVStack(spacing: 0, pinnedViews: [.sectionHeaders]) {
                     Color.clear
-                        .frame(height: 0)
+                        .frame(height: 1)
                         .id(ScrollAnchor.top)
 
                     Section {
@@ -195,7 +195,9 @@ struct GlobalLeaderboardScreen: View {
                     Text(kind.emptyBoardDescription)
                 }
                 .padding(.vertical, 24)
-            case .noSearchResult, .list:
+            case .list:
+                EmptyView()
+            case .noSearchResult:
                 ContentUnavailableView {
                     Label("没有找到“\(query)”", systemImage: "magnifyingglass")
                 } description: {

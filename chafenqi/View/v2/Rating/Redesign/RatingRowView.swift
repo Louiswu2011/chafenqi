@@ -11,6 +11,8 @@ struct RatingRowView: View {
     let row: RatingRowModel
     let isMaimai: Bool
     let showsTip: Bool
+    /// Keeps the tip line in layout (invisible) so the row height settles before the text fades in.
+    var reservesTip: Bool = false
     let isFloor: Bool
 
     @Environment(\.colorScheme) private var colorScheme
@@ -34,7 +36,7 @@ struct RatingRowView: View {
             VStack(alignment: .leading, spacing: 5) {
                 titleLine
                 metaLine
-                if showsTip, let tip = row.tip {
+                if let tip = row.tip, showsTip || reservesTip {
                     Label {
                         Text("\(tip.grade) 可 +\(Self.formatGain(tip.gain, isMaimai: isMaimai))")
                     } icon: {
@@ -43,7 +45,8 @@ struct RatingRowView: View {
                     .font(.caption.weight(.semibold))
                     .monospacedDigit()
                     .foregroundStyle(.green)
-                    .transition(.opacity)
+                    .opacity(showsTip ? 1 : 0)
+                    .accessibilityHidden(!showsTip)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)

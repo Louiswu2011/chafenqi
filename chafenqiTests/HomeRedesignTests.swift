@@ -1035,11 +1035,18 @@ struct HomeRedesignTests {
     // MARK: - Ambient header follows scroll (G1)
 
     @Test func ambientHeaderOverscrollIgnoresScrollUpAndInvalidValues() {
-        #expect(AmbientHeaderScroll.overscroll(contentMinY: -40) == 0)
-        #expect(AmbientHeaderScroll.overscroll(contentMinY: 0) == 0)
-        #expect(AmbientHeaderScroll.overscroll(contentMinY: 36) == 36)
-        #expect(AmbientHeaderScroll.overscroll(contentMinY: .nan) == 0)
-        #expect(AmbientHeaderScroll.overscroll(contentMinY: .infinity) == 0)
+        // Scroll view top at 100 with a 60pt top inset: content rests at 160.
+        #expect(AmbientHeaderScroll.overscroll(contentMinY: 120, scrollMinY: 100, topInset: 60) == 0)
+        #expect(AmbientHeaderScroll.overscroll(contentMinY: 160, scrollMinY: 100, topInset: 60) == 0)
+        #expect(AmbientHeaderScroll.overscroll(contentMinY: 190, scrollMinY: 100, topInset: 60) == 30)
+        #expect(AmbientHeaderScroll.overscroll(contentMinY: .nan, scrollMinY: 100, topInset: 60) == 0)
+        #expect(AmbientHeaderScroll.overscroll(contentMinY: .infinity, scrollMinY: 100, topInset: 60) == 0)
+        #expect(AmbientHeaderScroll.overscroll(contentMinY: 10, scrollMinY: .nan, topInset: 60) == 0)
+    }
+
+    @Test func ambientHeaderOverscrollIsZeroAtRestWithoutInset() {
+        #expect(AmbientHeaderScroll.overscroll(contentMinY: 0, scrollMinY: 0, topInset: 0) == 0)
+        #expect(AmbientHeaderScroll.overscroll(contentMinY: 30, scrollMinY: 0, topInset: 0) == 30)
     }
 
     @Test func ambientHeaderStretchCoversPullDownGap() {
