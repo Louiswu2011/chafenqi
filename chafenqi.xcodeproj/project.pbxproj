@@ -7,6 +7,8 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		CF2C000000000000000000D4 /* ChuniChartCanvasView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF2C000000000000000000D3 /* ChuniChartCanvasView.swift */; };
+		CF2C000000000000000000D2 /* ChuniChartCanvasController.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF2C000000000000000000D1 /* ChuniChartCanvasController.swift */; };
 		CF2C000000000000000000B6 /* AppOrientationController.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF2C000000000000000000B5 /* AppOrientationController.swift */; };
 		CF2C000000000000000000B4 /* ChuniChartColumnDetector.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF2C000000000000000000B3 /* ChuniChartColumnDetector.swift */; };
 		CF2C000000000000000000B2 /* ChuniChartViewerLogic.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF2C000000000000000000B1 /* ChuniChartViewerLogic.swift */; };
@@ -444,6 +446,8 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		CF2C000000000000000000D3 /* ChuniChartCanvasView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChuniChartCanvasView.swift; sourceTree = "<group>"; };
+		CF2C000000000000000000D1 /* ChuniChartCanvasController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChuniChartCanvasController.swift; sourceTree = "<group>"; };
 		CF2C000000000000000000B5 /* AppOrientationController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppOrientationController.swift; sourceTree = "<group>"; };
 		CF2C000000000000000000B3 /* ChuniChartColumnDetector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChuniChartColumnDetector.swift; sourceTree = "<group>"; };
 		CF2C000000000000000000B1 /* ChuniChartViewerLogic.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChuniChartViewerLogic.swift; sourceTree = "<group>"; };
@@ -853,6 +857,8 @@
 			children = (
 				CF2C000000000000000000B1 /* ChuniChartViewerLogic.swift */,
 				CF2C000000000000000000B3 /* ChuniChartColumnDetector.swift */,
+				CF2C000000000000000000D3 /* ChuniChartCanvasView.swift */,
+				CF2C000000000000000000D1 /* ChuniChartCanvasController.swift */,
 			);
 			path = ChuniChartViewer;
 			sourceTree = "<group>";
@@ -2279,6 +2285,8 @@
 				BFCE1B2C29EE93A600BFAA67 /* AppDelegate.swift in Sources */,
 				CF2C000000000000000000B6 /* AppOrientationController.swift in Sources */,
 				CF2C000000000000000000B2 /* ChuniChartViewerLogic.swift in Sources */,
+				CF2C000000000000000000D4 /* ChuniChartCanvasView.swift in Sources */,
+				CF2C000000000000000000D2 /* ChuniChartCanvasController.swift in Sources */,
 				CF2C000000000000000000B4 /* ChuniChartColumnDetector.swift in Sources */,
 				BF9E52132A77E336008D7C01 /* WidgetOptionPickers.swift in Sources */,
 				6786F0AB2A3C629F00CE90C2 /* SongCoverView.swift in Sources */,
