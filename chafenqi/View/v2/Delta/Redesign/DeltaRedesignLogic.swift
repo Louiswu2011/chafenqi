@@ -674,6 +674,23 @@ enum DeltaChartLogic {
         current == tapped ? nil : tapped
     }
 
+    /// Tap-to-toggle selection keyed by stable `dayKey`; keys outside `validKeys` clear the selection.
+    static func toggledSelection(current: String?, tapped: String?, validKeys: Set<String>) -> String? {
+        guard let tapped, validKeys.contains(tapped) else { return nil }
+        return current == tapped ? nil : tapped
+    }
+
+    /// Pill label for the custom range, e.g. `11/2–12/4` or `2025/11/2–2026/1/4` across years.
+    static func customRangeLabel(start: Date, end: Date, calendar: Calendar = .current) -> String {
+        let range = normalizedCustomRange(start: start, end: end, calendar: calendar)
+        let s = calendar.dateComponents([.year, .month, .day], from: range.lowerBound)
+        let e = calendar.dateComponents([.year, .month, .day], from: range.upperBound)
+        if s.year == e.year {
+            return "\(s.month!)/\(s.day!)–\(e.month!)/\(e.day!)"
+        }
+        return "\(s.year!)/\(s.month!)/\(s.day!)–\(e.year!)/\(e.month!)/\(e.day!)"
+    }
+
     static func defaultCustomDateBounds(
         for sessions: [DeltaSessionItem],
         now: Date = Date(),
@@ -788,42 +805,6 @@ enum DeltaChartLogic {
                     footerHintText: footerHint
                 )
             }
-        }
-    }
-}
-
-/// Shared tap/drag-to-pin tracker for Swift Charts `.chartXSelection` bindings.
-/// Keeps selection pinned on finger lift, and unpins only when tapping an already-pinned day without dragging.
-struct DeltaChartPinTracker<Key: Equatable>: Equatable, Sendable where Key: Sendable {
-    private(set) var lastObservedRawKey: Key?
-    private(set) var selectionAtGestureStart: Date?
-    private(set) var didChangeDuringGesture = false
-
-    mutating func handleRawSelectionChange(
-        _ newRawKey: Key?,
-        resolvedID: (Key) -> Date?,
-        selectedSessionID: inout Date?
-    ) {
-        if let newRawKey {
-            if lastObservedRawKey == nil {
-                selectionAtGestureStart = selectedSessionID
-                didChangeDuringGesture = false
-            } else if lastObservedRawKey != newRawKey {
-                didChangeDuringGesture = true
-            }
-            lastObservedRawKey = newRawKey
-            if let mapped = resolvedID(newRawKey), selectedSessionID != mapped {
-                selectedSessionID = mapped
-            }
-        } else if let endedKey = lastObservedRawKey {
-            if !didChangeDuringGesture,
-               let mapped = resolvedID(endedKey),
-               selectionAtGestureStart == mapped {
-                selectedSessionID = nil
-            }
-            lastObservedRawKey = nil
-            selectionAtGestureStart = nil
-            didChangeDuringGesture = false
         }
     }
 }

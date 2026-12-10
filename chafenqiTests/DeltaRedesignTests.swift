@@ -1002,32 +1002,18 @@ struct DeltaRedesignTests {
         #expect(DeltaPlayListLogic.navigationTitle(for: Self.makeDate(2026, 12, 7), calendar: calendar) == "12月7日 游玩")
     }
 
-    @Test func chartPinTrackerPinsAcrossDragAndUnpinsOnlyOnSameDayTap() {
-        let d1 = Self.makeDate(2026, 12, 1)
-        let d2 = Self.makeDate(2026, 12, 2)
-        let mapping: [Int: Date] = [0: d1, 1: d2]
+    @Test func toggledSelectionTogglesAndValidates() {
+        let keys: Set<String> = ["2026-12-01", "2026-12-02"]
+        #expect(DeltaChartLogic.toggledSelection(current: nil, tapped: "2026-12-01", validKeys: keys) == "2026-12-01")
+        #expect(DeltaChartLogic.toggledSelection(current: "2026-12-01", tapped: "2026-12-01", validKeys: keys) == nil)
+        #expect(DeltaChartLogic.toggledSelection(current: "2026-12-01", tapped: "2026-12-02", validKeys: keys) == "2026-12-02")
+        #expect(DeltaChartLogic.toggledSelection(current: "2026-12-01", tapped: "2026-11-30", validKeys: keys) == nil)
+        #expect(DeltaChartLogic.toggledSelection(current: "2026-12-01", tapped: nil, validKeys: keys) == nil)
+    }
 
-        var tracker = DeltaChartPinTracker<Int>()
-        var selected: Date? = nil
-
-        // 1. Tap day 0 when nothing is selected -> pins d1 even after finger lifts (nil)
-        tracker.handleRawSelectionChange(0, resolvedID: { mapping[$0] }, selectedSessionID: &selected)
-        #expect(selected == d1)
-        tracker.handleRawSelectionChange(nil, resolvedID: { mapping[$0] }, selectedSessionID: &selected)
-        #expect(selected == d1)
-
-        // 2. Drag starting on d1 (0) -> d2 (1) -> lift keeps d2 pinned
-        tracker.handleRawSelectionChange(0, resolvedID: { mapping[$0] }, selectedSessionID: &selected)
-        #expect(selected == d1)
-        tracker.handleRawSelectionChange(1, resolvedID: { mapping[$0] }, selectedSessionID: &selected)
-        #expect(selected == d2)
-        tracker.handleRawSelectionChange(nil, resolvedID: { mapping[$0] }, selectedSessionID: &selected)
-        #expect(selected == d2)
-
-        // 3. Tap already-pinned d2 (1) without dragging -> unpins on finger lift
-        tracker.handleRawSelectionChange(1, resolvedID: { mapping[$0] }, selectedSessionID: &selected)
-        #expect(selected == d2)
-        tracker.handleRawSelectionChange(nil, resolvedID: { mapping[$0] }, selectedSessionID: &selected)
-        #expect(selected == nil)
+    @Test func customRangeLabelFormatsSameAndCrossYear() {
+        let calendar = Self.shanghaiCalendar
+        #expect(DeltaChartLogic.customRangeLabel(start: Self.makeDate(2026, 11, 2), end: Self.makeDate(2026, 12, 4), calendar: calendar) == "11/2–12/4")
+        #expect(DeltaChartLogic.customRangeLabel(start: Self.makeDate(2025, 11, 2), end: Self.makeDate(2026, 1, 4), calendar: calendar) == "2025/11/2–2026/1/4")
     }
 }

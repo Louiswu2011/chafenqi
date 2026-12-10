@@ -8,7 +8,6 @@ import SwiftUI
 /// Combined D2 (Play Count) and D3 (Rating Trend) interactive card with range pills and tap-to-pin readout.
 struct DeltaTrendChartCard: View {
     @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @ObservedObject var user: CFQNUser
     let allSessions: [DeltaSessionItem]
@@ -21,6 +20,7 @@ struct DeltaTrendChartCard: View {
     @State private var customStart: Date
     @State private var customEnd: Date
     @State private var selectedSessionID: Date?
+    @State private var showCustomPopover = false
 
     init(
         user: CFQNUser,
@@ -86,10 +86,6 @@ struct DeltaTrendChartCard: View {
 
             rangePillsRow
 
-            if rangePreset == .custom {
-                customDateRangeRow
-            }
-
             readoutSection(currentReadout)
 
             chartArea(series: currentSeries, emptySubtitle: currentReadout.subtitleText)
@@ -144,15 +140,12 @@ struct DeltaTrendChartCard: View {
             ForEach(DeltaChartRangePreset.allCases, id: \.self) { preset in
                 let isSelected = rangePreset == preset
                 Button {
-                    if reduceMotion {
-                        rangePreset = preset
-                    } else {
-                        withAnimation(.snappy(duration: 0.22)) {
-                            rangePreset = preset
-                        }
-                    }
+                    rangePreset = preset
+                    if preset == .custom { showCustomPopover = true }
                 } label: {
-                    Text(preset.title)
+                    Text(preset == .custom && isSelected
+                        ? DeltaChartLogic.customRangeLabel(start: customStart, end: customEnd)
+                        : preset.title)
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(isSelected ? theme.primaryButtonForegroundColor(for: colorScheme) : .secondary)
                         .padding(.horizontal, 12)
@@ -163,45 +156,28 @@ struct DeltaTrendChartCard: View {
                         )
                 }
                 .buttonStyle(.plain)
+                .popover(isPresented: Binding(
+                    get: { preset == .custom && showCustomPopover },
+                    set: { showCustomPopover = $0 }
+                )) {
+                    customRangePopover
+                        .presentationCompactAdaptation(.popover)
+                }
             }
             Spacer(minLength: 0)
         }
     }
 
-    private var customDateRangeRow: some View {
-        HStack(spacing: 8) {
-            DatePicker(
-                "开始日期",
-                selection: $customStart,
-                displayedComponents: .date
-            )
-            .labelsHidden()
-            .datePickerStyle(.compact)
-            .tint(accentColor)
-            .accessibilityLabel("开始日期")
-
-            Text("→")
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(.secondary)
-
-            DatePicker(
-                "截止日期",
-                selection: $customEnd,
-                displayedComponents: .date
-            )
-            .labelsHidden()
-            .datePickerStyle(.compact)
-            .tint(accentColor)
-            .accessibilityLabel("截止日期")
-
-            Spacer(minLength: 0)
+    private var customRangePopover: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            DatePicker("开始", selection: $customStart, displayedComponents: .date)
+                .datePickerStyle(.compact)
+            DatePicker("结束", selection: $customEnd, displayedComponents: .date)
+                .datePickerStyle(.compact)
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 6)
-        .background(
-            Color(.tertiarySystemFill).opacity(0.45),
-            in: .rect(cornerRadius: 12, style: .continuous)
-        )
+        .tint(accentColor)
+        .padding(16)
+        .frame(minWidth: 240)
     }
 
     private func readoutSection(_ readout: DeltaChartReadout) -> some View {
