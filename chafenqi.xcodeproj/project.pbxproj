@@ -19,6 +19,7 @@
 		CF2C000000000000000000B4 /* ChuniChartColumnDetector.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF2C000000000000000000B3 /* ChuniChartColumnDetector.swift */; };
 		CF2C000000000000000000B2 /* ChuniChartViewerLogic.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF2C000000000000000000B1 /* ChuniChartViewerLogic.swift */; };
 		CF2C000000000000000000A2 /* ChuniChartViewerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF2C000000000000000000A1 /* ChuniChartViewerTests.swift */; };
+		CF2C000000000000000000C2 /* PencilKitZoomProbeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF2C000000000000000000C1 /* PencilKitZoomProbeTests.swift */; };
 		CF0400000000000000000023 /* RatingShareSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF0400000000000000000022 /* RatingShareSheet.swift */; };
 		CF0400000000000000000021 /* RatingShareModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF0400000000000000000020 /* RatingShareModel.swift */; };
 		CF0400000000000000000015 /* RatingSongLink.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF0400000000000000000014 /* RatingSongLink.swift */; };
@@ -462,6 +463,7 @@
 		CF2C000000000000000000B5 /* AppOrientationController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppOrientationController.swift; sourceTree = "<group>"; };
 		CF2C000000000000000000B3 /* ChuniChartColumnDetector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChuniChartColumnDetector.swift; sourceTree = "<group>"; };
 		CF2C000000000000000000B1 /* ChuniChartViewerLogic.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChuniChartViewerLogic.swift; sourceTree = "<group>"; };
+		CF2C000000000000000000C1 /* PencilKitZoomProbeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PencilKitZoomProbeTests.swift; sourceTree = "<group>"; };
 		CF2C000000000000000000A1 /* ChuniChartViewerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChuniChartViewerTests.swift; sourceTree = "<group>"; };
 		CF0400000000000000000022 /* RatingShareSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RatingShareSheet.swift; sourceTree = "<group>"; };
 		CF0400000000000000000020 /* RatingShareModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RatingShareModel.swift; sourceTree = "<group>"; };
@@ -1561,6 +1563,7 @@
 				CF15A0000000000000000001 /* MaimaiCustomPerformanceTests.swift */,
 				CF00D0000000000000000001 /* SongDetailRedesignTests.swift */,
 				CF2C000000000000000000A1 /* ChuniChartViewerTests.swift */,
+				CF2C000000000000000000C1 /* PencilKitZoomProbeTests.swift */,
 				CF00E0000000000000000001 /* RecentPlayRedesignTests.swift */,
 				CF00F0000000000000000003 /* SongListRedesignTests.swift */,
 				CF0400000000000000000004 /* RatingRedesignTests.swift */,
@@ -2386,6 +2389,7 @@
 				CF15B0000000000000000001 /* MaimaiCustomPerformanceTests.swift in Sources */,
 				CF00D0000000000000000002 /* SongDetailRedesignTests.swift in Sources */,
 				CF2C000000000000000000A2 /* ChuniChartViewerTests.swift in Sources */,
+				CF2C000000000000000000C2 /* PencilKitZoomProbeTests.swift in Sources */,
 				CF00E0000000000000000002 /* RecentPlayRedesignTests.swift in Sources */,
 				CF00F0000000000000000004 /* SongListRedesignTests.swift in Sources */,
 				CF0400000000000000000005 /* RatingRedesignTests.swift in Sources */,
