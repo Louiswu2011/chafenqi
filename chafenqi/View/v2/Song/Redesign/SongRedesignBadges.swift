@@ -82,28 +82,6 @@ struct HeroToolbarCircleLabel: View {
     }
 }
 
-struct HeroToolbarCircleButton: View {
-    let systemName: String
-    var tint: Color = .primary
-    var isLoading: Bool = false
-    var bounceTrigger: Bool = false
-    var accessibilityLabel: String
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            HeroToolbarCircleLabel(
-                systemName: systemName,
-                tint: tint,
-                isLoading: isLoading
-            )
-            .symbolEffect(.bounce, value: bounceTrigger)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(Text(accessibilityLabel))
-    }
-}
-
 // MARK: - Difficulty Strip
 
 struct DifficultyStripView: View {

@@ -205,16 +205,17 @@ struct RecentDetail: View {
         }
         .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
-        .toolbarBackground(.hidden, for: .navigationBar)
         .toolbar {
             if hasEntry {
                 ToolbarItem(placement: .topBarTrailing) {
-                    HeroToolbarCircleButton(
-                        systemName: "square.and.arrow.up",
-                        isLoading: isPreparingShare,
-                        accessibilityLabel: "分享成绩图",
-                        action: shareScoreCard
-                    )
+                    Button(action: shareScoreCard) {
+                        if isPreparingShare {
+                            ProgressView()
+                        } else {
+                            Image(systemName: "square.and.arrow.up")
+                        }
+                    }
+                    .accessibilityLabel(Text("分享成绩图"))
                     .disabled(isPreparingShare)
                 }
             }

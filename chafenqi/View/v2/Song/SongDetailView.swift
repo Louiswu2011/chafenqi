@@ -342,19 +342,13 @@ private struct SongDetailScreen: View {
         .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden(displayMode.isStats)
-        .toolbarBackground(
-            !displayMode.isStats && showInlineTitle ? .visible : .hidden,
-            for: .navigationBar
-        )
-        .toolbarBackground(.ultraThinMaterial, for: .navigationBar)
         .toolbar {
             if displayMode.isStats {
                 ToolbarItem(placement: .topBarLeading) {
-                    HeroToolbarCircleButton(
-                        systemName: "chevron.left",
-                        accessibilityLabel: "返回歌曲详情",
-                        action: returnToOverview
-                    )
+                    Button(action: returnToOverview) {
+                        Label("返回", systemImage: "chevron.backward")
+                    }
+                    .accessibilityLabel(Text("返回歌曲详情"))
                 }
             } else {
                 ToolbarItem(placement: .principal) {
@@ -362,17 +356,20 @@ private struct SongDetailScreen: View {
                 }
 
                 ToolbarItemGroup(placement: .topBarTrailing) {
-                    HeroToolbarCircleButton(
-                        systemName: loved ? "heart.fill" : "heart",
-                        tint: loved ? .red : .primary,
-                        isLoading: isSyncingFav,
-                        bounceTrigger: loved,
-                        accessibilityLabel: loved ? "取消收藏" : "收藏曲目"
-                    ) {
+                    Button {
                         Task {
                             await toggleLoved(targetState: !loved)
                         }
+                    } label: {
+                        if isSyncingFav {
+                            ProgressView()
+                        } else {
+                            Image(systemName: loved ? "heart.fill" : "heart")
+                                .foregroundStyle(loved ? Color.red : Color.primary)
+                                .contentTransition(.symbolEffect(.replace))
+                        }
                     }
+                    .accessibilityLabel(Text(loved ? "取消收藏" : "收藏曲目"))
                     .disabled(isSyncingFav)
                     .sensoryFeedback(.impact(weight: .light), trigger: loved)
                     #if DEBUG
