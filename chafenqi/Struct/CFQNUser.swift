@@ -693,9 +693,13 @@ class CFQNUser: ObservableObject {
         }
     }
 
+    /// Current account identity for session-scoped team state; nil when logged out.
+    var teamAccountID: TeamAccountID? { TeamAccountID(userId: userId, token: jwtToken) }
+
     func logout(sharedDefaults: UserDefaults? = nil, cacheDefaults: UserDefaults? = nil) {
         // First step: in-flight refreshes must not commit after this point.
         invalidateSession()
+        TeamApplicationTracker.shared.reset()
         let shared = sharedDefaults ?? self.sharedDefaults
         let cache = cacheDefaults ?? self.cacheDefaults
         clearScoreCache(defaults: cache)

@@ -50,7 +50,7 @@ final class CFQTeamTests: XCTestCase {
         XCTAssertEqual(team.currentTeamId, 2)
         XCTAssertEqual(team.current.info.id, 2)
         XCTAssertEqual(team.list.map(\.id), [2, 101])
-        XCTAssertEqual(team.sortedList.map(\.id), [101, 2])
+        XCTAssertEqual(team.listSnapshot.thisMonth.map(\.team.id), [101, 2])
         XCTAssertFalse(team.isLoading)
     }
 

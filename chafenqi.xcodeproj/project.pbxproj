@@ -43,6 +43,28 @@
 		CF1F00000000000000000004 /* ProfileClearListView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF1F00000000000000000003 /* ProfileClearListView.swift */; };
 		CF1A00000000000000000006 /* PlayerProfileDataTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF1A00000000000000000005 /* PlayerProfileDataTests.swift */; };
 		CF1A00000000000000000008 /* PlayerProfileFixtures.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF1A00000000000000000007 /* PlayerProfileFixtures.swift */; };
+		CF090000000000000000002B /* TeamHomePage.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF090000000000000000002A /* TeamHomePage.swift */; };
+		CF0900000000000000000029 /* TeamPostSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF0900000000000000000028 /* TeamPostSheet.swift */; };
+		CF0900000000000000000027 /* TeamBulletinTab.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF0900000000000000000026 /* TeamBulletinTab.swift */; };
+		CF0900000000000000000025 /* TeamCourseTab.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF0900000000000000000024 /* TeamCourseTab.swift */; };
+		CF0900000000000000000023 /* TeamActivityTab.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF0900000000000000000022 /* TeamActivityTab.swift */; };
+		CF0900000000000000000021 /* TeamMemberSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF0900000000000000000020 /* TeamMemberSheet.swift */; };
+		CF090000000000000000001F /* TeamMembersTab.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF090000000000000000001E /* TeamMembersTab.swift */; };
+		CF090000000000000000001D /* TeamHomeHeader.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF090000000000000000001C /* TeamHomeHeader.swift */; };
+		CF090000000000000000001B /* TeamHomeComponents.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF090000000000000000001A /* TeamHomeComponents.swift */; };
+		CF0900000000000000000019 /* TeamAvatarView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF0900000000000000000018 /* TeamAvatarView.swift */; };
+		CF0900000000000000000017 /* TeamHomeLogic.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF0900000000000000000016 /* TeamHomeLogic.swift */; };
+		CF0900000000000000000015 /* TeamLeaderboardRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF0900000000000000000014 /* TeamLeaderboardRow.swift */; };
+		CF0900000000000000000013 /* TeamCreateSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF0900000000000000000012 /* TeamCreateSheet.swift */; };
+		CF0900000000000000000011 /* TeamLobbyView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF0900000000000000000010 /* TeamLobbyView.swift */; };
+		CF090000000000000000000F /* TeamPreviewSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF090000000000000000000E /* TeamPreviewSheet.swift */; };
+		CF090000000000000000000D /* TeamHelpSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF090000000000000000000C /* TeamHelpSheet.swift */; };
+		CF090000000000000000000B /* TeamLoadingSkeleton.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF090000000000000000000A /* TeamLoadingSkeleton.swift */; };
+		CF0900000000000000000009 /* TeamComponents.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF0900000000000000000008 /* TeamComponents.swift */; };
+		CF0900000000000000000007 /* TeamLobbyLogic.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF0900000000000000000006 /* TeamLobbyLogic.swift */; };
+		CF09000000000000000007E2 /* TeamMineRowVisibility.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF09000000000000000007E1 /* TeamMineRowVisibility.swift */; };
+		CF0900000000000000000002 /* TeamRedesignLogic.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF0900000000000000000001 /* TeamRedesignLogic.swift */; };
+		CF0900000000000000000004 /* TeamRedesignTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF0900000000000000000003 /* TeamRedesignTests.swift */; };
 		CF0A0001B2AD054EC15C4F97 /* MaimaiSkinTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF0A000164AF1CB59C804437 /* MaimaiSkinTests.swift */; };
 		CF0A00015FF8EF9CE0F94207 /* MaimaiSkinZip.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF0A0001E0512AA85C15403D /* MaimaiSkinZip.swift */; };
 		CF7BA1000000000000000003 /* CFQNUserServices.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF7AA1000000000000000003 /* CFQNUserServices.swift */; };
@@ -144,9 +166,6 @@
 		BF132FEB2D81B1C1008B4729 /* Logger.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF2D3A502AA4F9B10066464F /* Logger.swift */; };
 		BF132FEC2D81B2A9008B4729 /* FoundationExtension.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF905CB72AB0D28D00EEFA87 /* FoundationExtension.swift */; };
 		BF268D212C804D7F00486762 /* CFQRemoteOptions.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF268D202C804D7F00486762 /* CFQRemoteOptions.swift */; };
-		BF26D8B32D2302AE0056CFB3 /* TeamCourseSetting.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF26D8B22D2302AE0056CFB3 /* TeamCourseSetting.swift */; };
-		BF26D8B52D2302F40056CFB3 /* TeamMemberSetting.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF26D8B42D2302F40056CFB3 /* TeamMemberSetting.swift */; };
-		BF26D8B72D2303960056CFB3 /* TeamPendingMemberSetting.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF26D8B62D2303960056CFB3 /* TeamPendingMemberSetting.swift */; };
 		BF2A0C932D49F58200A6F385 /* CFQSharedValue.swift in Sources */ = {isa = PBXBuildFile; fileRef = BFF8F51E2D4551F6001AFDD9 /* CFQSharedValue.swift */; };
 		BF2A0C942D49F6B600A6F385 /* CFQSharedValue.swift in Sources */ = {isa = PBXBuildFile; fileRef = BFF8F51E2D4551F6001AFDD9 /* CFQSharedValue.swift */; };
 		BF2A0C952D49F6B600A6F385 /* CFQSharedValue.swift in Sources */ = {isa = PBXBuildFile; fileRef = BFF8F51E2D4551F6001AFDD9 /* CFQSharedValue.swift */; };
@@ -265,7 +284,6 @@
 		BFEF2E9229EDCA0400EFF455 /* chafenqiMini.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = BFEF2E8A29EDCA0400EFF455 /* chafenqiMini.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		BFEF2E9729EDCB4000EFF455 /* Intents.intentdefinition in Sources */ = {isa = PBXBuildFile; fileRef = BFEF2E9629EDCB4000EFF455 /* Intents.intentdefinition */; };
 		BFEF2E9829EDCC1E00EFF455 /* Intents.intentdefinition in Sources */ = {isa = PBXBuildFile; fileRef = BFEF2E9629EDCB4000EFF455 /* Intents.intentdefinition */; };
-		BFEF66EB2D22CF2A00E6D263 /* TeamSettingsPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = BFEF66EA2D22CF2A00E6D263 /* TeamSettingsPage.swift */; };
 		BFEF66EE2D22CF9100E6D263 /* Inject in Frameworks */ = {isa = PBXBuildFile; productRef = BFEF66ED2D22CF9100E6D263 /* Inject */; };
 		BFF353C129681F8D001392E5 /* chafenqiApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = BFF353C029681F8D001392E5 /* chafenqiApp.swift */; };
 		BFF353C529681F8E001392E5 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = BFF353C429681F8E001392E5 /* Assets.xcassets */; };
@@ -279,10 +297,6 @@
 		BFF4B7CC2A4DEF7D0080C6FC /* WidgetData.xcdatamodeld in Sources */ = {isa = PBXBuildFile; fileRef = BFF4B7C62A4DEB4E0080C6FC /* WidgetData.xcdatamodeld */; };
 		BFF4B7CD2A4DEF800080C6FC /* WidgetDataController.swift in Sources */ = {isa = PBXBuildFile; fileRef = BFF4B7C42A4DEB400080C6FC /* WidgetDataController.swift */; };
 		BFF4B7CE2A4DEF8C0080C6FC /* WidgetData.swift in Sources */ = {isa = PBXBuildFile; fileRef = BFF4B7CA2A4DED330080C6FC /* WidgetData.swift */; };
-		BFF58B172D1BCF2A00AD1BE1 /* TeamMemberView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BFF58B162D1BCF2A00AD1BE1 /* TeamMemberView.swift */; };
-		BFF58B192D1BCF5700AD1BE1 /* TeamActivityView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BFF58B182D1BCF5700AD1BE1 /* TeamActivityView.swift */; };
-		BFF58B1B2D1BCF7100AD1BE1 /* TeamCourseView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BFF58B1A2D1BCF7100AD1BE1 /* TeamCourseView.swift */; };
-		BFF58B1D2D1BCF8B00AD1BE1 /* TeamBulletinView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BFF58B1C2D1BCF8B00AD1BE1 /* TeamBulletinView.swift */; };
 		BFF58B1F2D1BD54600AD1BE1 /* CFQTeam.swift in Sources */ = {isa = PBXBuildFile; fileRef = BFF58B1E2D1BD54600AD1BE1 /* CFQTeam.swift */; };
 		BFF8F51A2D4545AF001AFDD9 /* CFQMusicStat.swift in Sources */ = {isa = PBXBuildFile; fileRef = BFF8F5192D4545AF001AFDD9 /* CFQMusicStat.swift */; };
 		BFF8F51C2D454EC9001AFDD9 /* CFQUserUploadStatus.swift in Sources */ = {isa = PBXBuildFile; fileRef = BFF8F51B2D454EC9001AFDD9 /* CFQUserUploadStatus.swift */; };
@@ -311,8 +325,6 @@
 		BFF936CB2D1ACA3000679F8A /* TeamActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = BFF936C92D1ACA3000679F8A /* TeamActivity.swift */; };
 		BFF936CE2D1AD28800679F8A /* HomeTeam.swift in Sources */ = {isa = PBXBuildFile; fileRef = BFF936CD2D1AD28800679F8A /* HomeTeam.swift */; };
 		BFF936D02D1AD2F000679F8A /* TeamLandingPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = BFF936CF2D1AD2F000679F8A /* TeamLandingPage.swift */; };
-		BFF936D22D1AD2FF00679F8A /* TeamInfoPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = BFF936D12D1AD2FF00679F8A /* TeamInfoPage.swift */; };
-		BFF936D42D1AD31600679F8A /* TeamIntroductionPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = BFF936D32D1AD31600679F8A /* TeamIntroductionPage.swift */; };
 		BFFB526E2C2FCA38006FBA68 /* MaimaiLeaderboardEntry.swift in Sources */ = {isa = PBXBuildFile; fileRef = BFFB526D2C2FCA38006FBA68 /* MaimaiLeaderboardEntry.swift */; };
 		BFFB52702C2FCA42006FBA68 /* ChunithmLeaderboardEntry.swift in Sources */ = {isa = PBXBuildFile; fileRef = BFFB526F2C2FCA42006FBA68 /* ChunithmLeaderboardEntry.swift */; };
 		BFFB52722C2FD462006FBA68 /* HomeLeaderboard.swift in Sources */ = {isa = PBXBuildFile; fileRef = BFFB52712C2FD462006FBA68 /* HomeLeaderboard.swift */; };
@@ -354,6 +366,15 @@
 		CF040000000000000000000C /* DeltaMonthSessionList.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF040000000000000000000B /* DeltaMonthSessionList.swift */; };
 		CF040000000000000000000E /* DeltaDaySummaryCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF040000000000000000000D /* DeltaDaySummaryCard.swift */; };
 		CFD300000000000000000010 /* DeltaDayBreakdownCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF040000000000000000000F /* DeltaDayBreakdownCard.swift */; };
+		CF090000000000000000002D /* TeamManageLogic.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF090000000000000000002C /* TeamManageLogic.swift */; };
+		CF090000000000000000002F /* TeamCourseDraft.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF090000000000000000002E /* TeamCourseDraft.swift */; };
+		CF0900000000000000000031 /* TeamSongPickerItem.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF0900000000000000000030 /* TeamSongPickerItem.swift */; };
+		CF0900000000000000000033 /* TeamManagePage.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF0900000000000000000032 /* TeamManagePage.swift */; };
+		CF0900000000000000000035 /* TeamProfileEditSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF0900000000000000000034 /* TeamProfileEditSheet.swift */; };
+		CF0900000000000000000037 /* TeamCourseSettingPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF0900000000000000000036 /* TeamCourseSettingPage.swift */; };
+		CF0900000000000000000039 /* TeamSongPickerSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF0900000000000000000038 /* TeamSongPickerSheet.swift */; };
+		CF090000000000000000003B /* TeamMemberManagePage.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF090000000000000000003A /* TeamMemberManagePage.swift */; };
+		CF090000000000000000003D /* TeamPendingPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF090000000000000000003C /* TeamPendingPage.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -455,6 +476,28 @@
 		CF1B00000000000000000001 /* PlayerProfileHomeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayerProfileHomeTests.swift; sourceTree = "<group>"; };
 		CF1A00000000000000000005 /* PlayerProfileDataTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayerProfileDataTests.swift; sourceTree = "<group>"; };
 		CF1A00000000000000000007 /* PlayerProfileFixtures.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayerProfileFixtures.swift; sourceTree = "<group>"; };
+		CF090000000000000000002A /* TeamHomePage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TeamHomePage.swift; sourceTree = "<group>"; };
+		CF0900000000000000000028 /* TeamPostSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TeamPostSheet.swift; sourceTree = "<group>"; };
+		CF0900000000000000000026 /* TeamBulletinTab.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TeamBulletinTab.swift; sourceTree = "<group>"; };
+		CF0900000000000000000024 /* TeamCourseTab.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TeamCourseTab.swift; sourceTree = "<group>"; };
+		CF0900000000000000000022 /* TeamActivityTab.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TeamActivityTab.swift; sourceTree = "<group>"; };
+		CF0900000000000000000020 /* TeamMemberSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TeamMemberSheet.swift; sourceTree = "<group>"; };
+		CF090000000000000000001E /* TeamMembersTab.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TeamMembersTab.swift; sourceTree = "<group>"; };
+		CF090000000000000000001C /* TeamHomeHeader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TeamHomeHeader.swift; sourceTree = "<group>"; };
+		CF090000000000000000001A /* TeamHomeComponents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TeamHomeComponents.swift; sourceTree = "<group>"; };
+		CF0900000000000000000018 /* TeamAvatarView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TeamAvatarView.swift; sourceTree = "<group>"; };
+		CF0900000000000000000016 /* TeamHomeLogic.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TeamHomeLogic.swift; sourceTree = "<group>"; };
+		CF0900000000000000000014 /* TeamLeaderboardRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TeamLeaderboardRow.swift; sourceTree = "<group>"; };
+		CF0900000000000000000012 /* TeamCreateSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TeamCreateSheet.swift; sourceTree = "<group>"; };
+		CF0900000000000000000010 /* TeamLobbyView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TeamLobbyView.swift; sourceTree = "<group>"; };
+		CF090000000000000000000E /* TeamPreviewSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TeamPreviewSheet.swift; sourceTree = "<group>"; };
+		CF090000000000000000000C /* TeamHelpSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TeamHelpSheet.swift; sourceTree = "<group>"; };
+		CF090000000000000000000A /* TeamLoadingSkeleton.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TeamLoadingSkeleton.swift; sourceTree = "<group>"; };
+		CF0900000000000000000008 /* TeamComponents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TeamComponents.swift; sourceTree = "<group>"; };
+		CF0900000000000000000006 /* TeamLobbyLogic.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TeamLobbyLogic.swift; sourceTree = "<group>"; };
+		CF09000000000000000007E1 /* TeamMineRowVisibility.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TeamMineRowVisibility.swift; sourceTree = "<group>"; };
+		CF0900000000000000000001 /* TeamRedesignLogic.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TeamRedesignLogic.swift; sourceTree = "<group>"; };
+		CF0900000000000000000003 /* TeamRedesignTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TeamRedesignTests.swift; sourceTree = "<group>"; };
 		CF0A000164AF1CB59C804437 /* MaimaiSkinTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MaimaiSkinTests.swift; sourceTree = "<group>"; };
 		CF0A0001E0512AA85C15403D /* MaimaiSkinZip.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MaimaiSkinZip.swift; sourceTree = "<group>"; };
 		CF7AA1000000000000000003 /* CFQNUserServices.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CFQNUserServices.swift; sourceTree = "<group>"; };
@@ -547,9 +590,6 @@
 		BF0CFD5D297B25E1003763E2 /* ChartIdConverter.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = ChartIdConverter.swift; sourceTree = "<group>"; };
 		BF0CFD60297B26E5003763E2 /* IdMap.json */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.json; path = IdMap.json; sourceTree = "<group>"; };
 		BF268D202C804D7F00486762 /* CFQRemoteOptions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CFQRemoteOptions.swift; sourceTree = "<group>"; };
-		BF26D8B22D2302AE0056CFB3 /* TeamCourseSetting.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TeamCourseSetting.swift; sourceTree = "<group>"; };
-		BF26D8B42D2302F40056CFB3 /* TeamMemberSetting.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TeamMemberSetting.swift; sourceTree = "<group>"; };
-		BF26D8B62D2303960056CFB3 /* TeamPendingMemberSetting.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TeamPendingMemberSetting.swift; sourceTree = "<group>"; };
 		BF2D3A502AA4F9B10066464F /* Logger.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Logger.swift; sourceTree = "<group>"; };
 		BF2D3A522AA4FB040066464F /* LogView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LogView.swift; sourceTree = "<group>"; };
 		BF3739C429C4F47B002825B4 /* CFQPersistentData.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CFQPersistentData.swift; sourceTree = "<group>"; };
@@ -648,7 +688,6 @@
 		BFEF2E8D29EDCA0400EFF455 /* IntentHandler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IntentHandler.swift; sourceTree = "<group>"; };
 		BFEF2E8F29EDCA0400EFF455 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		BFEF2E9629EDCB4000EFF455 /* Intents.intentdefinition */ = {isa = PBXFileReference; lastKnownFileType = file.intentdefinition; path = Intents.intentdefinition; sourceTree = "<group>"; };
-		BFEF66EA2D22CF2A00E6D263 /* TeamSettingsPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TeamSettingsPage.swift; sourceTree = "<group>"; };
 		BFF353BD29681F8D001392E5 /* chafenqi.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = chafenqi.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		BFF353C029681F8D001392E5 /* chafenqiApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = chafenqiApp.swift; sourceTree = "<group>"; };
 		BFF353C429681F8E001392E5 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
@@ -661,10 +700,6 @@
 		BFF4B7C42A4DEB400080C6FC /* WidgetDataController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetDataController.swift; sourceTree = "<group>"; };
 		BFF4B7C72A4DEB4E0080C6FC /* WidgetData.xcdatamodel */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcdatamodel; path = WidgetData.xcdatamodel; sourceTree = "<group>"; };
 		BFF4B7CA2A4DED330080C6FC /* WidgetData.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetData.swift; sourceTree = "<group>"; };
-		BFF58B162D1BCF2A00AD1BE1 /* TeamMemberView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TeamMemberView.swift; sourceTree = "<group>"; };
-		BFF58B182D1BCF5700AD1BE1 /* TeamActivityView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TeamActivityView.swift; sourceTree = "<group>"; };
-		BFF58B1A2D1BCF7100AD1BE1 /* TeamCourseView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TeamCourseView.swift; sourceTree = "<group>"; };
-		BFF58B1C2D1BCF8B00AD1BE1 /* TeamBulletinView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TeamBulletinView.swift; sourceTree = "<group>"; };
 		BFF58B1E2D1BD54600AD1BE1 /* CFQTeam.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CFQTeam.swift; sourceTree = "<group>"; };
 		BFF8F5192D4545AF001AFDD9 /* CFQMusicStat.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CFQMusicStat.swift; sourceTree = "<group>"; };
 		BFF8F51B2D454EC9001AFDD9 /* CFQUserUploadStatus.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CFQUserUploadStatus.swift; sourceTree = "<group>"; };
@@ -683,8 +718,6 @@
 		BFF936C92D1ACA3000679F8A /* TeamActivity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TeamActivity.swift; sourceTree = "<group>"; };
 		BFF936CD2D1AD28800679F8A /* HomeTeam.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeTeam.swift; sourceTree = "<group>"; };
 		BFF936CF2D1AD2F000679F8A /* TeamLandingPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TeamLandingPage.swift; sourceTree = "<group>"; };
-		BFF936D12D1AD2FF00679F8A /* TeamInfoPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TeamInfoPage.swift; sourceTree = "<group>"; };
-		BFF936D32D1AD31600679F8A /* TeamIntroductionPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TeamIntroductionPage.swift; sourceTree = "<group>"; };
 		BFFB526D2C2FCA38006FBA68 /* MaimaiLeaderboardEntry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MaimaiLeaderboardEntry.swift; sourceTree = "<group>"; };
 		BFFB526F2C2FCA42006FBA68 /* ChunithmLeaderboardEntry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChunithmLeaderboardEntry.swift; sourceTree = "<group>"; };
 		BFFB52712C2FD462006FBA68 /* HomeLeaderboard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeLeaderboard.swift; sourceTree = "<group>"; };
@@ -726,6 +759,15 @@
 		CF040000000000000000000B /* DeltaMonthSessionList.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeltaMonthSessionList.swift; sourceTree = "<group>"; };
 		CF040000000000000000000D /* DeltaDaySummaryCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeltaDaySummaryCard.swift; sourceTree = "<group>"; };
 		CF040000000000000000000F /* DeltaDayBreakdownCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeltaDayBreakdownCard.swift; sourceTree = "<group>"; };
+		CF090000000000000000002C /* TeamManageLogic.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TeamManageLogic.swift; sourceTree = "<group>"; };
+		CF090000000000000000002E /* TeamCourseDraft.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TeamCourseDraft.swift; sourceTree = "<group>"; };
+		CF0900000000000000000030 /* TeamSongPickerItem.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TeamSongPickerItem.swift; sourceTree = "<group>"; };
+		CF0900000000000000000032 /* TeamManagePage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TeamManagePage.swift; sourceTree = "<group>"; };
+		CF0900000000000000000034 /* TeamProfileEditSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TeamProfileEditSheet.swift; sourceTree = "<group>"; };
+		CF0900000000000000000036 /* TeamCourseSettingPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TeamCourseSettingPage.swift; sourceTree = "<group>"; };
+		CF0900000000000000000038 /* TeamSongPickerSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TeamSongPickerSheet.swift; sourceTree = "<group>"; };
+		CF090000000000000000003A /* TeamMemberManagePage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TeamMemberManagePage.swift; sourceTree = "<group>"; };
+		CF090000000000000000003C /* TeamPendingPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TeamPendingPage.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -982,17 +1024,6 @@
 			path = Resource;
 			sourceTree = "<group>";
 		};
-		BF26D8B12D23028C0056CFB3 /* Setting */ = {
-			isa = PBXGroup;
-			children = (
-				BFEF66EA2D22CF2A00E6D263 /* TeamSettingsPage.swift */,
-				BF26D8B22D2302AE0056CFB3 /* TeamCourseSetting.swift */,
-				BF26D8B42D2302F40056CFB3 /* TeamMemberSetting.swift */,
-				BF26D8B62D2303960056CFB3 /* TeamPendingMemberSetting.swift */,
-			);
-			path = Setting;
-			sourceTree = "<group>";
-		};
 		BF3970F32C205E9600FBEA41 /* Stats */ = {
 			isa = PBXGroup;
 			children = (
@@ -1147,18 +1178,6 @@
 				CF0B050000000000000000A1 /* ClickGameLogic.swift */,
 			);
 			path = Easter;
-			sourceTree = "<group>";
-		};
-		BFB2C2272D281A17003D84EA /* Info */ = {
-			isa = PBXGroup;
-			children = (
-				BFF936D12D1AD2FF00679F8A /* TeamInfoPage.swift */,
-				BFF58B162D1BCF2A00AD1BE1 /* TeamMemberView.swift */,
-				BFF58B182D1BCF5700AD1BE1 /* TeamActivityView.swift */,
-				BFF58B1A2D1BCF7100AD1BE1 /* TeamCourseView.swift */,
-				BFF58B1C2D1BCF8B00AD1BE1 /* TeamBulletinView.swift */,
-			);
-			path = Info;
 			sourceTree = "<group>";
 		};
 		BFB57B752A62F742007DA4BC /* User */ = {
@@ -1468,6 +1487,7 @@
 				CF04E5D620B6D8D807E7AABA /* LeaderboardRedesignTests.swift */,
 				CFD300000000000000000001 /* DeltaRedesignTests.swift */,
 				CF0300000000000000000001 /* HomeRedesignTests.swift */,
+				CF0900000000000000000003 /* TeamRedesignTests.swift */,
 				CF020000000000000000000A /* SettingsRedesignTests.swift */,
 				CF0B020000000000000000A1 /* MaimaiPreviewStorageTests.swift */,
 				CF0B010000000000000000A1 /* SettingsBatchBTests.swift */,
@@ -1568,13 +1588,48 @@
 			path = Team;
 			sourceTree = "<group>";
 		};
+		CF0900000000000000000005 /* Redesign */ = {
+			isa = PBXGroup;
+			children = (
+				CF0900000000000000000001 /* TeamRedesignLogic.swift */,
+				CF090000000000000000003C /* TeamPendingPage.swift */,
+				CF090000000000000000003A /* TeamMemberManagePage.swift */,
+				CF0900000000000000000038 /* TeamSongPickerSheet.swift */,
+				CF0900000000000000000036 /* TeamCourseSettingPage.swift */,
+				CF0900000000000000000034 /* TeamProfileEditSheet.swift */,
+				CF0900000000000000000032 /* TeamManagePage.swift */,
+				CF0900000000000000000030 /* TeamSongPickerItem.swift */,
+				CF090000000000000000002E /* TeamCourseDraft.swift */,
+				CF090000000000000000002C /* TeamManageLogic.swift */,
+				CF090000000000000000002A /* TeamHomePage.swift */,
+				CF0900000000000000000028 /* TeamPostSheet.swift */,
+				CF0900000000000000000026 /* TeamBulletinTab.swift */,
+				CF0900000000000000000024 /* TeamCourseTab.swift */,
+				CF0900000000000000000022 /* TeamActivityTab.swift */,
+				CF0900000000000000000020 /* TeamMemberSheet.swift */,
+				CF090000000000000000001E /* TeamMembersTab.swift */,
+				CF090000000000000000001C /* TeamHomeHeader.swift */,
+				CF090000000000000000001A /* TeamHomeComponents.swift */,
+				CF0900000000000000000018 /* TeamAvatarView.swift */,
+				CF0900000000000000000016 /* TeamHomeLogic.swift */,
+				CF0900000000000000000014 /* TeamLeaderboardRow.swift */,
+				CF0900000000000000000012 /* TeamCreateSheet.swift */,
+				CF0900000000000000000010 /* TeamLobbyView.swift */,
+				CF090000000000000000000E /* TeamPreviewSheet.swift */,
+				CF090000000000000000000C /* TeamHelpSheet.swift */,
+				CF090000000000000000000A /* TeamLoadingSkeleton.swift */,
+				CF0900000000000000000008 /* TeamComponents.swift */,
+				CF0900000000000000000006 /* TeamLobbyLogic.swift */,
+				CF09000000000000000007E1 /* TeamMineRowVisibility.swift */,
+			);
+			path = Redesign;
+			sourceTree = "<group>";
+		};
 		BFF936CC2D1AD27400679F8A /* Team */ = {
 			isa = PBXGroup;
 			children = (
-				BFB2C2272D281A17003D84EA /* Info */,
-				BF26D8B12D23028C0056CFB3 /* Setting */,
+				CF0900000000000000000005 /* Redesign */,
 				BFF936CF2D1AD2F000679F8A /* TeamLandingPage.swift */,
-				BFF936D32D1AD31600679F8A /* TeamIntroductionPage.swift */,
 				BFB2C2282D281A35003D84EA /* TeamLeaderboardPage.swift */,
 			);
 			path = Team;
@@ -2013,6 +2068,36 @@
 				CF030000000000000000000C /* HomeRefreshPill.swift in Sources */,
 				CF030000000000000000000E /* HomeSectionHeader.swift in Sources */,
 				CF0300000000000000000010 /* HomeShimmerBlock.swift in Sources */,
+				CF0900000000000000000002 /* TeamRedesignLogic.swift in Sources */,
+				CF090000000000000000003D /* TeamPendingPage.swift in Sources */,
+				CF090000000000000000003B /* TeamMemberManagePage.swift in Sources */,
+				CF0900000000000000000039 /* TeamSongPickerSheet.swift in Sources */,
+				CF0900000000000000000037 /* TeamCourseSettingPage.swift in Sources */,
+				CF0900000000000000000035 /* TeamProfileEditSheet.swift in Sources */,
+				CF0900000000000000000033 /* TeamManagePage.swift in Sources */,
+				CF0900000000000000000031 /* TeamSongPickerItem.swift in Sources */,
+				CF090000000000000000002F /* TeamCourseDraft.swift in Sources */,
+				CF090000000000000000002D /* TeamManageLogic.swift in Sources */,
+				CF090000000000000000002B /* TeamHomePage.swift in Sources */,
+				CF0900000000000000000029 /* TeamPostSheet.swift in Sources */,
+				CF0900000000000000000027 /* TeamBulletinTab.swift in Sources */,
+				CF0900000000000000000025 /* TeamCourseTab.swift in Sources */,
+				CF0900000000000000000023 /* TeamActivityTab.swift in Sources */,
+				CF0900000000000000000021 /* TeamMemberSheet.swift in Sources */,
+				CF090000000000000000001F /* TeamMembersTab.swift in Sources */,
+				CF090000000000000000001D /* TeamHomeHeader.swift in Sources */,
+				CF090000000000000000001B /* TeamHomeComponents.swift in Sources */,
+				CF0900000000000000000019 /* TeamAvatarView.swift in Sources */,
+				CF0900000000000000000017 /* TeamHomeLogic.swift in Sources */,
+				CF0900000000000000000015 /* TeamLeaderboardRow.swift in Sources */,
+				CF0900000000000000000013 /* TeamCreateSheet.swift in Sources */,
+				CF0900000000000000000011 /* TeamLobbyView.swift in Sources */,
+				CF090000000000000000000F /* TeamPreviewSheet.swift in Sources */,
+				CF090000000000000000000D /* TeamHelpSheet.swift in Sources */,
+				CF090000000000000000000B /* TeamLoadingSkeleton.swift in Sources */,
+				CF0900000000000000000009 /* TeamComponents.swift in Sources */,
+				CF0900000000000000000007 /* TeamLobbyLogic.swift in Sources */,
+				CF09000000000000000007E2 /* TeamMineRowVisibility.swift in Sources */,
 				CF0300000000000000000012 /* HomeUtilityStrips.swift in Sources */,
 				CF0200000000000000000009 /* CFQPersistentData+UpdateTime.swift in Sources */,
 				CF0200000000000000000007 /* SettingsChartPreviewView.swift in Sources */,
@@ -2060,12 +2145,10 @@
 				CF0B030000000000000000A2 /* MaimaiPreviewResourceStore+Storage.swift in Sources */,
 				CF0A00015FF8EF9CE0F94207 /* MaimaiSkinZip.swift in Sources */,
 				BFCA383229770851008E30F1 /* CFQError.swift in Sources */,
-				BFEF66EB2D22CF2A00E6D263 /* TeamSettingsPage.swift in Sources */,
 				67E95F812A4ACCAC004134C8 /* infoWidget.intentdefinition in Sources */,
 				BFBC54F3298CE5F300A93918 /* MaimaiDataGrabber.swift in Sources */,
 				6786F0B92A3C636300CE90C2 /* CommentCell.swift in Sources */,
 				BFF58B1F2D1BD54600AD1BE1 /* CFQTeam.swift in Sources */,
-				BFF58B192D1BCF5700AD1BE1 /* TeamActivityView.swift in Sources */,
 				BFCF130D2A03A1C3000B2E0D /* CFQNUser.swift in Sources */,
 				CF7BA1000000000000000003 /* CFQNUserServices.swift in Sources */,
 				CF7BA3000000000000000001 /* CFQUserCache.swift in Sources */,
@@ -2091,7 +2174,6 @@
 				BFF936C42D1AC94600679F8A /* TeamPendingMember.swift in Sources */,
 				6786F0BC2A3C637800CE90C2 /* GradeBadgeView.swift in Sources */,
 				67ED31202A5F98F1003907DE /* CustomContextPreview.swift in Sources */,
-				BFF936D22D1AD2FF00679F8A /* TeamInfoPage.swift in Sources */,
 				BFF936BF2D1AC8E000679F8A /* TeamCreatePayload.swift in Sources */,
 				BFF8F51A2D4545AF001AFDD9 /* CFQMusicStat.swift in Sources */,
 				6786F0AF2A3C62BF00CE90C2 /* SongChartView.swift in Sources */,
@@ -2103,8 +2185,6 @@
 				BF2D3A512AA4F9B10066464F /* Logger.swift in Sources */,
 				BFBC5503298CEB5700A93918 /* MaimaiChartStat.swift in Sources */,
 				BFE075A72A07B642005248A6 /* RecentListView.swift in Sources */,
-				BF26D8B32D2302AE0056CFB3 /* TeamCourseSetting.swift in Sources */,
-				BFF58B1D2D1BCF8B00AD1BE1 /* TeamBulletinView.swift in Sources */,
 				BF57F37B2A3EB2C200E9BE6A /* SongScoreTrendChart.swift in Sources */,
 				BFF936CA2D1ACA3000679F8A /* TeamActivity.swift in Sources */,
 				BFFEEB1B2A081FCA001B15B7 /* SongItemView.swift in Sources */,
@@ -2157,10 +2237,8 @@
 				BFE075A92A07B64B005248A6 /* RecentDetail.swift in Sources */,
 				672230752A4C2BDA0096710A /* UserInfoFetcher.swift in Sources */,
 				BFC256AD29A7E96100B65CE7 /* ModalView.swift in Sources */,
-				BFF936D42D1AD31600679F8A /* TeamIntroductionPage.swift in Sources */,
 				6786F0A92A3C624000CE90C2 /* LevelBlockView.swift in Sources */,
 				BFCF130B2A0390D1000B2E0D /* CFQServer.swift in Sources */,
-				BF26D8B72D2303960056CFB3 /* TeamPendingMemberSetting.swift in Sources */,
 				BFF936AF2D1AC1B600679F8A /* CFQTeamServer.swift in Sources */,
 				BFFB52702C2FCA42006FBA68 /* ChunithmLeaderboardEntry.swift in Sources */,
 				BF45B1CE2A0961440076E437 /* TokenUploderView.swift in Sources */,
@@ -2189,12 +2267,10 @@
 				BF2D3A532AA4FB040066464F /* LogView.swift in Sources */,
 				BFB384702A7BBB38005109EB /* ScreenshotMaker.swift in Sources */,
 				67BA854F2A2D82DA00C0B0EA /* CFQAuxData.swift in Sources */,
-				BFF58B1B2D1BCF7100AD1BE1 /* TeamCourseView.swift in Sources */,
 				BF9E520F2A77E26B008D7C01 /* WidgetPreviews.swift in Sources */,
 				6725EB012A24401A00C1829A /* DeltaDetailView.swift in Sources */,
 				BFE0759F2A07845B005248A6 /* HomeRecent.swift in Sources */,
 				BF71A28A2D1A97A0004DED5E /* UserChunithmEntry.swift in Sources */,
-				BFF58B172D1BCF2A00AD1BE1 /* TeamMemberView.swift in Sources */,
 				6786F0B32A3C631300CE90C2 /* TextInfoView.swift in Sources */,
 				BFA133262A7556ED00593C7B /* ClickGameView.swift in Sources */,
 				CF0B050000000000000000A2 /* ClickGameLogic.swift in Sources */,
@@ -2210,7 +2286,6 @@
 				CF041B52D58AA1E44C169CF2 /* GlobalLeaderboardModel.swift in Sources */,
 				CF048CB9D2D87E418DEDA4A1 /* GlobalLeaderboardRankRefresher.swift in Sources */,
 				CF04A63B49B58906F567FED6 /* GlobalLeaderboardLogic.swift in Sources */,
-				BF26D8B52D2302F40056CFB3 /* TeamMemberSetting.swift in Sources */,
 				BF9CEFBA2992C03500658724 /* TunnelManagerService.swift in Sources */,
 				BFF936D02D1AD2F000679F8A /* TeamLandingPage.swift in Sources */,
 				BFF353C129681F8D001392E5 /* chafenqiApp.swift in Sources */,
@@ -2225,6 +2300,7 @@
 				CFD300000000000000000002 /* DeltaRedesignTests.swift in Sources */,
 				CF0300000000000000000002 /* HomeRedesignTests.swift in Sources */,
 				CF04ADCBCCDCD26A31127FA0 /* LeaderboardRedesignTests.swift in Sources */,
+				CF0900000000000000000004 /* TeamRedesignTests.swift in Sources */,
 				CF020000000000000000000B /* SettingsRedesignTests.swift in Sources */,
 				CF0B020000000000000000A2 /* MaimaiPreviewStorageTests.swift in Sources */,
 				CF0B010000000000000000A2 /* SettingsBatchBTests.swift in Sources */,

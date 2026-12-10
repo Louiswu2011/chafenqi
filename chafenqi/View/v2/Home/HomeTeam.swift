@@ -39,6 +39,19 @@ struct HomeTeam: View {
                 .buttonStyle(.plain)
 
                 leaderboardLink
+            case .unavailable:
+                NavigationLink {
+                    TeamLandingPage(team: team, user: user)
+                } label: {
+                    HomeTeamPrimaryLabel(
+                        title: "团队状态暂不可用",
+                        subtitle: "点按查看并重试",
+                        badgeColor: theme.primaryColor(for: colorScheme)
+                    )
+                }
+                .buttonStyle(.plain)
+
+                leaderboardLink
             case .joined(let name, let subtitle):
                 NavigationLink {
                     TeamLandingPage(team: team, user: user)

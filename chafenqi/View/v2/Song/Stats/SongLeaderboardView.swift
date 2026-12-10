@@ -100,7 +100,7 @@ private func runSelfRowPulse(isPulsing: Binding<Bool>, task: Binding<Task<Void, 
     }
 }
 
-private struct LeaderboardRankBadge: View {
+struct LeaderboardRankBadge: View {
     @Environment(\.colorScheme) private var colorScheme
 
     let rank: Int
@@ -144,18 +144,16 @@ private struct LeaderboardPinnedSelfBar: View {
             Button(action: onTap) { barContent }
                 .buttonStyle(.plain)
                 .accessibilityHint("轻点定位到排行榜中的我的条目")
-                .modifier(PinnedBarChrome())
+                .modifier(LeaderboardPinnedBarChrome())
         } else {
             barContent
                 .accessibilityElement(children: .combine)
-                .modifier(PinnedBarChrome())
+                .modifier(LeaderboardPinnedBarChrome())
         }
     }
 
     private var barContent: some View {
-        let cardShape = RoundedRectangle(cornerRadius: 18, style: .continuous)
-
-        return HStack(spacing: 10) {
+        HStack(spacing: 10) {
                 if let rank {
                     LeaderboardRankBadge(rank: rank, isSelf: true, theme: theme)
                         .frame(width: 44, alignment: .leading)
@@ -187,6 +185,20 @@ private struct LeaderboardPinnedSelfBar: View {
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 13)
+            .modifier(LeaderboardFloatingCardStyle(theme: theme))
+    }
+}
+
+/// Floating "my entry" card of the leaderboards: 18pt rounded, material with a faint theme tint, hairline
+/// border and shadow. Shared by the song and the team leaderboard.
+struct LeaderboardFloatingCardStyle: ViewModifier {
+    @Environment(\.colorScheme) private var colorScheme
+
+    let theme: SongGameTheme
+
+    func body(content: Content) -> some View {
+        let cardShape = RoundedRectangle(cornerRadius: 18, style: .continuous)
+        content
             .background {
                 cardShape
                     .fill(.ultraThinMaterial)
@@ -215,7 +227,8 @@ private struct LeaderboardPinnedSelfBar: View {
     }
 }
 
-private struct PinnedBarChrome: ViewModifier {
+/// Padding plus the fading backdrop under a floating leaderboard card (max width 680).
+struct LeaderboardPinnedBarChrome: ViewModifier {
     func body(content: Content) -> some View {
         content
             .padding(.horizontal, 16)

@@ -13,10 +13,37 @@ enum TeamSearchResult {
     case failure(String)
 }
 
+enum TeamServerError: Error {
+    case badStatus(Int)
+}
+
+/// Executes one team request. Injectable so tests can answer with a chosen status and body.
+typealias TeamDataLoader = @Sendable (URLRequest) async throws -> (Data, URLResponse)
+
+/// Outcome of a team action (accept, reject, delete…), judged by HTTP status only.
+enum TeamActionResult: Equatable {
+    case success
+    case failure(String)
+
+    static let networkFailureText = "网络连接失败，请稍后重试"
+
+    /// 2xx is success. Anything else fails with the body text, or a status fallback when the body is empty.
+    static func classify(status: Int, body: String) -> TeamActionResult {
+        if (200..<300).contains(status) { return .success }
+        return .failure(failureText(status: status, body: body))
+    }
+
+    static func failureText(status: Int, body: String) -> String {
+        let text = body.trimmingCharacters(in: .whitespacesAndNewlines)
+        return text.isEmpty ? "请求失败（HTTP \(status)）" : text
+    }
+}
+
 struct CFQTeamServer {
     static let session = URLSession(configuration: .default)
     static let encoder = JSONEncoder()
     static let decoder = JSONDecoder()
+    static let defaultLoader: TeamDataLoader = { try await session.data(for: $0) }
 
     static func decodeTextResponse(_ data: Data) -> String {
         String(decoding: data, as: UTF8.self)
@@ -28,7 +55,8 @@ struct CFQTeamServer {
         path: String,
         payload: Data? = nil,
         queries: [URLQueryItem] = [],
-        token: String? = nil
+        token: String? = nil,
+        loader: TeamDataLoader = CFQTeamServer.defaultLoader
     ) async throws -> (Data, URLResponse) {
         var url = URLComponents(string: CFQServer.serverAddress + "api/team/" + path)!
         if !queries.isEmpty {
@@ -56,7 +84,7 @@ struct CFQTeamServer {
                     forHTTPHeaderField: "Authorization"
                 )
         }
-        let (data, response) = try await session.data(for: request)
+        let (data, response) = try await loader(request)
         print("Response from \(path)")
         print("Status Code: \(response.statusCode())")
         print("Response Body Length: \(data.count)")
@@ -70,17 +98,61 @@ struct CFQTeamServer {
         method: String,
         path: String,
         payload: Data? = nil,
-        queries: [URLQueryItem] = []
+        queries: [URLQueryItem] = [],
+        loader: TeamDataLoader = CFQTeamServer.defaultLoader
     ) async throws -> (Data, URLResponse) {
         return try await fetchFromServer(
             method: method,
             path: "\(game.gameString())/\(teamId)/\(path)",
             payload: payload,
             queries: queries,
-            token: token
+            token: token,
+            loader: loader
         )
     }
     
+    /// Maximum characters of an application message.
+    static let applyMessageLimit = 60
+
+    /// Request body of `POST …/apply`: the backend stores it verbatim as the message.
+    static func applyMessageBody(_ message: String) -> Data {
+        let trimmed = message.trimmingCharacters(in: .whitespacesAndNewlines)
+        return Data(String(trimmed.prefix(applyMessageLimit)).utf8)
+    }
+
+    /// `/current` answers with the team id, or an empty / non-positive body when not in a team.
+    static func parseCurrentTeamId(_ text: String) -> Int? {
+        guard let id = Int(text.trimmingCharacters(in: .whitespacesAndNewlines)), id > 0 else { return nil }
+        return id
+    }
+
+    private static func requireOK(_ response: URLResponse) throws {
+        let code = response.statusCode()
+        guard code == 200 else { throw TeamServerError.badStatus(code) }
+    }
+
+    /// Throwing variant of `fetchCurrentTeam`: network errors and non-200 answers throw.
+    static func loadCurrentTeam(authToken: String, game: Int) async throws -> Int? {
+        let (data, response) = try await fetchFromServer(
+            method: "GET", path: "\(game.gameString())/current", token: authToken)
+        try requireOK(response)
+        return parseCurrentTeamId(String(decoding: data, as: UTF8.self))
+    }
+
+    static func loadTeamInfo(authToken: String, game: Int, teamId: Int) async throws -> TeamInfo {
+        let (data, response) = try await fetchFromServer(
+            method: "GET", path: "\(game.gameString())/\(teamId)", token: authToken)
+        try requireOK(response)
+        return try decoder.decode(TeamInfo.self, from: data)
+    }
+
+    static func loadAllTeamInfos(authToken: String, game: Int) async throws -> [TeamBasicInfo] {
+        let (data, response) = try await fetchFromServer(
+            method: "GET", path: "\(game.gameString())", token: authToken)
+        try requireOK(response)
+        return try decoder.decode([TeamBasicInfo].self, from: data)
+    }
+
     static func fetchCurrentTeam(
         authToken: String,
         game: Int
@@ -194,20 +266,24 @@ struct CFQTeamServer {
         authToken: String,
         game: Int,
         teamId: Int,
-        message: String
-    ) async -> String {
+        message: String,
+        loader: TeamDataLoader = CFQTeamServer.defaultLoader
+    ) async -> TeamApplyOutcome {
         do {
-            let (data, _) = try await fetchFromTeam(
+            let (data, response) = try await fetchFromTeam(
                 token: authToken,
                 game: game,
                 teamId: teamId,
                 method: "POST",
-                path: "apply"
+                path: "apply",
+                payload: applyMessageBody(message),
+                loader: loader
             )
-            return decodeTextResponse(data)
+            return TeamApplyOutcome.classify(
+                status: response.statusCode(), body: decodeTextResponse(data))
         } catch {
             print("Failed to apply for team: \(error)")
-            return "未知错误，请联系开发者。"
+            return .failure(TeamActionResult.networkFailureText)
         }
     }
     
@@ -280,21 +356,24 @@ struct CFQTeamServer {
         authToken: String,
         game: Int,
         teamId: Int,
-        entryId: Int
-    ) async -> String {
+        entryId: Int,
+        loader: TeamDataLoader = CFQTeamServer.defaultLoader
+    ) async -> TeamActionResult {
         do {
-            let (data, _) = try await fetchFromTeam(
+            let (data, response) = try await fetchFromTeam(
                 token: authToken,
                 game: game,
                 teamId: teamId,
                 method: "DELETE",
                 path: "bulletin",
-                queries: [URLQueryItem(name: "id", value: String(entryId))]
+                queries: [URLQueryItem(name: "id", value: String(entryId))],
+                loader: loader
             )
-            return decodeTextResponse(data)
+            return TeamActionResult.classify(
+                status: response.statusCode(), body: decodeTextResponse(data))
         } catch {
             print("Failed to delete team bulletin board entry: \(error)")
-            return "未知错误，请联系开发者：\(error)"
+            return .failure(TeamActionResult.networkFailureText)
         }
     }
     
@@ -302,24 +381,27 @@ struct CFQTeamServer {
         authToken: String,
         game: Int,
         teamId: Int,
-        pendingMemberId: Int
-    ) async -> String {
+        pendingMemberId: Int,
+        loader: TeamDataLoader = CFQTeamServer.defaultLoader
+    ) async -> TeamActionResult {
         do {
             let payload = try JSONSerialization.data(
                 withJSONObject: ["userId": pendingMemberId]
             )
-            let (data, _) = try await fetchFromTeam(
+            let (data, response) = try await fetchFromTeam(
                 token: authToken,
                 game: game,
                 teamId: teamId,
                 method: "POST",
                 path: "admin/member/accept",
-                payload: payload
+                payload: payload,
+                loader: loader
             )
-            return decodeTextResponse(data)
+            return TeamActionResult.classify(
+                status: response.statusCode(), body: decodeTextResponse(data))
         } catch {
             print("Failed to accept member: \(error)")
-            return "未知错误，请联系开发者：\(error)"
+            return .failure(TeamActionResult.networkFailureText)
         }
     }
     
@@ -327,24 +409,27 @@ struct CFQTeamServer {
         authToken: String,
         game: Int,
         teamId: Int,
-        pendingMemberId: Int
-    ) async -> String {
+        pendingMemberId: Int,
+        loader: TeamDataLoader = CFQTeamServer.defaultLoader
+    ) async -> TeamActionResult {
         do {
             let payload = try JSONSerialization.data(
                 withJSONObject: ["userId": pendingMemberId]
             )
-            let (data, _) = try await fetchFromTeam(
+            let (data, response) = try await fetchFromTeam(
                 token: authToken,
                 game: game,
                 teamId: teamId,
                 method: "POST",
                 path: "admin/member/reject",
-                payload: payload
+                payload: payload,
+                loader: loader
             )
-            return decodeTextResponse(data)
+            return TeamActionResult.classify(
+                status: response.statusCode(), body: decodeTextResponse(data))
         } catch {
             print("Failed to reject member: \(error)")
-            return "未知错误，请联系开发者：\(error)"
+            return .failure(TeamActionResult.networkFailureText)
         }
     }
     
@@ -513,40 +598,55 @@ struct CFQTeamServer {
         }
     }
 
-    static func adminSetPinnedMessage(authToken: String, game: Int, teamId: Int, pinnedMessageId: Int) async -> String {
+    static func adminSetPinnedMessage(
+        authToken: String,
+        game: Int,
+        teamId: Int,
+        pinnedMessageId: Int,
+        loader: TeamDataLoader = CFQTeamServer.defaultLoader
+    ) async -> TeamActionResult {
         do {
             let payload = try JSONSerialization.data(
                 withJSONObject: ["id": pinnedMessageId],
                 options: []
             )
-            let (_, response) = try await CFQTeamServer.fetchFromTeam(
+            let (data, response) = try await CFQTeamServer.fetchFromTeam(
                 token: authToken,
                 game: game,
                 teamId: teamId,
                 method: "POST",
                 path: "admin/update/pinned",
-                payload: payload
+                payload: payload,
+                loader: loader
             )
-            return response.statusCode() == 200 ? "" : "未知错误，请联系开发者。"
+            return TeamActionResult.classify(
+                status: response.statusCode(), body: decodeTextResponse(data))
         } catch {
             print("CFQTeamServer: Failed to set pinned message: \(error)")
-            return error.localizedDescription
+            return .failure(TeamActionResult.networkFailureText)
         }
     }
 
-    static func adminResetPinnedMessage(authToken: String, game: Int, teamId: Int) async -> String {
+    static func adminResetPinnedMessage(
+        authToken: String,
+        game: Int,
+        teamId: Int,
+        loader: TeamDataLoader = CFQTeamServer.defaultLoader
+    ) async -> TeamActionResult {
         do {
-            let (_, response) = try await CFQTeamServer.fetchFromTeam(
+            let (data, response) = try await CFQTeamServer.fetchFromTeam(
                 token: authToken,
                 game: game,
                 teamId: teamId,
                 method: "DELETE",
-                path: "admin/update/pinned"
+                path: "admin/update/pinned",
+                loader: loader
             )
-            return response.statusCode() == 200 ? "" : "未知错误，请联系开发者。"
+            return TeamActionResult.classify(
+                status: response.statusCode(), body: decodeTextResponse(data))
         } catch {
             print("CFQTeamServer: Failed to reset pinned message: \(error)")
-            return error.localizedDescription
+            return .failure(TeamActionResult.networkFailureText)
         }
     }
 
