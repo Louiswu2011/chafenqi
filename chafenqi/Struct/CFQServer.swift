@@ -34,11 +34,17 @@ struct CFQServer {
             return token
         }
         
-        static func register(username: String, password: String) async throws {
+        static func checkUsernameAvailability(username: String) async throws -> LoginUsernameAvailability {
             let payload = try JSONSerialization.data(withJSONObject: ["username": username])
-            let (_, _) = try await CFQServer.fetchFromServer(method: "POST", path: "api/auth/register/check-availability", payload: payload)
-            let registerPayload = try JSONSerialization.data(withJSONObject: ["username": username, "password": password.sha256String])
-            let (_, _) = try await CFQServer.fetchFromServer(method: "POST", path: "api/auth/register", payload: registerPayload)
+            let (data, response) = try await CFQServer.fetchFromServer(method: "POST", path: "api/auth/register/check-availability", payload: payload, shouldThrowByCode: false)
+            return LoginUsernameAvailability.classify(statusCode: response.statusCode(), body: String(decoding: data, as: UTF8.self))
+        }
+        
+        /// Registers an account and returns the trimmed response body (the token; may be empty on older backends).
+        static func registerAccount(username: String, password: String) async throws -> String {
+            let payload = try JSONSerialization.data(withJSONObject: ["username": username, "password": password.sha256String])
+            let (data, _) = try await CFQServer.fetchFromServer(method: "POST", path: "api/auth/register", payload: payload)
+            return String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
         }
         
         static func checkPremium(authToken: String) async throws -> Bool {

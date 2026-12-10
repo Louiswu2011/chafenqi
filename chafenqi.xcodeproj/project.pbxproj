@@ -97,6 +97,8 @@
 		CF0A00012D00000100AAAA14 /* MaimaiPreviewResourceStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF0A00012D00000100AAAA13 /* MaimaiPreviewResourceStoreTests.swift */; };
 		CF7BF8BD273CA68DEE879F27 /* DaysSinceLastPlayedTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF7AF8BD273CA68DEE879F27 /* DaysSinceLastPlayedTests.swift */; };
 		CF7B1F7A8CD12A0377536011 /* GameDataFetchTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF7A1F7A8CD12A0377536011 /* GameDataFetchTests.swift */; };
+		CF0C0000000000000000A002 /* LoginRedesignLogic.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF0C0000000000000000A001 /* LoginRedesignLogic.swift */; };
+		CF0C0000000000000000B002 /* LoginRedesignTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF0C0000000000000000B001 /* LoginRedesignTests.swift */; };
 		CF7B981FB63D7CA76E92D2F2 /* ServerErrorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF7A981FB63D7CA76E92D2F2 /* ServerErrorTests.swift */; };
 		CF7B9A22B63D7CA76E92D2F2 /* CFQTeamTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF7A9A22B63D7CA76E92D2F2 /* CFQTeamTests.swift */; };
 		CF7B9A33B63D7CA76E92D2F2 /* MainActorIsolationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF7A9A33B63D7CA76E92D2F2 /* MainActorIsolationTests.swift */; };
@@ -542,6 +544,8 @@
 		CF0A00012D00000100AAAA01 /* MaimaiChartPreviewTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MaimaiChartPreviewTests.swift; sourceTree = "<group>"; };
 		CF7AF8BD273CA68DEE879F27 /* DaysSinceLastPlayedTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DaysSinceLastPlayedTests.swift; sourceTree = "<group>"; };
 		CF7A1F7A8CD12A0377536011 /* GameDataFetchTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GameDataFetchTests.swift; sourceTree = "<group>"; };
+		CF0C0000000000000000A001 /* LoginRedesignLogic.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoginRedesignLogic.swift; sourceTree = "<group>"; };
+		CF0C0000000000000000B001 /* LoginRedesignTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoginRedesignTests.swift; sourceTree = "<group>"; };
 		CF7A981FB63D7CA76E92D2F2 /* ServerErrorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServerErrorTests.swift; sourceTree = "<group>"; };
 		CF7A9A22B63D7CA76E92D2F2 /* CFQTeamTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CFQTeamTests.swift; sourceTree = "<group>"; };
 		CF7A9A33B63D7CA76E92D2F2 /* MainActorIsolationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainActorIsolationTests.swift; sourceTree = "<group>"; };
@@ -1279,6 +1283,7 @@
 				BFE075A32A0785A2005248A6 /* Recent */,
 				BFE075A22A078583005248A6 /* Song */,
 				BFC860342A06B3F600E3A7CF /* Home */,
+				CF0C0000000000000000A003 /* Login */,
 				BF7872A82A07E515007243B3 /* RootView.swift */,
 				BF8D2A7F2A06382800F60633 /* LoginView.swift */,
 			);
@@ -1298,6 +1303,14 @@
 				CF0300000000000000000011 /* HomeUtilityStrips.swift */,
 			);
 			path = Redesign;
+			sourceTree = "<group>";
+		};
+		CF0C0000000000000000A003 /* Login */ = {
+			isa = PBXGroup;
+			children = (
+				CF0C0000000000000000A001 /* LoginRedesignLogic.swift */,
+			);
+			path = Login;
 			sourceTree = "<group>";
 		};
 		BFC860342A06B3F600E3A7CF /* Home */ = {
@@ -1538,6 +1551,7 @@
 				CF0A000164AF1CB59C804437 /* MaimaiSkinTests.swift */,
 				CF7AF8BD273CA68DEE879F27 /* DaysSinceLastPlayedTests.swift */,
 				CF7A1F7A8CD12A0377536011 /* GameDataFetchTests.swift */,
+				CF0C0000000000000000B001 /* LoginRedesignTests.swift */,
 				CF7A981FB63D7CA76E92D2F2 /* ServerErrorTests.swift */,
 				CF7A9A11B63D7CA76E92D2F2 /* TeamSearchTests.swift */,
 				CF7A9A33B63D7CA76E92D2F2 /* MainActorIsolationTests.swift */,
@@ -2107,6 +2121,7 @@
 				CFD300000000000000000010 /* DeltaDayBreakdownCard.swift in Sources */,
 				CF0300000000000000000004 /* HomeRedesignLogic.swift in Sources */,
 				CF0300000000000000000006 /* HomeAmbientHeaderBackground.swift in Sources */,
+				CF0C0000000000000000A002 /* LoginRedesignLogic.swift in Sources */,
 				CF0300000000000000000008 /* HomeDuplicateDXBadge.swift in Sources */,
 				CF030000000000000000000A /* HomeProLockCard.swift in Sources */,
 				CF030000000000000000000C /* HomeRefreshPill.swift in Sources */,
@@ -2364,6 +2379,7 @@
 				CF0A0001B2AD054EC15C4F97 /* MaimaiSkinTests.swift in Sources */,
 				CF7BF8BD273CA68DEE879F27 /* DaysSinceLastPlayedTests.swift in Sources */,
 				CF7B1F7A8CD12A0377536011 /* GameDataFetchTests.swift in Sources */,
+				CF0C0000000000000000B002 /* LoginRedesignTests.swift in Sources */,
 				CF7B981FB63D7CA76E92D2F2 /* ServerErrorTests.swift in Sources */,
 				CF7B9A11B63D7CA76E92D2F2 /* TeamSearchTests.swift in Sources */,
 				CF7B9A33B63D7CA76E92D2F2 /* MainActorIsolationTests.swift in Sources */,

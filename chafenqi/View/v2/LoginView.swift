@@ -256,7 +256,7 @@ struct LoginView: View {
         do {
             registerPrompt = "检查用户名是否可用"
             do {
-                try await CFQUserServer.register(username: username, password: password)
+                _ = try await CFQUserServer.registerAccount(username: username, password: password)
             } catch CFQServerError.UsernameOccupiedError {
                 // Username not unique
                 alertToast.toast = AlertToast(displayMode: .hud, type: .error(.red), title: "发生错误", subTitle: "用户名已被占用")
