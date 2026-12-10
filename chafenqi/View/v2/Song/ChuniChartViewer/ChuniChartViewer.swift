@@ -6,7 +6,8 @@ import PencilKit
 struct ChuniChartViewer: View {
     let item: ChuniChartViewerItem
 
-    @State private var controller: ChuniChartCanvasController
+    /// 首次出现时才创建：`init` 在父视图每次重绘时都会跑，不能在里面建 `PKCanvasView` 和 `PKToolPicker`。
+    @State private var controller: ChuniChartCanvasController?
     @State private var thumbnail: UIImage?
     @State private var barsVisible = true
     @State private var isDrawing = false
@@ -23,11 +24,6 @@ struct ChuniChartViewer: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    init(item: ChuniChartViewerItem) {
-        self.item = item
-        _controller = State(initialValue: ChuniChartCanvasController(image: item.image))
-    }
-
     private var isLandscape: Bool { layout.isLandscape }
     private var barAnimation: Animation? { reduceMotion ? nil : .easeInOut(duration: 0.25) }
 
@@ -35,13 +31,15 @@ struct ChuniChartViewer: View {
         ZStack {
             Color.black.ignoresSafeArea()
             ZStack {
-                ChuniChartCanvasView(
-                    controller: controller,
-                    onSingleTap: { setBars(!barsVisible) },
-                    onDismissPanChanged: { dismissOffset = $0 },
-                    onDismissPanEnded: handleDismissPanEnded
-                )
-                .ignoresSafeArea()
+                if let controller {
+                    ChuniChartCanvasView(
+                        controller: controller,
+                        onSingleTap: { setBars(!barsVisible) },
+                        onDismissPanChanged: { dismissOffset = $0 },
+                        onDismissPanEnded: handleDismissPanEnded
+                    )
+                    .ignoresSafeArea()
+                }
             }
             .overlay(alignment: .top) {
                 if barsVisible { topBar.transition(.move(edge: .top).combined(with: .opacity)) }
@@ -71,9 +69,16 @@ struct ChuniChartViewer: View {
             ChuniChartExportSheet(image: item.image, request: request, columns: $columns)
         }
         .task { thumbnail = await Self.makeThumbnail(from: item.image) }
-        .onAppear { AppOrientationController.shared.setAllowsLandscape(true) }
+        .onAppear {
+            if controller == nil {
+                controller = ChuniChartCanvasController(image: item.image)
+                // 布局回调可能早于控制器创建，补一次。
+                if layout.size != .zero { applyLayout(layout) }
+            }
+            AppOrientationController.shared.setAllowsLandscape(true)
+        }
         .onDisappear {
-            controller.tearDown()
+            controller?.tearDown()
             AppOrientationController.shared.setAllowsLandscape(false)
         }
         .accessibilityAction(.escape) { requestClose() }
@@ -97,10 +102,10 @@ struct ChuniChartViewer: View {
     private var leadingItems: some View {
         if isDrawing {
             HStack(spacing: 2) {
-                barIcon("撤销", systemImage: "arrow.uturn.backward") { controller.undo() }
-                    .disabled(!controller.canUndo)
-                barIcon("重做", systemImage: "arrow.uturn.forward") { controller.redo() }
-                    .disabled(!controller.canRedo)
+                barIcon("撤销", systemImage: "arrow.uturn.backward") { controller?.undo() }
+                    .disabled(!(controller?.canUndo ?? false))
+                barIcon("重做", systemImage: "arrow.uturn.forward") { controller?.redo() }
+                    .disabled(!(controller?.canRedo ?? false))
             }
         } else {
             Button("关闭") { requestClose() }
@@ -165,7 +170,14 @@ struct ChuniChartViewer: View {
 
     // MARK: - 底栏与提示
 
+    @ViewBuilder
     private var bottomBar: some View {
+        if let controller {
+            scrubberBar(controller)
+        }
+    }
+
+    private func scrubberBar(_ controller: ChuniChartCanvasController) -> some View {
         ChuniChartScrubber(controller: controller, thumbnail: thumbnail, height: layout.scrubberHeight)
             .padding(.horizontal, 16)
             .padding(.top, layout.bottomTopPadding)
@@ -183,7 +195,7 @@ struct ChuniChartViewer: View {
                 .padding(.horizontal, 14)
                 .padding(.vertical, 8)
                 .background(.regularMaterial, in: .capsule)
-                .padding(.top, layout.topBarHeight + 8)
+                .padding(.top, layout.topRowHeight + 8)
                 .transition(.opacity)
                 .allowsHitTesting(false)
                 .accessibilityAddTraits(.updatesFrequently)
@@ -202,7 +214,7 @@ struct ChuniChartViewer: View {
             barsVisible = true
             isDrawing = true
         }
-        controller.setDrawingMode(true)
+        controller?.setDrawingMode(true)
         guard !hintShown else { return }
         hintShown = true
         withAnimation(barAnimation) { hintVisible = true }
@@ -213,7 +225,7 @@ struct ChuniChartViewer: View {
     }
 
     private func exitDrawing() {
-        controller.setDrawingMode(false)
+        controller?.setDrawingMode(false)
         withAnimation(barAnimation) { isDrawing = false }
     }
 
@@ -224,11 +236,12 @@ struct ChuniChartViewer: View {
 
     private func openExport() {
         if isDrawing { exitDrawing() }
+        guard let controller else { return }
         exportRequest = ChuniChartExportRequest(drawing: controller.drawing, visibleRect: controller.visibleRectInImage)
     }
 
     private func requestClose() {
-        if controller.hasDrawing {
+        if controller?.hasDrawing == true {
             showCloseConfirm = true
         } else {
             close(animated: true)
@@ -240,7 +253,7 @@ struct ChuniChartViewer: View {
         case .springBack:
             withAnimation(reduceMotion ? nil : .spring(duration: 0.3)) { dismissOffset = 0 }
         case .dismiss:
-            if controller.hasDrawing {
+            if controller?.hasDrawing == true {
                 withAnimation(reduceMotion ? nil : .spring(duration: 0.3)) { dismissOffset = 0 }
                 showCloseConfirm = true
             } else {
@@ -255,7 +268,7 @@ struct ChuniChartViewer: View {
         isClosing = true
         let wasLandscape = isLandscape
         Task {
-            controller.tearDown()
+            controller?.tearDown()
             AppOrientationController.shared.setAllowsLandscape(false)
             if wasLandscape { await AppOrientationController.shared.request(.portrait) }
             var transaction = Transaction()
@@ -269,8 +282,9 @@ struct ChuniChartViewer: View {
         let viewport = new.viewport
         let preserving = lastViewport != nil && lastViewport != viewport
         lastViewport = viewport
-        controller.relayout(
-            viewport: viewport, topBarHeight: new.topBarHeight, bottomBarHeight: new.bottomBarHeight, preserving: preserving)
+        controller?.relayout(
+            viewport: viewport, topBarHeight: new.topBarHeight, bottomBarHeight: new.bottomBarHeight,
+            safeLeading: new.safeLeading, safeTrailing: new.safeTrailing, preserving: preserving)
     }
 
     // MARK: - 缩略图

@@ -1,4 +1,4 @@
-import CoreGraphics
+import UIKit
 
 enum ChuniChartExportRange: String, CaseIterable, Identifiable {
     case doodle, view, full
@@ -135,15 +135,23 @@ enum ChuniChartViewerLogic {
 
     private static func midpoint(_ r: ClosedRange<CGFloat>) -> CGFloat { (r.lowerBound + r.upperBound) / 2 }
 
-    static func preservedViewport(oldCenterInImage: CGPoint, oldRelativeZoom: CGFloat, newFit: CGFloat, newViewportSize: CGSize, imagePixelSize: CGSize) -> (zoom: CGFloat, contentOffset: CGPoint) {
+    /// 旋转或栏高变化后还原画面：保持中心点和相对缩放。`newViewportSize` 是画布 bounds，
+    /// `screenCenter` 是中心点要落在的屏幕位置（默认 bounds 中心；有上下栏时是两栏之间的中心）。
+    /// 返回的 `contentOffset` 是 `UIScrollView.contentOffset` 的真实值，范围为
+    /// `-inset.left ... contentWidth - bounds + inset.right`（纵向同理），所以谱面开头会落在左安全区边缘。
+    /// 缩放结果与 `insets` 无关，调用方可先用默认值算缩放，设置后再带上真实 inset 算偏移。
+    static func preservedViewport(oldCenterInImage: CGPoint, oldRelativeZoom: CGFloat, newFit: CGFloat, newViewportSize: CGSize, imagePixelSize: CGSize, insets: UIEdgeInsets = .zero, screenCenter: CGPoint? = nil) -> (zoom: CGFloat, contentOffset: CGPoint) {
         let range = zoomRange(fit: newFit)
         let zoom = min(max(newFit * oldRelativeZoom, range.lowerBound), range.upperBound)
-        func offset(center: CGFloat, content: CGFloat, viewport: CGFloat) -> CGFloat {
-            min(max(center * zoom - viewport / 2, 0), max(0, content * zoom - viewport))
+        let target = screenCenter ?? CGPoint(x: newViewportSize.width / 2, y: newViewportSize.height / 2)
+        func offset(center: CGFloat, content: CGFloat, viewport: CGFloat, screen: CGFloat, before: CGFloat, after: CGFloat) -> CGFloat {
+            let lower = -before
+            let upper = max(lower, content * zoom - viewport + after)
+            return min(max(center * zoom - screen, lower), upper)
         }
         return (zoom, CGPoint(
-            x: offset(center: oldCenterInImage.x, content: imagePixelSize.width, viewport: newViewportSize.width),
-            y: offset(center: oldCenterInImage.y, content: imagePixelSize.height, viewport: newViewportSize.height)
+            x: offset(center: oldCenterInImage.x, content: imagePixelSize.width, viewport: newViewportSize.width, screen: target.x, before: insets.left, after: insets.right),
+            y: offset(center: oldCenterInImage.y, content: imagePixelSize.height, viewport: newViewportSize.height, screen: target.y, before: insets.top, after: insets.bottom)
         ))
     }
 }

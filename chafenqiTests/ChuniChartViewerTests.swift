@@ -103,6 +103,30 @@ final class ChuniChartViewerLogicTests: XCTestCase {
         XCTAssertEqual((r.contentOffset.x + 852 / 2) / r.zoom, center.x, accuracy: 0.01)
         XCTAssertEqual((r.contentOffset.y + 393 / 2) / r.zoom, center.y, accuracy: 0.01)
     }
+
+    func testPreservedViewportNearStartPutsLeftEdgeAtLeftInset() {
+        let newFit: CGFloat = (393 - 32 - 26) / 1584
+        let insets = UIEdgeInsets(top: 32, left: 59, bottom: 26, right: 59)
+        let r = L.preservedViewport(oldCenterInImage: CGPoint(x: 100, y: 800), oldRelativeZoom: 2.5, newFit: newFit,
+                                    newViewportSize: CGSize(width: 852, height: 393), imagePixelSize: image, insets: insets)
+        XCTAssertEqual(r.contentOffset.x, -59, accuracy: 0.0001)
+    }
+
+    func testPreservedViewportNearEndPutsRightEdgeAtRightInset() {
+        let newFit: CGFloat = (393 - 32 - 26) / 1584
+        let insets = UIEdgeInsets(top: 32, left: 59, bottom: 26, right: 59)
+        let r = L.preservedViewport(oldCenterInImage: CGPoint(x: 5000, y: 800), oldRelativeZoom: 2.5, newFit: newFit,
+                                    newViewportSize: CGSize(width: 852, height: 393), imagePixelSize: image, insets: insets)
+        XCTAssertEqual(r.contentOffset.x, image.width * r.zoom - 852 + 59, accuracy: 0.0001)
+    }
+
+    func testPreservedViewportMiddleIgnoresInsets() {
+        let newFit: CGFloat = (393 - 32 - 26) / 1584
+        let insets = UIEdgeInsets(top: 32, left: 59, bottom: 26, right: 59)
+        let r = L.preservedViewport(oldCenterInImage: CGPoint(x: 2500, y: 800), oldRelativeZoom: 2.5, newFit: newFit,
+                                    newViewportSize: CGSize(width: 852, height: 393), imagePixelSize: image, insets: insets)
+        XCTAssertEqual((r.contentOffset.x + 852 / 2) / r.zoom, 2500, accuracy: 0.01)
+    }
 }
 
 final class ChuniChartColumnDetectorTests: XCTestCase {

@@ -31,6 +31,8 @@ final class ChuniChartCanvasController: NSObject {
     @ObservationIgnored private var topBarHeight: CGFloat = 0
     @ObservationIgnored private var bottomBarHeight: CGFloat = 0
     @ObservationIgnored private var toolPickerObscuredHeight: CGFloat = 0
+    /// 左右安全区（横屏刘海/灵动岛一侧）。取自 SwiftUI 布局而不是 `canvas.safeAreaInsets`，后者在旋转过程中还是旧值。
+    @ObservationIgnored private var safeInsets: (left: CGFloat, right: CGFloat) = (0, 0)
     @ObservationIgnored private var hasLaidOut = false
     @ObservationIgnored private var isRelayouting = false
     /// 最近一次用户操作后的屏幕中心位置与相对缩放，旋转时据此还原（旋转过程中 bounds 已变，不能再读当前值）。
@@ -149,7 +151,8 @@ final class ChuniChartCanvasController: NSObject {
     // MARK: - 布局
 
     /// 视口或上下栏高度变化后调用。`preserving` 为 true 时保持屏幕中心对着的谱面点和相对缩放（旋转）。
-    func relayout(viewport newViewport: CGSize, topBarHeight top: CGFloat, bottomBarHeight bottom: CGFloat, preserving: Bool) {
+    func relayout(viewport newViewport: CGSize, topBarHeight top: CGFloat, bottomBarHeight bottom: CGFloat,
+                  safeLeading: CGFloat = 0, safeTrailing: CGFloat = 0, preserving: Bool) {
         guard newViewport.width > 0, newViewport.height > 0, imagePixelSize.height > 0 else { return }
         isRelayouting = true
         defer { isRelayouting = false }
@@ -158,6 +161,7 @@ final class ChuniChartCanvasController: NSObject {
         viewport = newViewport
         topBarHeight = top
         bottomBarHeight = bottom
+        safeInsets = (safeLeading, safeTrailing)
         let newFit = ChuniChartViewerLogic.fitZoomScale(
             imagePixelSize: imagePixelSize, viewportSize: newViewport, topBarHeight: top, bottomBarHeight: bottom)
         fitScale = newFit
@@ -171,31 +175,30 @@ final class ChuniChartCanvasController: NSObject {
             updateInsetsAndImageFrame()
             canvas.contentOffset = CGPoint(x: -canvas.contentInset.left, y: -canvas.contentInset.top)
         } else if preserving {
-            let available = CGSize(width: newViewport.width, height: max(1, newViewport.height - top - bottom))
             let relative = oldFit > 0 ? anchorRelativeZoom : 1
-            let result = ChuniChartViewerLogic.preservedViewport(
-                oldCenterInImage: anchorCenter, oldRelativeZoom: relative, newFit: newFit,
-                newViewportSize: available, imagePixelSize: imagePixelSize)
-            canvas.zoomScale = result.zoom
-            updateInsetsAndImageFrame()
-            canvas.contentOffset = CGPoint(x: result.contentOffset.x - canvas.contentInset.left,
-                                           y: result.contentOffset.y - canvas.contentInset.top)
+            restoreViewport(center: anchorCenter, relativeZoom: relative, newFit: newFit)
         } else {
             // 仅上下栏高度变化：缩放按相对比例换算，位置保持中心。
             let relative = oldFit > 0 ? canvas.zoomScale / oldFit : 1
-            let center = centerInImage
-            let available = CGSize(width: newViewport.width, height: max(1, newViewport.height - top - bottom))
-            let result = ChuniChartViewerLogic.preservedViewport(
-                oldCenterInImage: center, oldRelativeZoom: relative, newFit: newFit,
-                newViewportSize: available, imagePixelSize: imagePixelSize)
-            canvas.zoomScale = result.zoom
-            updateInsetsAndImageFrame()
-            canvas.contentOffset = CGPoint(x: result.contentOffset.x - canvas.contentInset.left,
-                                           y: result.contentOffset.y - canvas.contentInset.top)
+            restoreViewport(center: centerInImage, relativeZoom: relative, newFit: newFit)
         }
         zoomScale = canvas.zoomScale
         recordAnchor()
         publishVisibleFraction()
+    }
+
+    /// 先按相对缩放定缩放值并刷新 inset，再用真实 inset 算偏移（谱面开头/结尾落在安全区边缘）。
+    private func restoreViewport(center: CGPoint, relativeZoom: CGFloat, newFit: CGFloat) {
+        let zoomOnly = ChuniChartViewerLogic.preservedViewport(
+            oldCenterInImage: center, oldRelativeZoom: relativeZoom, newFit: newFit,
+            newViewportSize: viewport, imagePixelSize: imagePixelSize)
+        canvas.zoomScale = zoomOnly.zoom
+        updateInsetsAndImageFrame()
+        let result = ChuniChartViewerLogic.preservedViewport(
+            oldCenterInImage: center, oldRelativeZoom: relativeZoom, newFit: newFit,
+            newViewportSize: viewport, imagePixelSize: imagePixelSize,
+            insets: canvas.contentInset, screenCenter: CGPoint(x: availableRect.midX, y: availableRect.midY))
+        canvas.contentOffset = result.contentOffset
     }
 
     /// 内容小于可用区域时用 inset 居中；顶栏、底栏（或工具选择器）高度计入上下 inset；横屏计入左右安全区。
@@ -203,7 +206,7 @@ final class ChuniChartCanvasController: NSObject {
         let z = canvas.zoomScale
         let contentW = imagePixelSize.width * z
         let contentH = imagePixelSize.height * z
-        let safe = canvas.safeAreaInsets
+        let safe = safeInsets
         let usableH = max(0, viewport.height - topBarHeight - effectiveBottomHeight)
         let padX = max(0, (viewport.width - contentW) / 2)
         let padY = max(0, (usableH - contentH) / 2)
