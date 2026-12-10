@@ -7,6 +7,8 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		CF2C000000000000000000B2 /* ChuniChartViewerLogic.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF2C000000000000000000B1 /* ChuniChartViewerLogic.swift */; };
+		CF2C000000000000000000A2 /* ChuniChartViewerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF2C000000000000000000A1 /* ChuniChartViewerTests.swift */; };
 		CF0400000000000000000023 /* RatingShareSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF0400000000000000000022 /* RatingShareSheet.swift */; };
 		CF0400000000000000000021 /* RatingShareModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF0400000000000000000020 /* RatingShareModel.swift */; };
 		CF0400000000000000000015 /* RatingSongLink.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF0400000000000000000014 /* RatingSongLink.swift */; };
@@ -440,6 +442,8 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		CF2C000000000000000000B1 /* ChuniChartViewerLogic.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChuniChartViewerLogic.swift; sourceTree = "<group>"; };
+		CF2C000000000000000000A1 /* ChuniChartViewerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChuniChartViewerTests.swift; sourceTree = "<group>"; };
 		CF0400000000000000000022 /* RatingShareSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RatingShareSheet.swift; sourceTree = "<group>"; };
 		CF0400000000000000000020 /* RatingShareModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RatingShareModel.swift; sourceTree = "<group>"; };
 		CF0400000000000000000014 /* RatingSongLink.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RatingSongLink.swift; sourceTree = "<group>"; };
@@ -840,6 +844,14 @@
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
+		CF2C000000000000000000C0 /* ChuniChartViewer */ = {
+			isa = PBXGroup;
+			children = (
+				CF2C000000000000000000B1 /* ChuniChartViewerLogic.swift */,
+			);
+			path = ChuniChartViewer;
+			sourceTree = "<group>";
+		};
 		CF0400000000000000000100 /* Redesign */ = {
 			isa = PBXGroup;
 			children = (
@@ -1320,6 +1332,7 @@
 			isa = PBXGroup;
 			children = (
 				CF00D0000000000000000100 /* Redesign */,
+				CF2C000000000000000000C0 /* ChuniChartViewer */,
 				BFE99A0A2C7D96C900A67259 /* List */,
 				BF3970F32C205E9600FBEA41 /* Stats */,
 				BF57F3792A3EB2A400E9BE6A /* Charts */,
@@ -1521,6 +1534,7 @@
 				CF00B0000000000000000007 /* SongListFilterTests.swift */,
 				CF15A0000000000000000001 /* MaimaiCustomPerformanceTests.swift */,
 				CF00D0000000000000000001 /* SongDetailRedesignTests.swift */,
+				CF2C000000000000000000A1 /* ChuniChartViewerTests.swift */,
 				CF00E0000000000000000001 /* RecentPlayRedesignTests.swift */,
 				CF00F0000000000000000003 /* SongListRedesignTests.swift */,
 				CF0400000000000000000004 /* RatingRedesignTests.swift */,
@@ -2257,6 +2271,7 @@
 				BF403F2F29B642F4005D1C67 /* RegexManager.swift in Sources */,
 				BFFEEB212A0826A3001B15B7 /* CacheController.swift in Sources */,
 				BFCE1B2C29EE93A600BFAA67 /* AppDelegate.swift in Sources */,
+				CF2C000000000000000000B2 /* ChuniChartViewerLogic.swift in Sources */,
 				BF9E52132A77E336008D7C01 /* WidgetOptionPickers.swift in Sources */,
 				6786F0AB2A3C629F00CE90C2 /* SongCoverView.swift in Sources */,
 				BFA006CB2C1D97AD00BC4BC2 /* SongStatsDetailView.swift in Sources */,
@@ -2334,6 +2349,7 @@
 				AA0000000000000000000B01 /* DeeplinkTests.swift in Sources */,
 				CF15B0000000000000000001 /* MaimaiCustomPerformanceTests.swift in Sources */,
 				CF00D0000000000000000002 /* SongDetailRedesignTests.swift in Sources */,
+				CF2C000000000000000000A2 /* ChuniChartViewerTests.swift in Sources */,
 				CF00E0000000000000000002 /* RecentPlayRedesignTests.swift in Sources */,
 				CF00F0000000000000000004 /* SongListRedesignTests.swift in Sources */,
 				CF0400000000000000000005 /* RatingRedesignTests.swift in Sources */,
