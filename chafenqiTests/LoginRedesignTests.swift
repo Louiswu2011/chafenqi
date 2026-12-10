@@ -40,11 +40,226 @@ final class LoginRedesignTests: XCTestCase {
         XCTAssertNil(LoginInlineError.from(URLError(.notConnectedToInternet)))
         XCTAssertEqual(LoginInlineError.credentialsMismatch.fields, [.username, .password])
         XCTAssertEqual(LoginInlineError.credentialsMismatch.message, "用户名或密码错误，请检查后重试")
+        XCTAssertEqual(LoginInlineError.usernameTaken.message, "该用户名已被占用，换一个试试")
+        XCTAssertEqual(LoginInlineError.usernameTaken.fields, [.username])
+        XCTAssertEqual(LoginInlineError.usernameInvalid.message, "用户名只能用 2–32 位字母、数字、_ 和 -")
+        XCTAssertEqual(LoginInlineError.usernameInvalid.fields, [.username])
+        XCTAssertNil(LoginInlineError.from(CFQServerError.unexpectedStatus(code: 400, message: "客户端数据错误")))
     }
     func testLoadProgressFollowsStages() {
         XCTAssertEqual(LoginLoadProgress.fraction(for: "获取游戏与账号数据..."), 0.40, accuracy: 0.001)
         XCTAssertEqual(LoginLoadProgress.fraction(for: "更新本地缓存…"), 0.86, accuracy: 0.001)
         XCTAssertEqual(LoginLoadProgress.fraction(for: "未知阶段"), 0)
         XCTAssertEqual(LoginLoadProgress.displayText(" 关联歌曲信息... "), "关联歌曲信息…")
+    }
+}
+
+// MARK: - LoginFlowModel
+
+/// Holds one suspended async call so a test can decide when (and with what) it returns.
+final class Suspender<T: Sendable>: @unchecked Sendable {
+    private let lock = NSLock()
+    private var continuation: CheckedContinuation<T, Error>?
+    var isWaiting: Bool { lock.lock(); defer { lock.unlock() }; return continuation != nil }
+    func wait() async throws -> T {
+        try await withCheckedThrowingContinuation { c in
+            lock.withLock { continuation = c }
+        }
+    }
+    func resume(_ value: T) {
+        let c = lock.withLock { () -> CheckedContinuation<T, Error>? in defer { continuation = nil }; return continuation }
+        c?.resume(returning: value)
+    }
+}
+
+final class FakeLoginAuthService: LoginAuthService, @unchecked Sendable {
+    private let lock = NSLock()
+    private var _login = 0, _register = 0, _availability = 0
+    var loginHandler: @Sendable () async throws -> String = { "t" }
+    var registerHandler: @Sendable () async throws -> String = { "t" }
+    var availabilityHandler: @Sendable () async throws -> LoginUsernameAvailability = { .available }
+    var loginCalls: Int { lock.lock(); defer { lock.unlock() }; return _login }
+    var registerCalls: Int { lock.lock(); defer { lock.unlock() }; return _register }
+    var availabilityCalls: Int { lock.lock(); defer { lock.unlock() }; return _availability }
+    var totalCalls: Int { loginCalls + registerCalls + availabilityCalls }
+
+    func login(username: String, password: String) async throws -> String {
+        lock.withLock { _login += 1 }
+        return try await loginHandler()
+    }
+    func register(username: String, password: String) async throws -> String {
+        lock.withLock { _register += 1 }
+        return try await registerHandler()
+    }
+    func checkAvailability(username: String) async throws -> LoginUsernameAvailability {
+        lock.withLock { _availability += 1 }
+        return try await availabilityHandler()
+    }
+}
+
+@MainActor final class FlowHarness {
+    let service = FakeLoginAuthService()
+    let defaults = UserDefaults(suiteName: "LoginFlowTests-\(UUID().uuidString)")!
+    var tokens: [String] = []
+    var loads: [(username: String, force: Bool)] = []
+    var loadHandler: (Int) async throws -> Void = { _ in }
+    var model: LoginFlowModel!
+
+    init() {
+        model = LoginFlowModel(
+            service: service, defaults: defaults,
+            setToken: { [unowned self] in self.tokens.append($0) },
+            loadAccount: { [unowned self] username, force in
+                self.loads.append((username, force))
+                try await self.loadHandler(self.loads.count)
+            })
+    }
+}
+
+@MainActor func waitUntil(timeout: Int = 1000, _ condition: () -> Bool, file: StaticString = #filePath, line: UInt = #line) async {
+    for _ in 0..<timeout {
+        if condition() { return }
+        try? await Task.sleep(nanoseconds: 2_000_000)
+    }
+    XCTFail("condition not met in time", file: file, line: line)
+}
+
+extension LoginRedesignTests {
+    @MainActor func testLoginSuccessSetsTokenLoadsAndFinishes() async {
+        let h = FlowHarness()
+        h.service.loginHandler = { "t" }
+        await h.model.performLogin(username: "u", password: "abcd1234")
+        XCTAssertEqual(h.tokens, ["t"])
+        XCTAssertEqual(h.loads.count, 1)
+        XCTAssertEqual(h.loads.first?.username, "u")
+        XCTAssertEqual(h.loads.first?.force, false)
+        XCTAssertEqual(h.model.phase, .finished)
+    }
+
+    @MainActor func testMismatchShowsInlineErrorNotToast() async {
+        let h = FlowHarness()
+        h.service.loginHandler = { throw CFQServerError.CredentialsMismatchError }
+        await h.model.performLogin(username: "u", password: "abcd1234")
+        XCTAssertEqual(h.model.inlineError, .credentialsMismatch)
+        XCTAssertNil(h.model.notice)
+        XCTAssertEqual(h.model.phase, .editing)
+        XCTAssertTrue(h.loads.isEmpty)
+    }
+
+    @MainActor func testNetworkErrorShowsToast() async {
+        let h = FlowHarness()
+        h.service.loginHandler = { throw URLError(.timedOut) }
+        await h.model.performLogin(username: "u", password: "abcd1234")
+        XCTAssertNil(h.model.inlineError)
+        guard case .toast? = h.model.notice else { return XCTFail("expected toast, got \(String(describing: h.model.notice))") }
+        XCTAssertEqual(h.model.phase, .editing)
+    }
+
+    @MainActor func testSecondSubmitWhileLoadingIsIgnored() async {
+        let h = FlowHarness()
+        let gate = Suspender<String>()
+        h.service.loginHandler = { try await gate.wait() }
+        let first = Task { await h.model.performLogin(username: "u", password: "abcd1234") }
+        await waitUntil { gate.isWaiting }
+        await h.model.performLogin(username: "u", password: "abcd1234")
+        XCTAssertEqual(h.service.loginCalls, 1)
+        gate.resume("t")
+        await first.value
+        XCTAssertEqual(h.model.phase, .finished)
+    }
+
+    @MainActor func testCancelledLoginIgnoresLateResult() async {
+        let h = FlowHarness()
+        let gate = Suspender<String>()
+        h.service.loginHandler = { try await gate.wait() }
+        let task = Task { await h.model.performLogin(username: "u", password: "abcd1234") }
+        await waitUntil { gate.isWaiting }
+        h.model.cancel()
+        XCTAssertEqual(h.model.phase, .editing)
+        gate.resume("t")
+        await task.value
+        XCTAssertEqual(h.model.phase, .editing)
+        XCTAssertTrue(h.tokens.isEmpty)
+        XCTAssertNil(h.model.notice)
+        XCTAssertNil(h.model.inlineError)
+    }
+
+    @MainActor func testAssociationErrorRetriesOnceWithForceReload() async {
+        let h = FlowHarness()
+        h.loadHandler = { n in if n == 1 { throw CFQNUserError.AssociationError(in: ["a"]) } }
+        await h.model.performLogin(username: "u", password: "abcd1234")
+        XCTAssertEqual(h.loads.map(\.force), [false, true])
+        XCTAssertEqual(h.model.phase, .finished)
+        XCTAssertFalse(h.defaults.bool(forKey: "shouldForceReload"))
+    }
+
+    @MainActor func testAssociationErrorTwiceShowsAlert() async {
+        let h = FlowHarness()
+        h.loadHandler = { _ in throw CFQNUserError.AssociationError(in: ["a", "b", "a"]) }
+        await h.model.performLogin(username: "u", password: "abcd1234")
+        XCTAssertEqual(h.model.notice, .associationFailed(["a", "b"]))
+        XCTAssertEqual(h.model.phase, .editing)
+        XCTAssertEqual(h.loads.count, 2)
+    }
+
+    @MainActor func testForceReloadFlagIsHonoredAndCleared() async {
+        let h = FlowHarness()
+        h.defaults.set(true, forKey: "shouldForceReload")
+        await h.model.performLogin(username: "u", password: "abcd1234")
+        XCTAssertEqual(h.loads.first?.force, true)
+        XCTAssertFalse(h.defaults.bool(forKey: "shouldForceReload"))
+    }
+
+    @MainActor func testRegisterTakenStopsBeforeRegister() async {
+        let h = FlowHarness()
+        h.service.availabilityHandler = { .taken }
+        await h.model.performRegister(username: "newuser", password: "abcd1234")
+        XCTAssertEqual(h.model.inlineError, .usernameTaken)
+        XCTAssertEqual(h.service.registerCalls, 0)
+        XCTAssertEqual(h.model.phase, .editing)
+    }
+
+    @MainActor func testRegisterWithEmptyTokenFallsBackToLogin() async {
+        let h = FlowHarness()
+        h.service.registerHandler = { "" }
+        h.service.loginHandler = { "t2" }
+        await h.model.performRegister(username: "newuser", password: "abcd1234")
+        XCTAssertEqual(h.tokens, ["t2"])
+        XCTAssertEqual(h.model.phase, .finished)
+    }
+
+    @MainActor func testRegisterSuccessUsesReturnedToken() async {
+        let h = FlowHarness()
+        h.service.registerHandler = { "t3" }
+        await h.model.performRegister(username: "newuser", password: "abcd1234")
+        XCTAssertEqual(h.service.loginCalls, 0)
+        XCTAssertEqual(h.tokens, ["t3"])
+    }
+
+    @MainActor func testRegisterRejectedWhenRulesUnmet() async {
+        let h = FlowHarness()
+        await h.model.performRegister(username: "newuser", password: "abcdefgh")
+        XCTAssertEqual(h.service.totalCalls, 0)
+        XCTAssertEqual(h.model.phase, .editing)
+    }
+
+    @MainActor func testInvalidUsernameSkipsAvailabilityRequest() async {
+        let h = FlowHarness()
+        await h.model.checkAvailability(username: "ab c")
+        XCTAssertEqual(h.model.availability, .invalidFormat)
+        XCTAssertEqual(h.service.totalCalls, 0)
+    }
+
+    @MainActor func testStaleAvailabilityResultIsDropped() async {
+        let h = FlowHarness()
+        let gate = Suspender<LoginUsernameAvailability>()
+        h.service.availabilityHandler = { try await gate.wait() }
+        let task = Task { await h.model.checkAvailability(username: "olduser") }
+        await waitUntil { gate.isWaiting }
+        h.model.usernameDidChange()
+        gate.resume(.taken)
+        await task.value
+        XCTAssertEqual(h.model.availability, .idle)
+        XCTAssertNil(h.model.inlineError)
     }
 }
