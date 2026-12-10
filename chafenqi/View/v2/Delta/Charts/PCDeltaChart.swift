@@ -29,7 +29,7 @@ struct PCDeltaChart: View {
     }
 
     private var keyToItem: [String: DeltaSessionItem] {
-        Dictionary(uniqueKeysWithValues: indexedPoints.map { ($0.key, $0.item) })
+        Dictionary(indexedPoints.map { ($0.key, $0.item) }, uniquingKeysWith: { first, _ in first })
     }
 
     private var visibleAxisKeys: [String] {

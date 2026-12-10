@@ -623,8 +623,6 @@ struct DeltaRedesignTests {
         #expect(d3Pinned.jumpSession?.id == pinnedTarget.id)
 
         // Tapping same day toggles pin off; tapping another switches
-        #expect(DeltaChartLogic.toggledSelection(current: pinnedTarget.id, tapped: pinnedTarget.id) == nil)
-        #expect(DeltaChartLogic.toggledSelection(current: nil, tapped: pinnedTarget.id) == pinnedTarget.id)
 
         // Single-point D3 degradation
         let singleOnly = [sessions[0]]
@@ -1009,6 +1007,24 @@ struct DeltaRedesignTests {
         #expect(DeltaChartLogic.toggledSelection(current: "2026-12-01", tapped: "2026-12-02", validKeys: keys) == "2026-12-02")
         #expect(DeltaChartLogic.toggledSelection(current: "2026-12-01", tapped: "2026-11-30", validKeys: keys) == nil)
         #expect(DeltaChartLogic.toggledSelection(current: "2026-12-01", tapped: nil, validKeys: keys) == nil)
+    }
+
+    @Test func validSelectionClearsWhenOutsideNewRange() throws {
+        let calendar = Self.shanghaiCalendar
+        let sessions = Self.makeMaimai15DaySessions()
+        func ids(_ range: DeltaChartRange) -> [Date] {
+            DeltaChartLogic.filteredSessions(from: sessions, range: range, calendar: calendar).map(\.id)
+        }
+        let recent = try #require(sessions.last)
+        let oldest = try #require(sessions.first)
+        // 7次 -> 全部: retained
+        #expect(DeltaChartLogic.validSelection(current: recent.id, validIDs: ids(.all)) == recent.id)
+        // 全部 -> 7次: old selection cleared
+        #expect(DeltaChartLogic.validSelection(current: oldest.id, validIDs: ids(.recent7)) == nil)
+        // -> custom range excluding selection
+        let custom = DeltaChartRange.custom(start: recent.date, end: recent.date)
+        #expect(DeltaChartLogic.validSelection(current: oldest.id, validIDs: ids(custom)) == nil)
+        #expect(DeltaChartLogic.validSelection(current: nil, validIDs: ids(.all)) == nil)
     }
 
     @Test func customRangeLabelFormatsSameAndCrossYear() {

@@ -105,10 +105,8 @@ struct DeltaTrendChartCard: View {
             resetBoundsAndSelection()
         }
         .onChange(of: allSessions.count) { _, _ in
-            let validIDs = Set(currentFiltered.map(\.id))
-            if let selectedSessionID, !validIDs.contains(selectedSessionID) {
-                self.selectedSessionID = nil
-            }
+            selectedSessionID = DeltaChartLogic.validSelection(
+                current: selectedSessionID, validIDs: currentFiltered.map(\.id))
         }
         .onChange(of: rangePreset) { _, newPreset in
             if newPreset == .custom {
@@ -118,21 +116,14 @@ struct DeltaTrendChartCard: View {
             }
             selectedSessionID = nil
         }
-        .onChange(of: customStart) { _, _ in
-            if let selectedSessionID, !currentSeries.contains(where: { $0.id == selectedSessionID }) {
-                self.selectedSessionID = nil
-            }
-        }
-        .onChange(of: customEnd) { _, _ in
-            if let selectedSessionID, !currentSeries.contains(where: { $0.id == selectedSessionID }) {
-                self.selectedSessionID = nil
-            }
-        }
-        .onChange(of: chartKind) { _, _ in
-            if let selectedSessionID, !currentSeries.contains(where: { $0.id == selectedSessionID }) {
-                self.selectedSessionID = nil
-            }
-        }
+        .onChange(of: customStart) { _, _ in clearInvalidSelection(currentSeries) }
+        .onChange(of: customEnd) { _, _ in clearInvalidSelection(currentSeries) }
+        .onChange(of: chartKind) { _, _ in clearInvalidSelection(currentSeries) }
+    }
+
+    private func clearInvalidSelection(_ series: [DeltaSessionItem]) {
+        selectedSessionID = DeltaChartLogic.validSelection(
+            current: selectedSessionID, validIDs: series.map(\.id))
     }
 
     private var rangePillsRow: some View {

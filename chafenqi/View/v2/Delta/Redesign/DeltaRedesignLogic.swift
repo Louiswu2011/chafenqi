@@ -670,8 +670,10 @@ enum DeltaChartLogic {
         formatRatingValue(value, isMaimai: isMaimai)
     }
 
-    static func toggledSelection(current: Date?, tapped: Date) -> Date? {
-        current == tapped ? nil : tapped
+    /// Keeps the current selection only if it is still among the visible sessions.
+    static func validSelection(current: Date?, validIDs: some Collection<Date>) -> Date? {
+        guard let current, validIDs.contains(current) else { return nil }
+        return current
     }
 
     /// Tap-to-toggle selection keyed by stable `dayKey`; keys outside `validKeys` clear the selection.
