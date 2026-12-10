@@ -7,13 +7,12 @@ struct ChuniChartScrubber: View {
     let controller: ChuniChartCanvasController
     let thumbnail: UIImage?
     var height: CGFloat = 30
+    @State private var dragStartCenter: CGFloat?
 
     var body: some View {
         GeometryReader { proxy in
             let width = proxy.size.width
             let thumb = ChuniChartViewerLogic.thumbFrame(visible: controller.visibleFraction, trackWidth: width)
-            let markers = ChuniChartViewerLogic.doodleMarkers(
-                strokeBounds: controller.strokeBounds, imagePixelWidth: controller.imagePixelSize.width, trackWidth: width)
             ZStack(alignment: .topLeading) {
                 RoundedRectangle(cornerRadius: 8, style: .continuous)
                     .fill(.white.opacity(0.06))
@@ -22,12 +21,6 @@ struct ChuniChartScrubber: View {
                         .resizable()
                         .opacity(0.55)
                         .accessibilityHidden(true)
-                }
-                ForEach(Array(markers.enumerated()), id: \.offset) { _, marker in
-                    Capsule()
-                        .fill(Color(uiColor: controller.inkColor))
-                        .frame(width: marker.upperBound - marker.lowerBound, height: 4)
-                        .offset(x: marker.lowerBound, y: height - 6)
                 }
                 RoundedRectangle(cornerRadius: 7, style: .continuous)
                     .fill(.white.opacity(0.1))
@@ -41,8 +34,20 @@ struct ChuniChartScrubber: View {
                 DragGesture(minimumDistance: 0)
                     .onChanged { value in
                         guard width > 0 else { return }
-                        controller.scrub(to: value.location.x / width)
+                        if dragStartCenter == nil {
+                            if ChuniChartViewerLogic.isInsideThumb(locationX: value.startLocation.x, thumb: thumb) {
+                                dragStartCenter = (controller.visibleFraction.lowerBound + controller.visibleFraction.upperBound) / 2
+                            } else {
+                                let jump = min(max(value.startLocation.x / width, 0), 1)
+                                controller.scrub(to: jump)
+                                dragStartCenter = jump
+                            }
+                        }
+                        guard let start = dragStartCenter else { return }
+                        controller.scrub(to: ChuniChartViewerLogic.relativeScrubFraction(
+                            startCenter: start, translationX: value.translation.width, trackWidth: width))
                     }
+                    .onEnded { _ in dragStartCenter = nil }
             )
         }
         .frame(height: height)

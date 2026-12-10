@@ -40,11 +40,19 @@ final class ChuniChartViewerLogicTests: XCTestCase {
         XCTAssertEqual(L.contentOffsetX(forScrubFraction: 0.5, zoomScale: 0.5, viewportWidth: 393, imagePixelWidth: 5050), 5050 * 0.25 - 196.5, accuracy: 0.0001)
     }
 
-    func testDoodleMarkersMinWidth() {
-        let m = L.doodleMarkers(strokeBounds: [CGRect(x: 1000, y: 0, width: 10, height: 10)], imagePixelWidth: 5000, trackWidth: 300)
-        XCTAssertEqual(m.count, 1)
-        XCTAssertEqual(m[0].upperBound - m[0].lowerBound, 3, accuracy: 0.0001)
-        XCTAssertEqual(m[0].lowerBound, 60, accuracy: 0.0001)
+    func testRelativeScrubFraction() {
+        XCTAssertEqual(L.relativeScrubFraction(startCenter: 0.3, translationX: 30, trackWidth: 300), 0.4, accuracy: 0.0001)
+        XCTAssertEqual(L.relativeScrubFraction(startCenter: 0.9, translationX: 60, trackWidth: 300), 1, accuracy: 0.0001)
+        XCTAssertEqual(L.relativeScrubFraction(startCenter: 0.1, translationX: -60, trackWidth: 300), 0, accuracy: 0.0001)
+        XCTAssertEqual(L.relativeScrubFraction(startCenter: 0.5, translationX: 10, trackWidth: 0), 0.5, accuracy: 0.0001)
+    }
+
+    func testIsInsideThumbWithHitSlop() {
+        let thumb = (x: CGFloat(100), width: CGFloat(14))
+        XCTAssertTrue(L.isInsideThumb(locationX: 95, thumb: thumb))
+        XCTAssertTrue(L.isInsideThumb(locationX: 121, thumb: thumb))
+        XCTAssertFalse(L.isInsideThumb(locationX: 91, thumb: thumb))
+        XCTAssertFalse(L.isInsideThumb(locationX: 123, thumb: thumb))
     }
 
     func testDismissDecision() {

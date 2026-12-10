@@ -16,10 +16,7 @@ final class ChuniChartCanvasController: NSObject {
     private(set) var hasDrawing = false
     private(set) var canUndo = false
     private(set) var canRedo = false
-    private(set) var strokeBounds: [CGRect] = []
     private(set) var isDrawingMode = false
-    /// 涂鸦笔的当前颜色，给滑块上的涂鸦标记使用。
-    private(set) var inkColor: UIColor = ChuniChartCanvasController.defaultInkColor
 
     let imagePixelSize: CGSize
 
@@ -302,13 +299,10 @@ final class ChuniChartCanvasController: NSObject {
         let drawing = canvas.drawing
         let has = !drawing.strokes.isEmpty
         if has != hasDrawing { hasDrawing = has }
-        let bounds = drawing.strokes.map(\.renderBounds)
-        if bounds != strokeBounds { strokeBounds = bounds }
         let undo = canvas.undoManager?.canUndo ?? false
         if undo != canUndo { canUndo = undo }
         let redo = canvas.undoManager?.canRedo ?? false
         if redo != canRedo { canRedo = redo }
-        if let tool = canvas.tool as? PKInkingTool, tool.color != inkColor { inkColor = tool.color }
     }
 
     // MARK: - 手势
@@ -391,9 +385,5 @@ extension ChuniChartCanvasController: PKCanvasViewDelegate, PKToolPickerObserver
         guard height != toolPickerObscuredHeight else { return }
         toolPickerObscuredHeight = isDrawingMode ? height : 0
         updateInsetsKeepingOffset()
-    }
-
-    func toolPickerSelectedToolDidChange(_ toolPicker: PKToolPicker) {
-        if let tool = toolPicker.selectedTool as? PKInkingTool, tool.color != inkColor { inkColor = tool.color }
     }
 }

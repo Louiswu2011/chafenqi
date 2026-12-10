@@ -61,15 +61,15 @@ enum ChuniChartViewerLogic {
         return min(max(center - viewportWidth / 2, 0), maxOffset)
     }
 
-    static func doodleMarkers(strokeBounds: [CGRect], imagePixelWidth: CGFloat, trackWidth: CGFloat, minWidth: CGFloat = 3) -> [ClosedRange<CGFloat>] {
-        guard imagePixelWidth > 0 else { return [] }
-        return strokeBounds.map { rect in
-            let lower = min(max(rect.minX / imagePixelWidth * trackWidth, 0), trackWidth)
-            let upper = min(max(rect.maxX / imagePixelWidth * trackWidth, 0), trackWidth)
-            let width = max(upper - lower, minWidth)
-            let start = min(lower, max(trackWidth - width, 0))
-            return start...(start + width)
-        }
+    /// 相对拖动：起始中心加上拖动距离占轨道宽度的比例，夹在 0...1。
+    static func relativeScrubFraction(startCenter: CGFloat, translationX: CGFloat, trackWidth: CGFloat) -> CGFloat {
+        guard trackWidth > 0 else { return startCenter }
+        return min(max(startCenter + translationX / trackWidth, 0), 1)
+    }
+
+    /// 按下位置是否落在可见范围框内（左右各外扩 hitSlop 作为命中区）。
+    static func isInsideThumb(locationX: CGFloat, thumb: (x: CGFloat, width: CGFloat), hitSlop: CGFloat = 8) -> Bool {
+        locationX >= thumb.x - hitSlop && locationX <= thumb.x + thumb.width + hitSlop
     }
 
     static func canBeginDismissPan(isDrawing: Bool, zoomScale: CGFloat, fit: CGFloat, translation: CGPoint) -> Bool {
