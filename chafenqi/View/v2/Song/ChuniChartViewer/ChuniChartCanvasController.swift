@@ -216,6 +216,13 @@ final class ChuniChartCanvasController: NSObject {
         imageView.frame = CGRect(x: 0, y: 0, width: contentW, height: contentH)
     }
 
+    /// 只改底部 inset（工具选择器出现/消失）时保持当前滚动位置，避免系统调整 offset 造成跳动。
+    private func updateInsetsKeepingOffset() {
+        let offset = canvas.contentOffset
+        updateInsetsAndImageFrame()
+        if canvas.contentOffset != offset { canvas.contentOffset = offset }
+    }
+
     private func recordAnchor() {
         guard fitScale > 0, viewport.width > 0 else { return }
         anchorCenter = centerInImage
@@ -276,7 +283,7 @@ final class ChuniChartCanvasController: NSObject {
             canvas.resignFirstResponder()
             toolPickerObscuredHeight = 0
         }
-        updateInsetsAndImageFrame()
+        updateInsetsKeepingOffset()
     }
 
     func undo() { canvas.undoManager?.undo(); refreshDrawingState() }
@@ -380,7 +387,7 @@ extension ChuniChartCanvasController: PKCanvasViewDelegate, PKToolPickerObserver
         let height = obscured.isNull ? 0 : max(0, canvas.bounds.maxY - obscured.minY)
         guard height != toolPickerObscuredHeight else { return }
         toolPickerObscuredHeight = isDrawingMode ? height : 0
-        updateInsetsAndImageFrame()
+        updateInsetsKeepingOffset()
     }
 
     func toolPickerSelectedToolDidChange(_ toolPicker: PKToolPicker) {
