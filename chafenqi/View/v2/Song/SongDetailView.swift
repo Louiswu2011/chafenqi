@@ -365,10 +365,10 @@ private struct SongDetailScreen: View {
                             ProgressView()
                         } else {
                             Image(systemName: loved ? "heart.fill" : "heart")
-                                .foregroundStyle(loved ? Color.red : Color.primary)
                                 .contentTransition(.symbolEffect(.replace))
                         }
                     }
+                    .tint(loved ? .red : nil)
                     .accessibilityLabel(Text(loved ? "取消收藏" : "收藏曲目"))
                     .disabled(isSyncingFav)
                     .sensoryFeedback(.impact(weight: .light), trigger: loved)
@@ -1187,7 +1187,7 @@ private struct SongDetailScreen: View {
             }
             #endif
         } label: {
-            HeroToolbarCircleLabel(systemName: "ellipsis")
+            Image(systemName: "ellipsis.circle")
         }
         .accessibilityLabel(Text("更多操作"))
     }

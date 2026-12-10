@@ -43,45 +43,6 @@ extension View {
     }
 }
 
-// MARK: - Toolbar Circular Buttons
-
-struct HeroToolbarCircleLabel: View {
-    @Environment(\.colorScheme) private var colorScheme
-
-    let systemName: String
-    var tint: Color = .primary
-    var isLoading: Bool = false
-
-    var body: some View {
-        ZStack {
-            Circle()
-                .fill(.ultraThinMaterial)
-                .frame(width: 36, height: 36)
-                .overlay(
-                    Circle()
-                        .strokeBorder(
-                            colorScheme == .dark
-                                ? Color.white.opacity(0.14)
-                                : Color.black.opacity(0.08),
-                            lineWidth: 0.5
-                        )
-                )
-                .shadow(color: Color.black.opacity(0.08), radius: 4, y: 2)
-
-            if isLoading {
-                ProgressView()
-                    .controlSize(.small)
-            } else {
-                Image(systemName: systemName)
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(tint)
-            }
-        }
-        .frame(width: 44, height: 44)
-        .contentShape(Rectangle())
-    }
-}
-
 // MARK: - Difficulty Strip
 
 struct DifficultyStripView: View {
