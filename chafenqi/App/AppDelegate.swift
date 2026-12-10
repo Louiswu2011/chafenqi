@@ -32,6 +32,13 @@ class AppDelegate: NSObject, UIApplicationDelegate {
         return configuration
     }
     
+    func application(
+        _ application: UIApplication,
+        supportedInterfaceOrientationsFor window: UIWindow?
+    ) -> UIInterfaceOrientationMask {
+        MainActor.assumeIsolated { AppOrientationController.shared.supportedMask }
+    }
+    
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey : Any]? = nil) -> Bool {
         Task {
             await CacheController.shared.removeLegacyCache()

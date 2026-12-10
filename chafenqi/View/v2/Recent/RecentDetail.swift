@@ -14,12 +14,6 @@ private struct RecentShareItem: Identifiable {
     let summaryText: String
 }
 
-private struct RecentChuChartPreviewItem: Identifiable {
-    let id = UUID()
-    let image: UIImage
-    let title: String
-}
-
 struct RecentDetail: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.openURL) private var openURL
@@ -49,7 +43,7 @@ struct RecentDetail: View {
     @State private var showingMaimaiPreview = false
     @State private var showingUnavailablePreviewAlert = false
     @State private var isLoadingChuChart = false
-    @State private var chuChartPreviewItem: RecentChuChartPreviewItem?
+    @State private var chuChartViewerItem: ChuniChartViewerItem?
     @State private var isPreparingShare = false
     @State private var shareItem: RecentShareItem?
 
@@ -227,8 +221,8 @@ struct RecentDetail: View {
         .sheet(item: $shareItem) { item in
             ActivityViewController(activityItems: [item.summaryText, item.image])
         }
-        .sheet(item: $chuChartPreviewItem) { item in
-            RecentChuChartPreviewSheet(chartImage: item.image, title: item.title)
+        .fullScreenCover(item: $chuChartViewerItem) { item in
+            ChuniChartViewer(item: item)
         }
         .fullScreenCover(isPresented: $showingMaimaiPreview) {
             if let song = resolvedMaiSong, let entry = maiEntry {
@@ -503,9 +497,13 @@ struct RecentDetail: View {
                     diffIndex: entry.levelIndex
                 )
                 guard !Task.isCancelled else { return }
-                let diffName = difficultyOption?.fullName ?? ""
-                let sheetTitle = diffName.isEmpty ? song.title : "\(song.title) · \(diffName)"
-                chuChartPreviewItem = RecentChuChartPreviewItem(image: image, title: sheetTitle)
+                if let option = difficultyOption {
+                    chuChartViewerItem = ChuniChartViewerItem(image: image, title: song.title, option: option)
+                } else {
+                    chuChartViewerItem = ChuniChartViewerItem(
+                        image: image, title: song.title, difficultyText: "",
+                        difficultyColor: SongGameTheme.chunithm.difficultyColor(for: entry.levelIndex))
+                }
             } catch {
                 guard !Task.isCancelled else { return }
                 alertToast.toast = AlertToast(
@@ -640,29 +638,6 @@ struct RecentDetail: View {
                 image: image,
                 summaryText: "\(title) \(scoreText)"
             )
-        }
-    }
-}
-
-private struct RecentChuChartPreviewSheet: View {
-    @Environment(\.dismiss) private var dismiss
-
-    let chartImage: UIImage
-    let title: String
-
-    var body: some View {
-        NavigationStack {
-            SongChartView(chartImage: chartImage)
-                .background(Color.black.ignoresSafeArea())
-                .navigationTitle(title)
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        Button("完成") {
-                            dismiss()
-                        }
-                    }
-                }
         }
     }
 }
