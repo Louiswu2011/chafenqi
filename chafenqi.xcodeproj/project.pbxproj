@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		CF2C000000000000000000B6 /* AppOrientationController.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF2C000000000000000000B5 /* AppOrientationController.swift */; };
 		CF2C000000000000000000B4 /* ChuniChartColumnDetector.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF2C000000000000000000B3 /* ChuniChartColumnDetector.swift */; };
 		CF2C000000000000000000B2 /* ChuniChartViewerLogic.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF2C000000000000000000B1 /* ChuniChartViewerLogic.swift */; };
 		CF2C000000000000000000A2 /* ChuniChartViewerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF2C000000000000000000A1 /* ChuniChartViewerTests.swift */; };
@@ -443,6 +444,7 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		CF2C000000000000000000B5 /* AppOrientationController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppOrientationController.swift; sourceTree = "<group>"; };
 		CF2C000000000000000000B3 /* ChuniChartColumnDetector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChuniChartColumnDetector.swift; sourceTree = "<group>"; };
 		CF2C000000000000000000B1 /* ChuniChartViewerLogic.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChuniChartViewerLogic.swift; sourceTree = "<group>"; };
 		CF2C000000000000000000A1 /* ChuniChartViewerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChuniChartViewerTests.swift; sourceTree = "<group>"; };
@@ -1576,6 +1578,7 @@
 				BFF353C029681F8D001392E5 /* chafenqiApp.swift */,
 				BFCA383129770851008E30F1 /* CFQError.swift */,
 				BFCE1B2B29EE93A600BFAA67 /* AppDelegate.swift */,
+				CF2C000000000000000000B5 /* AppOrientationController.swift */,
 				BFF8F51E2D4551F6001AFDD9 /* CFQSharedValue.swift */,
 			);
 			path = App;
@@ -2274,6 +2277,7 @@
 				BF403F2F29B642F4005D1C67 /* RegexManager.swift in Sources */,
 				BFFEEB212A0826A3001B15B7 /* CacheController.swift in Sources */,
 				BFCE1B2C29EE93A600BFAA67 /* AppDelegate.swift in Sources */,
+				CF2C000000000000000000B6 /* AppOrientationController.swift in Sources */,
 				CF2C000000000000000000B2 /* ChuniChartViewerLogic.swift in Sources */,
 				CF2C000000000000000000B4 /* ChuniChartColumnDetector.swift in Sources */,
 				BF9E52132A77E336008D7C01 /* WidgetOptionPickers.swift in Sources */,
@@ -2779,7 +2783,7 @@
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
-				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown";
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -2828,7 +2832,7 @@
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
-				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown";
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LD_RUNPATH_SEARCH_PATHS = (

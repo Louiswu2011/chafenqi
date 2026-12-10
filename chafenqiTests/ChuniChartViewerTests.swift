@@ -164,3 +164,34 @@ final class ChuniChartColumnDetectorTests: XCTestCase {
         XCTAssertEqual(ChuniChartColumnDetector.columns(in: makeImage(opaque: true, columnCount: 1)), [])
     }
 }
+
+@MainActor
+final class AppOrientationControllerTests: XCTestCase {
+    func testPhoneDefaultsToPortrait() {
+        let c = AppOrientationController(isPad: { false })
+        XCTAssertFalse(c.allowsLandscape)
+        XCTAssertEqual(c.supportedMask, .portrait)
+    }
+
+    func testPhoneAllowsLandscapeWhenEnabled() {
+        let c = AppOrientationController(isPad: { false })
+        c.setAllowsLandscape(true)
+        XCTAssertTrue(c.allowsLandscape)
+        XCTAssertEqual(c.supportedMask, .allButUpsideDown)
+    }
+
+    func testPadAlwaysAll() {
+        let c = AppOrientationController(isPad: { true })
+        XCTAssertEqual(c.supportedMask, .all)
+        c.setAllowsLandscape(true)
+        XCTAssertEqual(c.supportedMask, .all)
+    }
+
+    func testDisableRestoresPortrait() {
+        let c = AppOrientationController(isPad: { false })
+        c.setAllowsLandscape(true)
+        c.setAllowsLandscape(false)
+        XCTAssertFalse(c.allowsLandscape)
+        XCTAssertEqual(c.supportedMask, .portrait)
+    }
+}
