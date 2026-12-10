@@ -11,6 +11,7 @@ struct RatingListView: View {
     @ObservedObject var user: CFQNUser
 
     @State private var tab: RatingTab = .old
+    @State private var wantsBoost = false
     @State private var isBoost = false
     @State private var showsBoostTips = false
     @State private var boostTask: Task<Void, Never>?
@@ -226,12 +227,12 @@ struct RatingListView: View {
             Button {
                 toggleBoost()
             } label: {
-                Image(systemName: isBoost ? "chart.line.uptrend.xyaxis.circle.fill" : "chart.line.uptrend.xyaxis.circle")
+                Image(systemName: wantsBoost ? "chart.line.uptrend.xyaxis.circle.fill" : "chart.line.uptrend.xyaxis.circle")
                     .contentTransition(.symbolEffect(.replace))
             }
             .accessibilityLabel("推分模式")
-            .accessibilityAddTraits(isBoost ? .isSelected : [])
-            .sensoryFeedback(.selection, trigger: isBoost)
+            .accessibilityAddTraits(wantsBoost ? .isSelected : [])
+            .sensoryFeedback(.selection, trigger: wantsBoost)
             .disabled(noData || tab == .candidates)
 
             Menu {
@@ -272,7 +273,8 @@ struct RatingListView: View {
     /// Runs the push-mode steps; a new tap cancels the unfinished sequence so the last tap wins.
     private func toggleBoost() {
         boostTask?.cancel()
-        let steps = RatingBoostTransition.steps(enabling: !isBoost, reduceMotion: reduceMotion)
+        wantsBoost.toggle()
+        let steps = RatingBoostTransition.steps(enabling: wantsBoost, reduceMotion: reduceMotion)
         boostTask = Task { @MainActor in
             for step in steps {
                 if step.delay > 0 {
