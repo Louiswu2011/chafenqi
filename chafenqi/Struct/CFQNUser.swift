@@ -41,6 +41,7 @@ class CFQNUser: ObservableObject {
     @AppStorage("settingsShouldPromptExpiredToken") var proxyShouldPromptExpiring = true
     @AppStorage("settingsShouldPromptTooHighVersion") var proxyShouldPromptManualProxy = true
     @AppStorage("settingsShowRefreshButton") var shouldShowRefreshButton = false
+    @AppStorage("settingsAutoCheckAppUpdate") var shouldAutoCheckAppUpdate = true
     @AppStorage("settingsAutoUpdateSongList") var shouldAutoUpdateSongList = true
     @AppStorage("settingsHomeNameplateTheme") var homeUseCurrentVersionTheme = true
 

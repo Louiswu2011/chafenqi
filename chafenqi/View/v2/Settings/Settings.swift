@@ -64,6 +64,7 @@ struct Settings: View {
                 chuPrice: $user.chuPricePerTrack,
                 focus: $focusedPriceField)
             SettingsAboutSection(
+                autoCheck: $user.shouldAutoCheckAppUpdate,
                 versionText: "\(bundleVersion) Build \(bundleBuildNumber)",
                 newBuild: newBuild,
                 onSecretTap: { showingMiniGame = true },
@@ -153,6 +154,7 @@ struct Settings: View {
         }
         .task { await loadSummaries() }
         .task {
+            guard user.shouldAutoCheckAppUpdate else { return }
             let build = await CFQServer.Stats.latestIOSBuild()
             if !Task.isCancelled, latestBuild != build { latestBuild = build }
         }
@@ -423,6 +425,7 @@ private struct SettingsPriceRow: View {
 // MARK: - About
 
 private struct SettingsAboutSection: View {
+    @Binding var autoCheck: Bool
     let versionText: String
     let newBuild: Int?
     let onSecretTap: () -> Void
@@ -441,6 +444,9 @@ private struct SettingsAboutSection: View {
                 title: "版本", systemName: "info.circle.fill", color: SettingsBadgeColor.slate, trailing: versionText)
                 .contentShape(Rectangle())
                 .onTapGesture(count: 5, perform: onSecretTap)
+            Toggle(isOn: $autoCheck) {
+                SettingsRowLabel(title: "自动检查新版本", systemName: "arrow.triangle.2.circlepath", color: SettingsBadgeColor.blue)
+            }
             Button(action: onCheckVersion) {
                 HStack {
                     SettingsRowLabel(title: "检查新版本", systemName: "sparkles", color: SettingsBadgeColor.blue)

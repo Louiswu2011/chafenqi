@@ -53,6 +53,53 @@ struct HomeView: View {
         activeRefresh?.showsProgress == true
     }
 
+    /// iOS 26 would wrap the item in a system glass background and clamp its width, which clips the game name;
+    /// the custom capsule below already provides the background, so the shared one is hidden there.
+    @ToolbarContentBuilder
+    private var gameSwitcherToolbarItem: some ToolbarContent {
+        if #available(iOS 26, *) {
+            switcherItem.sharedBackgroundVisibility(.hidden)
+        } else {
+            switcherItem
+        }
+    }
+
+    private var switcherItem: some ToolbarContent {
+        ToolbarItem(placement: .topBarLeading) {
+            Button(action: switchGame) {
+                HStack(spacing: 6) {
+                    Circle()
+                        .fill(theme.primaryColor(for: colorScheme))
+                        .frame(width: 7, height: 7)
+
+                    Text(isMaimai ? "舞萌 DX" : "中二节奏")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.primary)
+
+                    Image(systemName: "arrow.left.arrow.right")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                }
+                .padding(.horizontal, 11)
+                .padding(.vertical, 6)
+                .background(.regularMaterial, in: Capsule())
+                .overlay {
+                    Capsule()
+                        .strokeBorder(Color(.separator).opacity(0.45), lineWidth: 0.5)
+                }
+                .fixedSize()
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .fixedSize()
+            .sensoryFeedback(.selection, trigger: user.currentMode)
+            #if DEBUG
+            .accessibilityIdentifier("home.switchGame")
+            #endif
+        }
+    }
+
     var body: some View {
         ZStack(alignment: .top) {
             Color(.systemGroupedBackground)
@@ -127,37 +174,7 @@ struct HomeView: View {
         .navigationTitle("主页")
         .navigationBarTitleDisplayMode(.large)
         .toolbar {
-            ToolbarItem(placement: .topBarLeading) {
-                Button(action: switchGame) {
-                    HStack(spacing: 6) {
-                        Circle()
-                            .fill(theme.primaryColor(for: colorScheme))
-                            .frame(width: 7, height: 7)
-
-                        Text(isMaimai ? "舞萌 DX" : "中二节奏")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(.primary)
-
-                        Image(systemName: "arrow.left.arrow.right")
-                            .font(.caption2.weight(.semibold))
-                            .foregroundStyle(.secondary)
-                    }
-                    .padding(.horizontal, 11)
-                    .padding(.vertical, 6)
-                    .background(.regularMaterial, in: Capsule())
-                    .overlay {
-                        Capsule()
-                            .strokeBorder(Color(.separator).opacity(0.45), lineWidth: 0.5)
-                    }
-                    .frame(minWidth: 44, minHeight: 44)
-                    .contentShape(.rect)
-                }
-                .buttonStyle(.plain)
-                .sensoryFeedback(.selection, trigger: user.currentMode)
-                #if DEBUG
-                .accessibilityIdentifier("home.switchGame")
-                #endif
-            }
+            gameSwitcherToolbarItem
 
             if user.shouldShowRefreshButton {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -365,9 +382,14 @@ struct HomeView: View {
     }
 
     func checkVersion() async {
-        guard let installedBuild = CFQServer.Stats.installedIOSBuild,
+        // Checked before the request so that turning the switch off sends nothing.
+        guard user.shouldAutoCheckAppUpdate,
+              let installedBuild = CFQServer.Stats.installedIOSBuild,
               let latestBuild = await CFQServer.Stats.latestIOSBuild(),
-              !Task.isCancelled, latestBuild > installedBuild, !dismissed else { return }
+              !Task.isCancelled,
+              SettingsLogic.shouldPromptAppUpdate(
+                  autoCheck: user.shouldAutoCheckAppUpdate, installed: installedBuild,
+                  latest: latestBuild, dismissed: dismissed) else { return }
         let updateAlert = Alert(
             title: Text("发现新版本"),
             message: Text("当前版本为：Build \(installedBuild)\n最新版本为：Build \(latestBuild)\n是否前往更新？"),

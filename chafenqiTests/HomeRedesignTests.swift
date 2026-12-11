@@ -700,6 +700,59 @@ struct HomeRedesignTests {
 
     // MARK: - 5. HomeRatingSpectrumLogic
 
+    private static func makeSpectrumItem(slice: HomeRatingSlice, rank: Int, ratingText: String) -> HomeRatingSpectrumItem {
+        HomeRatingSpectrumItem(
+            id: "\(slice.rawValue)-\(rank)", slice: slice, rank: rank, musicId: rank, title: "t",
+            coverURL: nil, showDuplicateDXBadge: false, levelIndex: 3, difficultyShortText: "MAS",
+            constantText: "14.0", scoreText: "", gradeText: "", ratingValue: Double(rank),
+            ratingText: ratingText, maimaiSong: nil, chunithmSong: nil
+        )
+    }
+
+    @Test func floorLabelsBothSlices() {
+        let items = [
+            Self.makeSpectrumItem(slice: .old, rank: 1, ratingText: "330"),
+            Self.makeSpectrumItem(slice: .old, rank: 2, ratingText: "312"),
+            Self.makeSpectrumItem(slice: .new, rank: 1, ratingText: "320"),
+            Self.makeSpectrumItem(slice: .new, rank: 2, ratingText: "298"),
+        ]
+        let labels = HomeRatingSpectrumLogic.floorLabels(items: items)
+        #expect(labels.old == "旧曲地板 312")
+        #expect(labels.new == "新曲地板 298")
+    }
+
+    @Test func floorLabelsUsesHighestRankEvenWhenNotLast() {
+        let items = [
+            Self.makeSpectrumItem(slice: .old, rank: 1, ratingText: "330"),
+            Self.makeSpectrumItem(slice: .old, rank: 3, ratingText: "301"),
+            Self.makeSpectrumItem(slice: .old, rank: 2, ratingText: "312"),
+            Self.makeSpectrumItem(slice: .new, rank: 2, ratingText: "299"),
+            Self.makeSpectrumItem(slice: .new, rank: 1, ratingText: "320"),
+        ]
+        let labels = HomeRatingSpectrumLogic.floorLabels(items: items)
+        #expect(labels.old == "旧曲地板 301")
+        #expect(labels.new == "新曲地板 299")
+    }
+
+    @Test func floorLabelsOnlyOld() {
+        let labels = HomeRatingSpectrumLogic.floorLabels(items: [Self.makeSpectrumItem(slice: .old, rank: 1, ratingText: "300")])
+        #expect(labels.old == "旧曲地板 300")
+        #expect(labels.new == nil)
+    }
+
+    @Test func floorLabelsOnlyNew() {
+        let labels = HomeRatingSpectrumLogic.floorLabels(items: [Self.makeSpectrumItem(slice: .new, rank: 1, ratingText: "300")])
+        #expect(labels.old == nil)
+        #expect(labels.new == "新曲地板 300")
+    }
+
+    @Test func formatMonthSlashDay() {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone(identifier: "Asia/Shanghai")!
+        let date = cal.date(from: DateComponents(year: 2026, month: 12, day: 4, hour: 12))!
+        #expect(HomeDeltaCardLogic.formatMonthSlashDay(date, calendar: cal) == "12/4")
+    }
+
     @Test func ratingSpectrumBuildsMaimaiAndChunithmItemsAndDuplicateDXFlag() throws {
         let dupDX = Self.makeMaiSong(musicId: 201, title: "系ぎて", type: "DX", constants: [4, 7, 11, 13.8, 14.6], isNew: false)
         let dupSD = Self.makeMaiSong(musicId: 202, title: "系ぎて", type: "SD", constants: [4, 7, 11, 13.4, 14.0], isNew: false)
@@ -810,7 +863,7 @@ struct HomeRedesignTests {
 
         let latest = try #require(items.last)
         #expect(latest.dateText == "12月4日")
-        #expect(latest.shortDayText == "4日")
+        #expect(latest.shortDayText == "12/4")
         #expect(latest.deltaText == "+18")
         #expect(latest.deltaTrend == .up)
         #expect(latest.playCount == 2)
