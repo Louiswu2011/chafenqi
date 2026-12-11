@@ -38,6 +38,24 @@ struct SongListDifficultyBadge: Identifiable, Equatable, Sendable {
     var id: Int { levelIndex }
     let levelIndex: Int
     let levelText: String
+    /// Chart constant formatted as "14.8"; nil when the constant is missing (0 or absent).
+    let constantText: String?
+
+    init(levelIndex: Int, levelText: String, constantText: String? = nil) {
+        self.levelIndex = levelIndex
+        self.levelText = levelText
+        self.constantText = constantText
+    }
+
+    /// Text shown in the row chip: the constant when requested and known, otherwise the level.
+    func displayText(showsConstant: Bool) -> String {
+        showsConstant ? (constantText ?? levelText) : levelText
+    }
+
+    static func formatConstant(_ value: Double?) -> String? {
+        guard let value, value > 0 else { return nil }
+        return String(format: "%.1f", value)
+    }
 }
 
 enum SongListFilterFacet: Hashable, Sendable {
@@ -305,7 +323,8 @@ enum SongListLogic {
             guard bpm > 0 else { return nil }
             return SongListRowMetric(text: "BPM \(bpm)", isMuted: false)
         case .release:
-            guard let title = releaseVersionTitle,
+            guard option.sortOrientation == .ascent,
+                  let title = releaseVersionTitle,
                   !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
                 return nil
             }
@@ -366,7 +385,11 @@ enum SongListLogic {
         for index in 0..<upper {
             let trimmed = song.level[index].trimmingCharacters(in: .whitespacesAndNewlines)
             guard !trimmed.isEmpty, trimmed != "0" else { continue }
-            badges.append(SongListDifficultyBadge(levelIndex: index, levelText: trimmed))
+            badges.append(SongListDifficultyBadge(
+                levelIndex: index,
+                levelText: trimmed,
+                constantText: SongListDifficultyBadge.formatConstant(song.constants[orNil: index])
+            ))
         }
         return badges
     }
@@ -377,7 +400,11 @@ enum SongListLogic {
             let chart = song.charts.getChartFromIndex(index)
             let trimmed = chart.level.trimmingCharacters(in: .whitespacesAndNewlines)
             guard chart.enabled, !trimmed.isEmpty, trimmed != "0" else { continue }
-            badges.append(SongListDifficultyBadge(levelIndex: index, levelText: trimmed))
+            badges.append(SongListDifficultyBadge(
+                levelIndex: index,
+                levelText: trimmed,
+                constantText: SongListDifficultyBadge.formatConstant(chart.constant)
+            ))
         }
         return badges
     }
