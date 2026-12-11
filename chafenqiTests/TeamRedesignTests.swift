@@ -385,6 +385,21 @@ struct TeamCourseLogicTests {
         #expect(rate.ratio == 0.75)
         #expect(TeamCourseLogic.passRate([]).ratio == 0)
     }
+
+    @Test(arguments: [
+        (true, true, TeamCourseLogic.Standing.notChallenged, false, false),
+        (true, true, .notChallenged, true, false),
+        (true, true, .ranked(rank: 2, gapToPrevious: 3), false, true),
+        (true, true, .ranked(rank: 2, gapToPrevious: 3), true, false),
+        (false, true, .ranked(rank: 2, gapToPrevious: 3), false, false),
+        (true, false, .ranked(rank: 2, gapToPrevious: 3), false, false),
+    ])
+    func showsDock(isCourseTab: Bool, hasCourse: Bool, standing: TeamCourseLogic.Standing,
+                   mineFullyVisible: Bool, expected: Bool) {
+        #expect(TeamCourseLogic.showsDock(
+            isCourseTab: isCourseTab, hasCourse: hasCourse, standing: standing,
+            mineFullyVisible: mineFullyVisible) == expected)
+    }
 }
 
 // MARK: - 8. leaderboard

@@ -258,6 +258,13 @@ enum TeamCourseLogic {
         return .ranked(rank: index + 1, gapToPrevious: gap)
     }
 
+    /// The floating "my result" bar shows only on the course tab, for a ranked user whose own row
+    /// is not completely on screen (an unchallenged user has no result to show).
+    static func showsDock(isCourseTab: Bool, hasCourse: Bool, standing: Standing, mineFullyVisible: Bool) -> Bool {
+        guard isCourseTab, hasCourse, case .ranked = standing else { return false }
+        return !mineFullyVisible
+    }
+
     /// maimai: achievement-rate difference with 4 decimals; chunithm: integer score difference.
     static func gapText(_ gap: Double, mode: Int) -> String {
         mode == 1 ? String(format: "%.4f%%", gap) : String(Int(gap.rounded()))
