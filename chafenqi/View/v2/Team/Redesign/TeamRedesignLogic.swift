@@ -437,6 +437,7 @@ func sanitizeTeamCode(_ input: String) -> String {
 
 /// Next code field value after an edit. While an error is shown, deleting a character clears the whole
 /// field (so the user can retype); pasting or typing a longer value is kept.
+/// Trade-off: with an error shown, select-all then pasting something shorter is also treated as a backspace and clears.
 func nextTeamCode(old: String, new: String, hasError: Bool) -> String {
     if hasError && new.count < old.count { return "" }
     return sanitizeTeamCode(new)

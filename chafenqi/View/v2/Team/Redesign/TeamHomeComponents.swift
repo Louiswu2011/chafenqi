@@ -167,22 +167,3 @@ struct TeamExpandableText: View {
             .hidden()
     }
 }
-
-/// Floating bar shell shared by the course dock: bar material, hairline on top, bottom safe area respected.
-struct TeamDockContainer<Content: View>: View {
-    @ViewBuilder var content: Content
-
-    var body: some View {
-        content
-            .padding(.horizontal, 16)
-            .padding(.top, 10)
-            .padding(.bottom, 8)
-            .teamContentColumn()
-            .teamBarBackground()
-            .overlay(alignment: .top) { Divider() }
-            .accessibilityElement(children: .combine)
-            .accessibilityShowsLargeContentViewer()
-            // A floating bar must not eat the screen: cap its text at the largest standard size.
-            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-    }
-}
