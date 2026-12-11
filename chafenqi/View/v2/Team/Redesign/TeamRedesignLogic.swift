@@ -258,6 +258,13 @@ enum TeamCourseLogic {
         return .ranked(rank: index + 1, gapToPrevious: gap)
     }
 
+    /// The floating "my result" bar shows only on the course tab, for a ranked user whose own row
+    /// is not completely on screen (an unchallenged user has no result to show).
+    static func showsDock(isCourseTab: Bool, hasCourse: Bool, standing: Standing, mineFullyVisible: Bool) -> Bool {
+        guard isCourseTab, hasCourse, case .ranked = standing else { return false }
+        return !mineFullyVisible
+    }
+
     /// maimai: achievement-rate difference with 4 decimals; chunithm: integer score difference.
     static func gapText(_ gap: Double, mode: Int) -> String {
         mode == 1 ? String(format: "%.4f%%", gap) : String(Int(gap.rounded()))
@@ -426,6 +433,14 @@ func sanitizeTeamCode(_ input: String) -> String {
     String(input.uppercased().unicodeScalars.filter {
         ("A"..."Z").contains($0) || ("0"..."9").contains($0)
     }.prefix(8).map(Character.init))
+}
+
+/// Next code field value after an edit. While an error is shown, deleting a character clears the whole
+/// field (so the user can retype); pasting or typing a longer value is kept.
+/// Trade-off: with an error shown, select-all then pasting something shorter is also treated as a backspace and clears.
+func nextTeamCode(old: String, new: String, hasError: Bool) -> String {
+    if hasError && new.count < old.count { return "" }
+    return sanitizeTeamCode(new)
 }
 
 // MARK: - Form validation (T3 / T9 / T10 / T2)

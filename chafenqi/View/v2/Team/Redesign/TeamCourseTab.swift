@@ -230,6 +230,7 @@ struct TeamCourseTab: View {
             }
             if open { recordDetail(record) }
         }
+        .id(record.userId)
     }
 
     private func avatar(_ member: TeamMember?, userId: Int) -> some View {
@@ -297,48 +298,61 @@ struct TeamCourseTab: View {
     }
 }
 
-/// Floating "my result" bar of the course ranking.
+/// Floating "my result" bar of the course ranking, in the style of `TeamLeaderboardDock`.
+/// Only shown for a ranked user, so there is no "not challenged" state here.
 struct TeamCourseDock: View {
-    @Environment(\.colorScheme) private var colorScheme
-
     let standing: TeamCourseLogic.Standing
     let records: [TeamCourseRecord]
     let userId: Int
     let mode: Int
     let theme: SongGameTheme
+    let onTap: () -> Void
 
     var body: some View {
-        TeamDockContainer {
-            switch standing {
-            case .notChallenged:
-                VStack(alignment: .leading, spacing: 1) {
-                    Text("我的成绩").font(.caption).foregroundStyle(.secondary)
-                    Text("尚未挑战").font(.headline)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-            case let .ranked(rank, gap):
-                let mine = records.first { $0.userId == userId }
-                HStack(spacing: 12) {
+        if case let .ranked(rank, gap) = standing {
+            let mine = records.first { $0.userId == userId }
+            Button(action: onTap) {
+                HStack(spacing: 10) {
                     LeaderboardRankBadge(rank: rank, isSelf: true, theme: theme)
-                    VStack(alignment: .leading, spacing: 0) {
-                        Text("我的排名 · \(mine?.cleared == true ? "已通过" : "未通过")")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                        Text(mine?.totalScore(mode: mode) ?? "—").font(.headline.monospacedDigit())
+                        .frame(width: 44, alignment: .leading)
+
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("我的成绩")
+                            .font(.subheadline.weight(.bold))
+                            .foregroundStyle(.primary)
+                            .lineLimit(1)
+                        if let gap {
+                            Text("距上一名 \(TeamCourseLogic.gapText(gap, mode: mode))")
+                                .font(.caption.monospacedDigit())
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                        } else {
+                            Text("队内第一").font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                        }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    if let gap {
-                        VStack(alignment: .trailing, spacing: 0) {
-                            Text("距上一名").font(.caption).foregroundStyle(.secondary)
-                            Text(TeamCourseLogic.gapText(gap, mode: mode))
-                                .font(.subheadline.weight(.semibold).monospacedDigit())
-                                .foregroundStyle(.secondary)
-                        }
-                    } else {
-                        TeamChip(text: "队内第一", tone: .tint(theme), systemImage: "trophy.fill")
+
+                    VStack(alignment: .trailing, spacing: 2) {
+                        Text(mine?.totalScore(mode: mode) ?? "—")
+                            .font(.subheadline.weight(.bold).monospacedDigit())
+                            .foregroundStyle(.primary)
+                        Text(mine?.cleared == true ? "通过" : "未通过")
+                            .font(.caption)
+                            .foregroundStyle(mine?.cleared == true ? Color(.systemGreen) : Color(.systemOrange))
                     }
+                    .fixedSize()
                 }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 13)
+                .modifier(LeaderboardFloatingCardStyle(theme: theme))
             }
+            .buttonStyle(.plain)
+            .accessibilityElement(children: .combine)
+            .accessibilityHint("轻点定位到组曲排行中的我的成绩")
+            .modifier(LeaderboardPinnedBarChrome())
+            .accessibilityShowsLargeContentViewer()
+            // A floating bar must not eat the screen: cap its text at the largest standard size.
+            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         }
     }
 }

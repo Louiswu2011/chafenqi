@@ -41,6 +41,8 @@ struct TeamHomePage: View {
     /// Whether the user's course row is completely visible; the row writes only this Boolean.
     @State private var mineFullyVisible = false
     @State private var navTitleOpacity: Double = 0
+    /// Bumped by the floating bar; the scroll view (which owns the proxy) scrolls to the own row.
+    @State private var scrollToMineTick = 0
 
     private static let tabAnchor = "teamHomeTabAnchor"
 
@@ -51,9 +53,9 @@ struct TeamHomePage: View {
     private var me: TeamMember? { current.members.first { $0.userId == user.userId } }
 
     private func showCourseDock(standing: TeamCourseLogic.Standing) -> Bool {
-        guard tab == .course, !info.courseName.isEmpty else { return false }
-        if standing == .notChallenged { return true }
-        return !mineFullyVisible
+        TeamCourseLogic.showsDock(
+            isCourseTab: tab == .course, hasCourse: !info.courseName.isEmpty, standing: standing,
+            mineFullyVisible: mineFullyVisible)
     }
 
     var body: some View {
@@ -101,6 +103,11 @@ struct TeamHomePage: View {
                 // Card, segmented control and rows share one centered column on iPad.
                 .teamContentColumn()
             }
+            .onChange(of: scrollToMineTick) {
+                withAnimation(reduceMotion ? nil : .spring(response: 0.45, dampingFraction: 0.86)) {
+                    proxy.scrollTo(user.userId, anchor: .center)
+                }
+            }
         }
         .onGeometryChange(for: TeamViewport.self) { proxy in
             // The scroll container's visible extent on screen (the system bars are already excluded),
@@ -117,9 +124,11 @@ struct TeamHomePage: View {
                 if showCourseDock {
                     TeamCourseDock(
                         standing: courseStanding, records: current.courseRecords,
-                        userId: user.userId, mode: user.currentMode, theme: theme)
+                        userId: user.userId, mode: user.currentMode, theme: theme) {
+                        scrollToMineTick += 1
+                    }
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { dockHeight = $0 }
-                    .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
+                    .transition(.opacity)
                 }
             }
             .animation(reduceMotion ? nil : .snappy, value: showCourseDock)

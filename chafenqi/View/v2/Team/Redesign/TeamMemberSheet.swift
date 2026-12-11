@@ -60,27 +60,28 @@ struct TeamMemberSheet: View {
         .presentationBackground(Color(.systemGroupedBackground))
     }
 
-    /// Blurred avatar over the whole sheet (any detent, under the navigation bar). The avatar is scaled to
-    /// cover the container, then a grouped-background gradient fades it out toward the bottom so the cards
-    /// and text below stay readable.
+    /// Blurred avatar behind the whole sheet. Size and position depend only on the width and are anchored
+    /// to the top, so switching detents just reveals more or less of the bottom; the backdrop itself never
+    /// scales or moves. The fade uses a fixed height for the same reason.
     private var ambient: some View {
         let fadeEnd = colorScheme == .dark ? 0.9 : 0.85
         return GeometryReader { proxy in
-            // The avatar view is a circle: its diameter must reach the container's corners.
-            let side = (proxy.size.width * proxy.size.width + proxy.size.height * proxy.size.height).squareRoot()
-            ZStack {
+            let side = proxy.size.width * 1.6
+            ZStack(alignment: .top) {
                 Color(.systemGroupedBackground)
                 TeamAvatarView(member: member, size: side)
                     .frame(width: side, height: side)
                     .blur(radius: 40)
                     .opacity(colorScheme == .dark ? 0.55 : 0.65)
-                    .position(x: proxy.size.width / 2, y: proxy.size.height / 2)
+                    .position(x: proxy.size.width / 2, y: 320)
                 LinearGradient(
                     stops: [
                         .init(color: Color(.systemGroupedBackground).opacity(0), location: 0),
                         .init(color: Color(.systemGroupedBackground).opacity(fadeEnd), location: 1),
                     ],
                     startPoint: .top, endPoint: .bottom)
+                    .frame(height: 640)
+                    .frame(maxHeight: .infinity, alignment: .top)
             }
             .frame(width: proxy.size.width, height: proxy.size.height)
             .clipped()

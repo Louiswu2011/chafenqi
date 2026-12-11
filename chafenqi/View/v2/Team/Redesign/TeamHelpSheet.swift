@@ -50,7 +50,6 @@ struct TeamHelpSheet: View {
 
         var title: String { self == .team ? "团队帮助" : "积分规则" }
         var items: [TeamHelpItem] { self == .team ? TeamHelpItem.team : TeamHelpItem.leaderboard }
-        var detents: Set<PresentationDetent> { self == .team ? [.large] : [.medium, .large] }
     }
 
     @Environment(\.dismiss) private var dismiss
@@ -81,7 +80,7 @@ struct TeamHelpSheet: View {
                 }
             }
         }
-        .presentationDetents(kind.detents)
+        .presentationDetents([.large])
         .presentationDragIndicator(.visible)
     }
 }
