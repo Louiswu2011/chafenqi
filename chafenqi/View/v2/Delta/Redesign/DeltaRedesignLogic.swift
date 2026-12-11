@@ -682,6 +682,29 @@ enum DeltaChartLogic {
         return current == tapped ? nil : tapped
     }
 
+    /// Explicit categorical x domain: keeps first-seen order and drops duplicates, so a selection
+    /// rule mark can never reorder the bars.
+    static func xDomain(keys: [String]) -> [String] {
+        var seen = Set<String>()
+        return keys.filter { seen.insert($0).inserted }
+    }
+
+    /// Drag-scrub selection: a valid hit wins; beyond the plot edges it clamps to the first/last key;
+    /// otherwise nothing changes. Never clears the selection.
+    static func dragSelection(
+        tapped: String?,
+        keys: [String],
+        locationX: CGFloat,
+        plotMinX: CGFloat,
+        plotMaxX: CGFloat
+    ) -> String? {
+        guard !keys.isEmpty else { return nil }
+        if let tapped, keys.contains(tapped) { return tapped }
+        if locationX < plotMinX { return keys.first }
+        if locationX > plotMaxX { return keys.last }
+        return nil
+    }
+
     /// Pill label for the custom range, e.g. `11/2–12/4` or `2025/11/2–2026/1/4` across years.
     static func customRangeLabel(start: Date, end: Date, calendar: Calendar = .current) -> String {
         let range = normalizedCustomRange(start: start, end: end, calendar: calendar)
