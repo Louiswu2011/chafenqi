@@ -133,15 +133,19 @@ struct DeltaMonthSessionList: View {
     private func sessionRow(_ item: DeltaSessionItem) -> some View {
         HStack(spacing: 12) {
             VStack(spacing: 0) {
-                Text("\(item.month)/")
-                    .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(accentColor)
-
-                Text(item.shortDayText)
+                Text(item.rowBadgeCountText)
                     .font(.system(size: 16, weight: .bold, design: .rounded).monospacedDigit())
+                    .foregroundStyle(accentColor)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+
+                Text("首")
+                    .font(.system(size: 10, weight: .semibold))
                     .foregroundStyle(accentColor)
             }
             .frame(width: 44, height: 44)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(item.playCountText)
             .background(
                 theme.softTintColor(for: colorScheme),
                 in: .rect(cornerRadius: 11, style: .continuous)
@@ -149,7 +153,7 @@ struct DeltaMonthSessionList: View {
 
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
-                    Text("\(item.dateText) \(item.weekdayText)")
+                    Text(item.rowTitleText)
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(.primary)
                         .lineLimit(1)

@@ -47,8 +47,6 @@ struct DeltaCalendarCard: View {
         )
     }
 
-    private let gridColumns = Array(repeating: GridItem(.flexible(), spacing: 4), count: 7)
-
     var body: some View {
         let currentMonth = monthModel
 
@@ -73,7 +71,7 @@ struct DeltaCalendarCard: View {
                 }
                 .padding(.horizontal, 14)
                 .padding(.vertical, 12)
-                .transition(reduceMotion ? .identity : .opacity.combined(with: .move(edge: .top)))
+                .transition(reduceMotion ? .identity : .opacity)
             }
         }
         .background(
@@ -204,41 +202,54 @@ struct DeltaCalendarCard: View {
     }
 
     private var weekdayHeaderRow: some View {
-        LazyVGrid(columns: gridColumns, spacing: 4) {
-            ForEach(DeltaCalendarLogic.weekdayHeaders, id: \.self) { label in
-                Text(label)
-                    .font(.caption2.weight(.semibold))
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity)
+        Grid(horizontalSpacing: 4, verticalSpacing: 4) {
+            GridRow {
+                ForEach(DeltaCalendarLogic.weekdayHeaders, id: \.self) { label in
+                    Text(label)
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity)
+                }
             }
         }
     }
 
     private func calendarGrid(cells: [DeltaCalendarCell]) -> some View {
-        LazyVGrid(columns: gridColumns, spacing: 6) {
-            ForEach(cells) { cell in
-                if cell.isEmptySlot {
-                    Color.clear
-                        .frame(maxWidth: .infinity, minHeight: 44, maxHeight: 44)
-                } else if let session = cell.session, let day = cell.day {
-                    let targetIndex = allSessions.firstIndex(where: { $0.id == session.id }) ?? session.index
-                    NavigationLink {
-                        DeltaDetailView(
-                            user: user,
-                            sessions: allSessions,
-                            initialIndex: targetIndex
-                        )
-                    } label: {
-                        attendanceCell(day: day, deltaText: cell.deltaText, trend: cell.trend)
+        let rows = stride(from: 0, to: cells.count, by: 7).map { Array(cells[$0..<min($0 + 7, cells.count)]) }
+        return Grid(horizontalSpacing: 4, verticalSpacing: 6) {
+            ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
+                GridRow {
+                    ForEach(row) { cell in
+                        calendarCell(cell)
                     }
-                    .buttonStyle(.plain)
-                } else if let day = cell.day {
-                    Text("\(day)")
-                        .font(.footnote.monospacedDigit())
-                        .foregroundStyle(.tertiary)
-                        .frame(maxWidth: .infinity, minHeight: 44, maxHeight: 44)
                 }
             }
+        }
+        .transaction { $0.animation = nil }
+    }
+
+    @ViewBuilder
+    private func calendarCell(_ cell: DeltaCalendarCell) -> some View {
+        if cell.isEmptySlot {
+            Color.clear
+                .frame(maxWidth: .infinity, minHeight: 44, maxHeight: 44)
+        } else if let session = cell.session, let day = cell.day {
+            let targetIndex = allSessions.firstIndex(where: { $0.id == session.id }) ?? session.index
+            NavigationLink {
+                DeltaDetailView(
+                    user: user,
+                    sessions: allSessions,
+                    initialIndex: targetIndex
+                )
+            } label: {
+                attendanceCell(day: day, deltaText: cell.deltaText, trend: cell.trend)
+            }
+            .buttonStyle(.plain)
+        } else if let day = cell.day {
+            Text("\(day)")
+                .font(.footnote.monospacedDigit())
+                .foregroundStyle(.tertiary)
+                .frame(maxWidth: .infinity, minHeight: 44, maxHeight: 44)
         }
     }
 

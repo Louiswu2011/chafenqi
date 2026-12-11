@@ -331,6 +331,12 @@ final class SongListRedesignTests: XCTestCase {
 
         // Sort by release -> no highlighted difficulty, shows version title when non-empty, nil otherwise
         opt.sortBy = .release
+        opt.sortOrientation = .descent
+        XCTAssertNil(
+            SongListLogic.rowMetric(option: opt, bestSummary: best, constant: 14.1, bpm: 178, releaseVersionTitle: "maimai DX"),
+            "release + descending hides the version name"
+        )
+        opt.sortOrientation = .ascent
         XCTAssertNil(SongListLogic.highlightedDifficultyIndex(option: opt))
         XCTAssertEqual(
             SongListLogic.rowMetric(
@@ -395,10 +401,10 @@ final class SongListRedesignTests: XCTestCase {
         XCTAssertEqual(
             SongListLogic.chunithmDifficultyBadges(for: normalChu),
             [
-                SongListDifficultyBadge(levelIndex: 0, levelText: "3"),
-                SongListDifficultyBadge(levelIndex: 1, levelText: "7+"),
-                SongListDifficultyBadge(levelIndex: 2, levelText: "11"),
-                SongListDifficultyBadge(levelIndex: 3, levelText: "13+")
+                SongListDifficultyBadge(levelIndex: 0, levelText: "3", constantText: "3.0"),
+                SongListDifficultyBadge(levelIndex: 1, levelText: "7+", constantText: "7.7"),
+                SongListDifficultyBadge(levelIndex: 2, levelText: "11", constantText: "11.2"),
+                SongListDifficultyBadge(levelIndex: 3, levelText: "13+", constantText: "13.9")
             ]
         )
 
@@ -413,12 +419,29 @@ final class SongListRedesignTests: XCTestCase {
         XCTAssertEqual(
             SongListLogic.maimaiDifficultyBadges(for: normalMai),
             [
-                SongListDifficultyBadge(levelIndex: 0, levelText: "4"),
-                SongListDifficultyBadge(levelIndex: 1, levelText: "7+"),
-                SongListDifficultyBadge(levelIndex: 2, levelText: "11+"),
-                SongListDifficultyBadge(levelIndex: 3, levelText: "13+")
+                SongListDifficultyBadge(levelIndex: 0, levelText: "4", constantText: "4.0"),
+                SongListDifficultyBadge(levelIndex: 1, levelText: "7+", constantText: "7.5"),
+                SongListDifficultyBadge(levelIndex: 2, levelText: "11+", constantText: "11.8"),
+                SongListDifficultyBadge(levelIndex: 3, levelText: "13+", constantText: "13.8")
             ]
         )
+
+        // Missing constant (0) -> nil, and display falls back to the level text
+        let noConst = makeMaiSong(musicId: 102, level: ["4", "7+", "11+", "13+", "14"], constants: [4.0, 7.5, 11.8, 0, 14.5])
+        let noConstBadges = SongListLogic.maimaiDifficultyBadges(for: noConst)
+        XCTAssertEqual(noConstBadges[3].constantText, nil)
+        XCTAssertEqual(noConstBadges[3].displayText(showsConstant: true), "13+")
+        XCTAssertEqual(noConstBadges[3].displayText(showsConstant: false), "13+")
+        XCTAssertEqual(noConstBadges[2].displayText(showsConstant: true), "11.8")
+        XCTAssertEqual(noConstBadges[2].displayText(showsConstant: false), "11+")
+        let shortConst = makeMaiSong(musicId: 103, level: ["4", "7+", "11+", "13+", "14"], constants: [4.0])
+        XCTAssertNil(SongListLogic.maimaiDifficultyBadges(for: shortConst)[2].constantText)
+
+        let noConstChu = makeChuSong(musicId: 11, constants: [3.0, 7.7, 11.2, 0.0, 14.8])
+        let chuBadges = SongListLogic.chunithmDifficultyBadges(for: noConstChu)
+        XCTAssertEqual(chuBadges.first(where: { $0.levelIndex == 3 })?.constantText, nil)
+        XCTAssertEqual(chuBadges.first(where: { $0.levelIndex == 3 })?.displayText(showsConstant: true), "13+")
+        XCTAssertEqual(chuBadges.first(where: { $0.levelIndex == 4 })?.displayText(showsConstant: true), "14.8")
 
         // Duplicate title tags
         let dupTitles: Set<String> = ["Shared Song"]
@@ -596,6 +619,7 @@ final class SongListRedesignTests: XCTestCase {
             SongListRowMetric(text: "BPM 180", isMuted: false)
         )
         opt.sortBy = .release
+        opt.sortOrientation = .ascent
         XCTAssertEqual(
             SongListLogic.rowMetric(
                 option: opt,

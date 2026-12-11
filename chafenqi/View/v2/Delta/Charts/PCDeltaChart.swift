@@ -58,12 +58,6 @@ struct PCDeltaChart: View {
                     .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 3]))
             }
 
-            if let selectedKey {
-                RuleMark(x: .value("选中", selectedKey))
-                    .foregroundStyle(accentColor.opacity(0.42))
-                    .lineStyle(StrokeStyle(lineWidth: 1.5, dash: [3, 3]))
-            }
-
             ForEach(points) { point in
                 let isSelected = selectedSessionID == point.item.id
                 let barColor: AnyShapeStyle = if selectedSessionID == nil {
@@ -89,7 +83,14 @@ struct PCDeltaChart: View {
                     }
                 }
             }
+
+            if let selectedKey {
+                RuleMark(x: .value("选中", selectedKey))
+                    .foregroundStyle(accentColor.opacity(0.42))
+                    .lineStyle(StrokeStyle(lineWidth: 1.5, dash: [3, 3]))
+            }
         }
+        .chartXScale(domain: DeltaChartLogic.xDomain(keys: points.map(\.key)))
         .chartYScale(domain: yDomain)
         .chartYAxis {
             AxisMarks(position: .leading, values: .automatic(desiredCount: 4)) { value in
@@ -115,18 +116,16 @@ struct PCDeltaChart: View {
                 }
             }
         }
-        .chartGesture { proxy in
-            SpatialTapGesture().onEnded { value in
-                let tapped = proxy.value(atX: value.location.x, as: String.self)
-                let map = keyToItem
-                let next = DeltaChartLogic.toggledSelection(
-                    current: selectedKey,
-                    tapped: tapped,
-                    validKeys: Set(map.keys)
-                )
-                selectedSessionID = next.flatMap { map[$0]?.id }
+        .chartOverlay { proxy in
+            DeltaChartScrubOverlay(
+                proxy: proxy,
+                keys: points.map(\.key),
+                currentKey: selectedKey
+            ) { key in
+                selectedSessionID = key.flatMap { keyToItem[$0]?.id }
             }
         }
+        .sensoryFeedback(.selection, trigger: selectedSessionID)
     }
 
     private static func axisKeys(from points: [IndexedPoint]) -> [String] {
@@ -147,5 +146,50 @@ struct PCDeltaChart: View {
             indices.append(points.count - 1)
         }
         return indices.map { points[$0].key }
+    }
+}
+
+/// Tap toggles a day; long-press (0.2s) then drag scrubs across days.
+/// Gesture combination (verified in the simulator): `tap.exclusively(before: scrub)` keeps tap and
+/// long-press-drag working while a vertical swipe still scrolls the page. Every variant that lets
+/// the long-press sequence claim the touch first (scrub alone, `scrub.exclusively(before: tap)`,
+/// `simultaneously`) blocked page scrolling or tap, so do not reorder.
+struct DeltaChartScrubOverlay: View {
+    let proxy: ChartProxy
+    let keys: [String]
+    let currentKey: String?
+    let onSelect: (String?) -> Void
+
+    var body: some View {
+        GeometryReader { geo in
+            let plot = proxy.plotFrame.map { geo[$0] } ?? geo.frame(in: .local)
+            Color.clear
+                .contentShape(.rect)
+                .gesture(gesture(plot: plot))
+        }
+    }
+
+    private func gesture(plot: CGRect) -> some Gesture {
+        let tap = SpatialTapGesture().onEnded { value in
+            let hit = proxy.value(atX: value.location.x - plot.minX, as: String.self)
+            onSelect(DeltaChartLogic.toggledSelection(current: currentKey, tapped: hit, validKeys: Set(keys)))
+        }
+        let scrub = LongPressGesture(minimumDuration: 0.2)
+            .sequenced(before: DragGesture(minimumDistance: 0))
+            .onChanged { value in
+                guard case .second(true, let drag?) = value else { return }
+                let x = drag.location.x - plot.minX
+                let hit = proxy.value(atX: x, as: String.self)
+                if let key = DeltaChartLogic.dragSelection(
+                    tapped: hit,
+                    keys: keys,
+                    locationX: x,
+                    plotMinX: 0,
+                    plotMaxX: plot.width
+                ), key != currentKey {
+                    onSelect(key)
+                }
+            }
+        return tap.exclusively(before: scrub)
     }
 }

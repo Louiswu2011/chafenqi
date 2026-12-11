@@ -30,6 +30,7 @@ struct SongItemView: View {
     private let metric: SongListRowMetric?
     private let gradeBadgeText: String?
     private let isLoved: Bool
+    private let showsConstant: Bool
 
     init(
         user: CFQNUser,
@@ -39,9 +40,11 @@ struct SongItemView: View {
         filterOption: SongListFilterOptions = SongListFilterOptions(),
         bestScoresByDiff: [Int: SongListBestSummary]? = nil,
         isLoved: Bool? = nil,
-        versionTitle: String? = nil
+        versionTitle: String? = nil,
+        showsConstant: Bool = false
     ) {
         self.user = user
+        self.showsConstant = showsConstant
         self.maiSong = maiSong
         self.chuSong = chuSong
 
@@ -332,8 +335,9 @@ struct SongItemView: View {
                 let baseColor = theme.difficultyColor(for: badge.levelIndex)
                 let shape = RoundedRectangle(cornerRadius: 6, style: .continuous)
 
-                Text(badge.levelText)
+                Text(badge.displayText(showsConstant: showsConstant))
                     .font(.caption2.weight(.bold).monospacedDigit())
+                    .contentTransition(.numericText())
                     .foregroundStyle(
                         isHighlighted
                             ? theme.difficultySolidForegroundColor(for: badge.levelIndex)

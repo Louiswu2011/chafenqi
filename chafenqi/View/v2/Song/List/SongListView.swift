@@ -26,6 +26,8 @@ extension SongListSourceSnapshot {
 
 struct SongListView: View {
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @AppStorage("songListShowsConstant") private var showsConstant = false
     @ObservedObject var user: CFQNUser
 
     @State private var showFilterView: Bool = false
@@ -271,7 +273,8 @@ struct SongListView: View {
                     chuSong: entry,
                     filterOption: chuOption,
                     bestScoresByDiff: chuBestMap[entry.musicID] ?? [:],
-                    isLoved: chuFavIds.contains(String(entry.musicID))
+                    isLoved: chuFavIds.contains(String(entry.musicID)),
+                    showsConstant: showsConstant
                 )
             }
         } else {
@@ -283,7 +286,8 @@ struct SongListView: View {
                     filterOption: maiOption,
                     bestScoresByDiff: maiBestMap[entry.musicId] ?? [:],
                     isLoved: maiFavIds.contains(String(entry.musicId)),
-                    versionTitle: maiVersionTitleByIndex[entry.basicInfo.version / 100]
+                    versionTitle: maiVersionTitleByIndex[entry.basicInfo.version / 100],
+                    showsConstant: showsConstant
                 )
             }
         }
@@ -442,6 +446,25 @@ struct SongListView: View {
                 }
                 .buttonStyle(.borderless)
                 .accessibilityAddTraits(playedActive ? [.isSelected] : [])
+
+                Button {
+                    withAnimation(reduceMotion ? nil : .snappy) { showsConstant.toggle() }
+                } label: {
+                    Label("定数", systemImage: "number")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(showsConstant ? primaryFg : Color.primary)
+                        .padding(.horizontal, 11)
+                        .frame(minHeight: 32)
+                        .background(Capsule().fill(showsConstant ? primaryColor : chipBg))
+                        .overlay(
+                            Capsule().strokeBorder(
+                                showsConstant ? Color.clear : chipBorder,
+                                lineWidth: 0.5
+                            )
+                        )
+                }
+                .buttonStyle(.borderless)
+                .accessibilityAddTraits(showsConstant ? [.isSelected] : [])
 
                 Menu {
                     ForEach(availablePresets) { preset in

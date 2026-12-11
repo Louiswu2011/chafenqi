@@ -288,7 +288,9 @@ struct DeltaRedesignTests {
         #expect(noSnapshot.timeRangeText == "19:15 – 20:17")
         #expect(noSnapshot.durationText == "1h 02m")
         #expect(noSnapshot.playCountText == "2 首")
-        #expect(noSnapshot.rowSubtitleText == "2 首 · 1h 02m")
+        #expect(noSnapshot.rowSubtitleText == "1h 02m")
+        #expect(noSnapshot.rowTitleText == noSnapshot.dateText + " " + noSnapshot.weekdayText)
+        #expect(noSnapshot.rowBadgeCountText == "2")
         #expect(noSnapshot.averageScoreText == "99.5000%")
         #expect(noSnapshot.newRecordCount == 1)
         #expect(noSnapshot.estimatedCostText == "¥3")
@@ -1007,6 +1009,35 @@ struct DeltaRedesignTests {
         #expect(DeltaChartLogic.toggledSelection(current: "2026-12-01", tapped: "2026-12-02", validKeys: keys) == "2026-12-02")
         #expect(DeltaChartLogic.toggledSelection(current: "2026-12-01", tapped: "2026-11-30", validKeys: keys) == nil)
         #expect(DeltaChartLogic.toggledSelection(current: "2026-12-01", tapped: nil, validKeys: keys) == nil)
+    }
+
+    @Test func xDomainKeepsOrderAndDedupes() {
+        #expect(DeltaChartLogic.xDomain(keys: ["b", "a", "c"]) == ["b", "a", "c"])
+        #expect(DeltaChartLogic.xDomain(keys: ["b", "a", "b", "c", "a"]) == ["b", "a", "c"])
+        #expect(DeltaChartLogic.xDomain(keys: []) == [])
+    }
+
+    @Test func dragSelectionClampsToEdges() {
+        let keys = ["a", "b", "c"]
+        #expect(DeltaChartLogic.dragSelection(tapped: "b", keys: keys, locationX: 50, plotMinX: 10, plotMaxX: 100) == "b")
+        #expect(DeltaChartLogic.dragSelection(tapped: nil, keys: keys, locationX: 5, plotMinX: 10, plotMaxX: 100) == "a")
+        #expect(DeltaChartLogic.dragSelection(tapped: nil, keys: keys, locationX: 120, plotMinX: 10, plotMaxX: 100) == "c")
+        // tapped is not a valid key and location is inside: no change signal
+        #expect(DeltaChartLogic.dragSelection(tapped: nil, keys: keys, locationX: 50, plotMinX: 10, plotMaxX: 100) == nil)
+        #expect(DeltaChartLogic.dragSelection(tapped: "zzz", keys: keys, locationX: 50, plotMinX: 10, plotMaxX: 100) == nil)
+        #expect(DeltaChartLogic.dragSelection(tapped: "b", keys: [], locationX: 50, plotMinX: 10, plotMaxX: 100) == nil)
+        #expect(DeltaChartLogic.dragSelection(tapped: nil, keys: [], locationX: 5, plotMinX: 10, plotMaxX: 100) == nil)
+    }
+
+    @Test func selectedDayKeyOutsideNewRangeResolvesToNil() throws {
+        let calendar = Self.shanghaiCalendar
+        let sessions = Self.makeMaimai15DaySessions()
+        let oldest = try #require(sessions.first)
+        let recent7 = DeltaChartLogic.filteredSessions(from: sessions, range: .recent7, calendar: calendar)
+        let keys = Set(recent7.map(\.dayKey))
+        #expect(!keys.contains(oldest.dayKey))
+        #expect(DeltaChartLogic.toggledSelection(current: nil, tapped: oldest.dayKey, validKeys: keys) == nil)
+        #expect(DeltaChartLogic.validSelection(current: oldest.id, validIDs: recent7.map(\.id)) == nil)
     }
 
     @Test func validSelectionClearsWhenOutsideNewRange() throws {

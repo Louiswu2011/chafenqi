@@ -77,8 +77,12 @@ struct DeltaYearMonth: Equatable, Hashable, Comparable, Sendable, Identifiable {
 
 /// Normalized single-day attendance session shared across D1, D2, D3, D4, D5, and calendar views.
 extension DeltaSessionItem {
-    /// Row subtitle in the month list: play count and duration only.
-    var rowSubtitleText: String { "\(playCountText) · \(durationText)" }
+    /// Row title in the month list, e.g. "12月4日 周四".
+    var rowTitleText: String { "\(dateText) \(weekdayText)" }
+    /// Row subtitle in the month list: duration only (play count lives in the leading badge).
+    var rowSubtitleText: String { durationText }
+    /// Large number in the leading badge.
+    var rowBadgeCountText: String { "\(playCount)" }
 }
 
 struct DeltaSessionItem: Identifiable, Equatable {
@@ -680,6 +684,29 @@ enum DeltaChartLogic {
     static func toggledSelection(current: String?, tapped: String?, validKeys: Set<String>) -> String? {
         guard let tapped, validKeys.contains(tapped) else { return nil }
         return current == tapped ? nil : tapped
+    }
+
+    /// Explicit categorical x domain: keeps first-seen order and drops duplicates, so a selection
+    /// rule mark can never reorder the bars.
+    static func xDomain(keys: [String]) -> [String] {
+        var seen = Set<String>()
+        return keys.filter { seen.insert($0).inserted }
+    }
+
+    /// Drag-scrub selection: a valid hit wins; beyond the plot edges it clamps to the first/last key;
+    /// otherwise nothing changes. Never clears the selection.
+    static func dragSelection(
+        tapped: String?,
+        keys: [String],
+        locationX: CGFloat,
+        plotMinX: CGFloat,
+        plotMaxX: CGFloat
+    ) -> String? {
+        guard !keys.isEmpty else { return nil }
+        if let tapped, keys.contains(tapped) { return tapped }
+        if locationX < plotMinX { return keys.first }
+        if locationX > plotMaxX { return keys.last }
+        return nil
     }
 
     /// Pill label for the custom range, e.g. `11/2–12/4` or `2025/11/2–2026/1/4` across years.

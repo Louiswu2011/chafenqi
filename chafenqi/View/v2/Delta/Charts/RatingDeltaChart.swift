@@ -50,12 +50,6 @@ struct RatingDeltaChart: View {
         let yDomain = DeltaChartLogic.ratingYDomain(for: series, isMaimai: isMaimai)
 
         Chart {
-            if let selectedKey {
-                RuleMark(x: .value("选中", selectedKey))
-                    .foregroundStyle(accentColor.opacity(0.42))
-                    .lineStyle(StrokeStyle(lineWidth: 1.5, dash: [3, 3]))
-            }
-
             if points.count >= 2 {
                 ForEach(points) { point in
                     AreaMark(
@@ -109,7 +103,14 @@ struct RatingDeltaChart: View {
                     .foregroundStyle(accentColor)
                 }
             }
+
+            if let selectedKey {
+                RuleMark(x: .value("选中", selectedKey))
+                    .foregroundStyle(accentColor.opacity(0.42))
+                    .lineStyle(StrokeStyle(lineWidth: 1.5, dash: [3, 3]))
+            }
         }
+        .chartXScale(domain: DeltaChartLogic.xDomain(keys: points.map(\.key)))
         .chartYScale(domain: yDomain)
         .chartYAxis {
             AxisMarks(position: .leading, values: .automatic(desiredCount: 4)) { value in
@@ -135,18 +136,16 @@ struct RatingDeltaChart: View {
                 }
             }
         }
-        .chartGesture { proxy in
-            SpatialTapGesture().onEnded { value in
-                let tapped = proxy.value(atX: value.location.x, as: String.self)
-                let current = indexedPoints
-                let next = DeltaChartLogic.toggledSelection(
-                    current: selectedKey,
-                    tapped: tapped,
-                    validKeys: Set(current.map(\.key))
-                )
-                selectedSessionID = next.flatMap { key in current.first(where: { $0.key == key })?.item.id }
+        .chartOverlay { proxy in
+            DeltaChartScrubOverlay(
+                proxy: proxy,
+                keys: points.map(\.key),
+                currentKey: selectedKey
+            ) { key in
+                selectedSessionID = key.flatMap { key in points.first(where: { $0.key == key })?.item.id }
             }
         }
+        .sensoryFeedback(.selection, trigger: selectedSessionID)
     }
 
     private static func axisIndices(count: Int) -> [Int] {
