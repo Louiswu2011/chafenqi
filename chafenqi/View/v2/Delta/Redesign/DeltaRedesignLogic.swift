@@ -77,8 +77,12 @@ struct DeltaYearMonth: Equatable, Hashable, Comparable, Sendable, Identifiable {
 
 /// Normalized single-day attendance session shared across D1, D2, D3, D4, D5, and calendar views.
 extension DeltaSessionItem {
-    /// Row subtitle in the month list: play count and duration only.
-    var rowSubtitleText: String { "\(playCountText) · \(durationText)" }
+    /// Row title in the month list, e.g. "12月4日 周四".
+    var rowTitleText: String { "\(dateText) \(weekdayText)" }
+    /// Row subtitle in the month list: duration only (play count lives in the leading badge).
+    var rowSubtitleText: String { durationText }
+    /// Large number in the leading badge.
+    var rowBadgeCountText: String { "\(playCount)" }
 }
 
 struct DeltaSessionItem: Identifiable, Equatable {
