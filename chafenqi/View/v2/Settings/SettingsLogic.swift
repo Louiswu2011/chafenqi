@@ -7,6 +7,13 @@ import Foundation
 
 /// Pure helpers behind the settings pages, kept free of UI so they can be unit tested.
 enum SettingsLogic {
+    // MARK: App update
+
+    static func shouldPromptAppUpdate(autoCheck: Bool, installed: Int?, latest: Int?, dismissed: Bool) -> Bool {
+        guard autoCheck, !dismissed, let installed, let latest else { return false }
+        return latest > installed
+    }
+
     // MARK: Membership
 
     enum MembershipState: Equatable {

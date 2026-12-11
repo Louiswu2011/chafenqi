@@ -11,6 +11,22 @@ final class SettingsRedesignTests: XCTestCase {
     // 2026-01-05 08:09:00 UTC
     private let sample: TimeInterval = 1_767_600_540
 
+    // MARK: - App update prompt
+
+    func testShouldPromptAppUpdate() {
+        XCTAssertFalse(SettingsLogic.shouldPromptAppUpdate(autoCheck: false, installed: 100, latest: 101, dismissed: false))
+        XCTAssertTrue(SettingsLogic.shouldPromptAppUpdate(autoCheck: true, installed: 100, latest: 101, dismissed: false))
+        XCTAssertFalse(SettingsLogic.shouldPromptAppUpdate(autoCheck: true, installed: 100, latest: 100, dismissed: false))
+        XCTAssertFalse(SettingsLogic.shouldPromptAppUpdate(autoCheck: true, installed: 100, latest: 101, dismissed: true))
+        XCTAssertFalse(SettingsLogic.shouldPromptAppUpdate(autoCheck: true, installed: 100, latest: nil, dismissed: false))
+    }
+
+    @MainActor
+    func testAutoCheckAppUpdateDefaultsToOn() {
+        UserDefaults.standard.removeObject(forKey: "settingsAutoCheckAppUpdate")
+        XCTAssertTrue(CFQNUser().shouldAutoCheckAppUpdate)
+    }
+
     // MARK: - Membership
 
     func testMembershipActiveShowsExpiry() {

@@ -365,9 +365,13 @@ struct HomeView: View {
     }
 
     func checkVersion() async {
-        guard let installedBuild = CFQServer.Stats.installedIOSBuild,
+        guard user.shouldAutoCheckAppUpdate, !dismissed,
+              let installedBuild = CFQServer.Stats.installedIOSBuild,
               let latestBuild = await CFQServer.Stats.latestIOSBuild(),
-              !Task.isCancelled, latestBuild > installedBuild, !dismissed else { return }
+              !Task.isCancelled,
+              SettingsLogic.shouldPromptAppUpdate(
+                  autoCheck: user.shouldAutoCheckAppUpdate, installed: installedBuild,
+                  latest: latestBuild, dismissed: dismissed) else { return }
         let updateAlert = Alert(
             title: Text("发现新版本"),
             message: Text("当前版本为：Build \(installedBuild)\n最新版本为：Build \(latestBuild)\n是否前往更新？"),
