@@ -140,8 +140,8 @@ struct TeamLobbyView: View {
                 .accessibilityLabel("团队代码")
                 .teamDebugID("team.codeField")
                 .onSubmit { if !team.teamLoadFailed { search() } }
-                .onChange(of: code) { _, newValue in
-                    let cleaned = sanitizeTeamCode(newValue)
+                .onChange(of: code) { oldValue, newValue in
+                    let cleaned = nextTeamCode(old: oldValue, new: newValue, hasError: codeMessage != nil)
                     if cleaned != newValue { code = cleaned }
                     codeMessage = nil
                 }

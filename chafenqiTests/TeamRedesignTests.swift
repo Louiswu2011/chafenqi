@@ -486,6 +486,17 @@ struct TeamCodeTests {
     func sanitize(input: String, expected: String) {
         #expect(sanitizeTeamCode(input) == expected)
     }
+
+    @Test(arguments: [
+        ("ABCD1234", "ABCD123", true, ""),
+        ("ABCD1234", "ABCD123", false, "ABCD123"),
+        ("ABC", "ABCDEFGH", true, "ABCDEFGH"),
+        ("ABC", "ab-cd", true, "ABCD"),
+        ("ABC", "ab-c1", false, "ABC1"),
+    ])
+    func nextCode(old: String, new: String, hasError: Bool, expected: String) {
+        #expect(nextTeamCode(old: old, new: new, hasError: hasError) == expected)
+    }
 }
 
 // MARK: - 11. validation

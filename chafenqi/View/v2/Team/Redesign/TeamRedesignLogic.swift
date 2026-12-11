@@ -428,6 +428,13 @@ func sanitizeTeamCode(_ input: String) -> String {
     }.prefix(8).map(Character.init))
 }
 
+/// Next code field value after an edit. While an error is shown, deleting a character clears the whole
+/// field (so the user can retype); pasting or typing a longer value is kept.
+func nextTeamCode(old: String, new: String, hasError: Bool) -> String {
+    if hasError && new.count < old.count { return "" }
+    return sanitizeTeamCode(new)
+}
+
 // MARK: - Form validation (T3 / T9 / T10 / T2)
 
 enum TeamFormValidation {
