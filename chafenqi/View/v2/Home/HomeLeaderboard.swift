@@ -109,8 +109,6 @@ private struct HomeLeaderboardGridCard: View {
             VStack(spacing: 0) {
                 HStack(spacing: 0) {
                     HomeLeaderboardQuadrant(user: user, onGoToUpdater: onGoToUpdater, item: items[0])
-                    Color(.separator)
-                        .frame(width: 0.5)
                     HomeLeaderboardQuadrant(user: user, onGoToUpdater: onGoToUpdater, item: items[1])
                 }
                 .fixedSize(horizontal: false, vertical: true)
@@ -120,8 +118,6 @@ private struct HomeLeaderboardGridCard: View {
 
                 HStack(spacing: 0) {
                     HomeLeaderboardQuadrant(user: user, onGoToUpdater: onGoToUpdater, item: items[2])
-                    Color(.separator)
-                        .frame(width: 0.5)
                     HomeLeaderboardQuadrant(user: user, onGoToUpdater: onGoToUpdater, item: items[3])
                 }
                 .fixedSize(horizontal: false, vertical: true)
@@ -185,7 +181,6 @@ private struct HomeLeaderboardSkeletonCard: View {
         VStack(spacing: 0) {
             HStack(spacing: 0) {
                 skeletonCell
-                Color(.separator).frame(width: 0.5)
                 skeletonCell
             }
             .fixedSize(horizontal: false, vertical: true)
@@ -194,7 +189,6 @@ private struct HomeLeaderboardSkeletonCard: View {
 
             HStack(spacing: 0) {
                 skeletonCell
-                Color(.separator).frame(width: 0.5)
                 skeletonCell
             }
             .fixedSize(horizontal: false, vertical: true)

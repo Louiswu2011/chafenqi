@@ -696,6 +696,17 @@ struct HomeRatingSpectrumItem: Identifiable, Equatable, Hashable {
 }
 
 enum HomeRatingSpectrumLogic {
+    /// 每组最后一首（rank 最大）的 Rating 作为「地板」；没有该组时为 nil。
+    static func floorLabels(items: [HomeRatingSpectrumItem]) -> (old: String?, new: String?) {
+        func floor(_ slice: HomeRatingSlice) -> HomeRatingSpectrumItem? {
+            items.filter { $0.slice == slice }.max { $0.rank < $1.rank }
+        }
+        return (
+            old: floor(.old).map { "旧曲地板 \($0.ratingText)" },
+            new: floor(.new).map { "新曲地板 \($0.ratingText)" }
+        )
+    }
+
     static let minBarRatio: Double = 0.28
     static let maxBarRatio: Double = 0.94
     static let uniformBarRatio: Double = 0.65
@@ -933,7 +944,7 @@ enum HomeDeltaCardLogic {
             return HomeDeltaDayItem(
                 id: record.date,
                 dateText: formatDateMonthDay(record.date, calendar: calendar),
-                shortDayText: formatShortDay(record.date, calendar: calendar),
+                shortDayText: formatMonthSlashDay(record.date, calendar: calendar),
                 deltaText: delta.text,
                 deltaTrend: delta.trend,
                 playCount: playCount,
@@ -970,7 +981,7 @@ enum HomeDeltaCardLogic {
             return HomeDeltaDayItem(
                 id: record.date,
                 dateText: formatDateMonthDay(record.date, calendar: calendar),
-                shortDayText: formatShortDay(record.date, calendar: calendar),
+                shortDayText: formatMonthSlashDay(record.date, calendar: calendar),
                 deltaText: delta.text,
                 deltaTrend: delta.trend,
                 playCount: playCount,
@@ -991,6 +1002,12 @@ enum HomeDeltaCardLogic {
         let month = calendar.component(.month, from: date)
         let day = calendar.component(.day, from: date)
         return "\(month)月\(day)日"
+    }
+
+    static func formatMonthSlashDay(_ date: Date, calendar: Calendar = .current) -> String {
+        let month = calendar.component(.month, from: date)
+        let day = calendar.component(.day, from: date)
+        return "\(month)/\(day)"
     }
 
     static func formatShortDay(_ date: Date, calendar: Calendar = .current) -> String {

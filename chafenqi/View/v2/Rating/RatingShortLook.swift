@@ -84,10 +84,11 @@ struct RatingShortLook: View {
                 .sensoryFeedback(.selection, trigger: clampedIndex)
                 .animation(reduceMotion ? nil : .snappy(duration: 0.14), value: clampedIndex)
 
+                let floors = HomeRatingSpectrumLogic.floorLabels(items: items)
                 HStack {
-                    Text(leftAxisLabel(oldCount: oldCount))
+                    if let old = floors.old { Text(old) }
                     Spacer()
-                    Text(rightAxisLabel(oldCount: oldCount, newCount: newCount))
+                    if let new = floors.new { Text(new) }
                 }
                 .font(.caption2.monospacedDigit())
                 .foregroundStyle(.tertiary)
@@ -118,20 +119,6 @@ struct RatingShortLook: View {
                 selectedIndex = 0
             }
         }
-    }
-
-    private func leftAxisLabel(oldCount: Int) -> String {
-        if oldCount > 0 {
-            return isMaimai ? "旧曲 B35 #1" : "Best 30 #1"
-        }
-        return isMaimai ? "新曲 B15 #1" : "New 20 #1"
-    }
-
-    private func rightAxisLabel(oldCount: Int, newCount: Int) -> String {
-        if newCount > 0 {
-            return isMaimai ? "新曲 B15 #\(newCount)" : "New 20 #\(newCount)"
-        }
-        return isMaimai ? "旧曲 B35 #\(oldCount)" : "Best 30 #\(oldCount)"
     }
 }
 
@@ -324,9 +311,10 @@ private struct RatingFocusedSongRow: View {
                         .fixedSize()
                         .layoutPriority(1)
 
-                    Text("Rating")
+                    Text("R")
                         .font(.caption2)
                         .foregroundStyle(.secondary)
+                        .accessibilityLabel("Rating")
 
                     Text(item.ratingText)
                         .font(.caption.weight(.medium).monospacedDigit())

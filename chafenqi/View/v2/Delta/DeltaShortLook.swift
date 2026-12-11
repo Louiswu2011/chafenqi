@@ -60,7 +60,6 @@ struct DeltaShortLook: View {
                 items: items,
                 selectedIndex: currentIdx,
                 maxPlayCount: maxPlayCount,
-                selectedSummary: "\(selected.dateText) · \(selected.playCountText)",
                 accentColor: theme.primaryColor(for: colorScheme),
                 onSelectIndex: { index in
                     didInitializeSelection = true
@@ -228,23 +227,14 @@ private struct DeltaTrendBarSection: View {
     let items: [HomeDeltaDayItem]
     let selectedIndex: Int
     let maxPlayCount: Int
-    let selectedSummary: String
     let accentColor: Color
     let onSelectIndex: (Int) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text("近 7 次出勤")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.secondary)
-
-                Spacer(minLength: 8)
-
-                Text(selectedSummary)
-                    .font(.caption.monospacedDigit())
-                    .foregroundStyle(.secondary)
-            }
+            Text("近 7 次出勤")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.secondary)
 
             HStack(alignment: .bottom, spacing: 8) {
                 ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
@@ -288,7 +278,7 @@ private struct DeltaTrendBarSection: View {
                 HomeDeltaDayItem(
                     id: Date(),
                     dateText: "12月4日",
-                    shortDayText: "4日",
+                    shortDayText: "12/4",
                     deltaText: "+18",
                     deltaTrend: .up,
                     playCount: 18,
