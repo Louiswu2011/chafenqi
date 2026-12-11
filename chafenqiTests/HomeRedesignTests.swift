@@ -721,6 +721,19 @@ struct HomeRedesignTests {
         #expect(labels.new == "新曲地板 298")
     }
 
+    @Test func floorLabelsUsesHighestRankEvenWhenNotLast() {
+        let items = [
+            Self.makeSpectrumItem(slice: .old, rank: 1, ratingText: "330"),
+            Self.makeSpectrumItem(slice: .old, rank: 3, ratingText: "301"),
+            Self.makeSpectrumItem(slice: .old, rank: 2, ratingText: "312"),
+            Self.makeSpectrumItem(slice: .new, rank: 2, ratingText: "299"),
+            Self.makeSpectrumItem(slice: .new, rank: 1, ratingText: "320"),
+        ]
+        let labels = HomeRatingSpectrumLogic.floorLabels(items: items)
+        #expect(labels.old == "旧曲地板 301")
+        #expect(labels.new == "新曲地板 299")
+    }
+
     @Test func floorLabelsOnlyOld() {
         let labels = HomeRatingSpectrumLogic.floorLabels(items: [Self.makeSpectrumItem(slice: .old, rank: 1, ratingText: "300")])
         #expect(labels.old == "旧曲地板 300")

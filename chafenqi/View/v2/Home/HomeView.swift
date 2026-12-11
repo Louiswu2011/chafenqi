@@ -53,7 +53,6 @@ struct HomeView: View {
         activeRefresh?.showsProgress == true
     }
 
-
     /// iOS 26 would wrap the item in a system glass background and clamp its width, which clips the game name;
     /// the custom capsule below already provides the background, so the shared one is hidden there.
     @ToolbarContentBuilder
@@ -383,7 +382,8 @@ struct HomeView: View {
     }
 
     func checkVersion() async {
-        guard user.shouldAutoCheckAppUpdate, !dismissed,
+        // Checked before the request so that turning the switch off sends nothing.
+        guard user.shouldAutoCheckAppUpdate,
               let installedBuild = CFQServer.Stats.installedIOSBuild,
               let latestBuild = await CFQServer.Stats.latestIOSBuild(),
               !Task.isCancelled,
