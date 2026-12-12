@@ -4,9 +4,9 @@
 用Swift实现的轻量级查分器，支持iOS14及以上。
 
 <p>
-<img src="https://raw.githubusercontent.com/Louiswu2011/chafenqi/main/Screenshot/newHome.PNG" width="230">
-<img src="https://raw.githubusercontent.com/Louiswu2011/chafenqi/main/Screenshot/ratingDetail.PNG" width="230">
-<img src="https://raw.githubusercontent.com/Louiswu2011/chafenqi/main/Screenshot/newRecent.PNG" width="230">
+<img src="Screenshot/ios-home.png" width="230" alt="舞萌 DX 主页">
+<img src="Screenshot/ios-rating.png" width="230" alt="Rating 分析">
+<img src="Screenshot/ios-recent.png" width="230" alt="最近动态">
   </p>
 
 ## 主要功能
