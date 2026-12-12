@@ -2,142 +2,219 @@
 //  HomeLeaderboard.swift
 //  chafenqi
 //
-//  Created by 刘易斯 on 2024/06/29.
+//  2x2 national leaderboard overview section (H7) with parallel fetching.
 //
 
-import Foundation
 import SwiftUI
 
 struct HomeLeaderboard: View {
     @ObservedObject var user: CFQNUser
-    
-    @State private var doneLoadingMaimai = false
-    @State private var doneLoadingChunithm = false
-    
-    @State private var rating = ""
-    @State private var totalScore = ""
-    @State private var totalPlayed = ""
-    @State private var first = ""
-    
-    @State private var ratingRank = ""
-    @State private var totalScoreRank = ""
-    @State private var totalPlayedRank = ""
-    @State private var firstRank = ""
-    
-    var body: some View {
-        VStack {
-            HStack {
-                Text("排行榜")
-                    .font(.system(size: 20))
-                    .bold()
-                Spacer()
-                
-                NavigationLink {
-                    if (user.isPremium) {
-                        LeaderboardView(user: user)
-                    } else {
-                        NotPremiumView()
-                    }
-                } label: {
-                    Text("显示全部")
-                        .font(.system(size: 18))
-                }
-                #if DEBUG
-                .accessibilityIdentifier("home.leaderboard")
-                #endif
-            }
-            .padding(.bottom, 5)
-            
-            HStack {
-                if (user.currentMode == 0 && doneLoadingChunithm) || (user.currentMode == 1 && doneLoadingMaimai) {
-                    VStack(alignment: .leading) {
-                        Text(ratingRank)
-                            .font(.system(size: 17))
-                            .bold()
-                        Text(rating)
-                            .font(.system(size: 15))
-                        Text("Rating")
-                            .font(.caption)
-                    }
-                    Spacer()
-                    VStack(alignment: .leading) {
-                        Text(totalScoreRank)
-                            .font(.system(size: 17))
-                            .bold()
-                        Text(totalScore)
-                            .font(.system(size: 15))
-                        Text("总分")
-                            .font(.caption)
-                    }
-                    Spacer()
-                    VStack(alignment: .trailing) {
-                        Text(totalPlayedRank)
-                            .font(.system(size: 17))
-                            .bold()
-                        Text(totalPlayed)
-                            .font(.system(size: 15))
-                        Text("游玩曲目数")
-                            .font(.caption)
-                    }
-                    VStack(alignment: .trailing) {
-                        Text(firstRank)
-                            .font(.system(size: 17))
-                            .bold()
-                        Text(first)
-                            .font(.system(size: 15))
-                        Text("榜一取得数")
-                            .font(.caption)
-                    }
-                } else {
-                    ProgressView()
-                }
-            }
-        }
-        .padding(.horizontal)
-        .padding(.bottom)
-        .task {
-            await loadVar()
-        }
-        .id(user.currentMode)
+    var onSwitchTab: ((RootTab) -> Void)? = nil
+
+    @State private var isLoading = false
+
+    private var goToUpdater: (() -> Void)? {
+        onSwitchTab.map { callback in { callback(.updater) } }
     }
-    
-    func loadVar() async {
-        if user.currentMode == 0 {
-            // Chunithm
-            if !doneLoadingChunithm {
-                user.chunithm.custom.ratingRank = await CFQUserServer.fetchLeaderboardRank(authToken: user.jwtToken, type: ChunithmRatingRank.self) ?? ChunithmRatingRank()
-                user.chunithm.custom.totalPlayedRank = await CFQUserServer.fetchLeaderboardRank(authToken: user.jwtToken, type: ChunithmTotalPlayedRank.self) ?? ChunithmTotalPlayedRank()
-                user.chunithm.custom.totalScoreRank = await CFQUserServer.fetchLeaderboardRank(authToken: user.jwtToken, type: ChunithmTotalScoreRank.self) ?? ChunithmTotalScoreRank()
-                user.chunithm.custom.firstRank = await CFQUserServer.fetchLeaderboardRank(authToken: user.jwtToken, type: ChunithmFirstRank.self) ?? ChunithmFirstRank()
-                guard !Task.isCancelled else { return }
-                doneLoadingChunithm = true
-            }
-            self.ratingRank = "#\(user.chunithm.custom.ratingRank.rank)"
-            self.totalPlayedRank = "#\(user.chunithm.custom.totalPlayedRank.rank)"
-            self.totalScoreRank = "#\(user.chunithm.custom.totalScoreRank.rank)"
-            self.firstRank = "#\(user.chunithm.custom.firstRank.rank)"
-            self.rating = String(format: "%.2f", user.chunithm.custom.ratingRank.rating)
-            self.totalPlayed = "\(user.chunithm.custom.totalPlayedRank.totalPlayed)"
-            self.totalScore = "\(user.chunithm.custom.totalScoreRank.totalScore)"
-            self.first = "\(user.chunithm.custom.firstRank.firstCount)"
-        } else if user.currentMode == 1 {
-            // Maimai
-            if !doneLoadingMaimai {
-                user.maimai.custom.ratingRank = await CFQUserServer.fetchLeaderboardRank(authToken: user.jwtToken, type: MaimaiRatingRank.self) ?? MaimaiRatingRank()
-                user.maimai.custom.totalPlayedRank = await CFQUserServer.fetchLeaderboardRank(authToken: user.jwtToken, type: MaimaiTotalPlayedRank.self) ?? MaimaiTotalPlayedRank()
-                user.maimai.custom.totalScoreRank = await CFQUserServer.fetchLeaderboardRank(authToken: user.jwtToken, type: MaimaiTotalScoreRank.self) ?? MaimaiTotalScoreRank()
-                user.maimai.custom.firstRank = await CFQUserServer.fetchLeaderboardRank(authToken: user.jwtToken, type: MaimaiFirstRank.self) ?? MaimaiFirstRank()
-                guard !Task.isCancelled else { return }
-                doneLoadingMaimai = true
-            }
-            self.ratingRank = "#\(user.maimai.custom.ratingRank.rank)"
-            self.totalPlayedRank = "#\(user.maimai.custom.totalPlayedRank.rank)"
-            self.totalScoreRank = "#\(user.maimai.custom.totalScoreRank.rank)"
-            self.firstRank = "#\(user.maimai.custom.firstRank.rank)"
-            self.rating = "\(user.maimai.custom.ratingRank.rating)"
-            self.totalPlayed = "\(user.maimai.custom.totalPlayedRank.totalPlayed)"
-            self.totalScore = String(format: "%.4f", user.maimai.custom.totalScoreRank.totalAchievements) + "%"
-            self.first = "\(user.maimai.custom.firstRank.firstCount)"
+
+    private var isMaimai: Bool {
+        user.currentMode == 1
+    }
+
+    private var items: [HomeLeaderboardItem] {
+        if isMaimai {
+            return HomeLeaderboardCardLogic.maimaiItems(
+                ratingRank: user.maimai.custom.ratingRank,
+                totalScoreRank: user.maimai.custom.totalScoreRank,
+                totalPlayedRank: user.maimai.custom.totalPlayedRank,
+                firstRank: user.maimai.custom.firstRank
+            )
+        } else {
+            return HomeLeaderboardCardLogic.chunithmItems(
+                ratingRank: user.chunithm.custom.ratingRank,
+                totalScoreRank: user.chunithm.custom.totalScoreRank,
+                totalPlayedRank: user.chunithm.custom.totalPlayedRank,
+                firstRank: user.chunithm.custom.firstRank
+            )
         }
+    }
+
+    private var taskKey: String {
+        "\(user.sessionID.uuidString)-\(user.currentMode)-\(user.isPremium)"
+    }
+
+    var body: some View {
+        let currentItems = items
+
+        VStack(alignment: .leading, spacing: 0) {
+            if !user.isPremium {
+                HomeSectionHeader(
+                    title: "排行榜",
+                    isMaimai: isMaimai
+                )
+                HomeProLockCard(
+                    title: "国服排名速览",
+                    subtitle: "会员可查看国服实时排名",
+                    isMaimai: isMaimai
+                ) {
+                    NotPremiumView(user: user)
+                }
+            } else {
+                HomeSectionHeader(title: "排行榜", isMaimai: isMaimai) {
+                    LeaderboardView(user: user, onGoToUpdater: goToUpdater)
+                }
+
+                if isLoading && currentItems.allSatisfy({ !$0.hasEntry }) {
+                    HomeLeaderboardSkeletonCard()
+                } else {
+                    HomeLeaderboardGridCard(user: user, items: currentItems, onGoToUpdater: goToUpdater)
+                }
+            }
+        }
+        #if DEBUG
+        .accessibilityIdentifier("home.leaderboard")
+        #endif
+        .task(id: taskKey) {
+            await loadRanksIfNeeded()
+        }
+    }
+
+    private func loadRanksIfNeeded() async {
+        guard user.didLogin, user.isPremium, !user.jwtToken.isEmpty else {
+            isLoading = false
+            return
+        }
+
+        let mode = user.currentMode
+        let session = user.sessionID
+        isLoading = true
+
+        defer {
+            if !Task.isCancelled, user.sessionID == session, user.currentMode == mode {
+                isLoading = false
+            }
+        }
+
+        await GlobalLeaderboardRankRefresher.refresh(user: user)
+    }
+}
+
+private struct HomeLeaderboardGridCard: View {
+    @ObservedObject var user: CFQNUser
+    let items: [HomeLeaderboardItem]
+    var onGoToUpdater: (() -> Void)? = nil
+
+    var body: some View {
+        if items.count >= 4 {
+            VStack(spacing: 0) {
+                HStack(spacing: 0) {
+                    HomeLeaderboardQuadrant(user: user, onGoToUpdater: onGoToUpdater, item: items[0])
+                    HomeLeaderboardQuadrant(user: user, onGoToUpdater: onGoToUpdater, item: items[1])
+                }
+                .fixedSize(horizontal: false, vertical: true)
+
+                Color(.separator)
+                    .frame(height: 0.5)
+
+                HStack(spacing: 0) {
+                    HomeLeaderboardQuadrant(user: user, onGoToUpdater: onGoToUpdater, item: items[2])
+                    HomeLeaderboardQuadrant(user: user, onGoToUpdater: onGoToUpdater, item: items[3])
+                }
+                .fixedSize(horizontal: false, vertical: true)
+            }
+            .background(
+                Color(.secondarySystemGroupedBackground),
+                in: .rect(cornerRadius: 20, style: .continuous)
+            )
+        }
+    }
+}
+
+private struct HomeLeaderboardQuadrant: View {
+    @ObservedObject var user: CFQNUser
+    var onGoToUpdater: (() -> Void)? = nil
+    let item: HomeLeaderboardItem
+
+    var body: some View {
+        NavigationLink {
+            LeaderboardView(user: user, initialTab: item.initialTab, onGoToUpdater: onGoToUpdater)
+        } label: {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 4) {
+                    Text(item.title)
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+
+                    Spacer(minLength: 4)
+
+                    Image(systemName: "chevron.right")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(.tertiary)
+                }
+
+                Text(item.rankText)
+                    .font(.system(size: 24, weight: .bold, design: .rounded).monospacedDigit())
+                    .foregroundStyle(.primary)
+                    .contentTransition(.numericText())
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+
+                Text(item.valueText)
+                    .font(.caption.monospacedDigit())
+                    .foregroundStyle(.secondary)
+                    .contentTransition(.numericText())
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 13)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+private struct HomeLeaderboardSkeletonCard: View {
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 0) {
+                skeletonCell
+                skeletonCell
+            }
+            .fixedSize(horizontal: false, vertical: true)
+
+            Color(.separator).frame(height: 0.5)
+
+            HStack(spacing: 0) {
+                skeletonCell
+                skeletonCell
+            }
+            .fixedSize(horizontal: false, vertical: true)
+        }
+        .background(
+            Color(.secondarySystemGroupedBackground),
+            in: .rect(cornerRadius: 20, style: .continuous)
+        )
+    }
+
+    private var skeletonCell: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HomeShimmerBlock(width: 72, height: 12, cornerRadius: 6)
+            HomeShimmerBlock(width: 64, height: 24, cornerRadius: 8)
+            HomeShimmerBlock(width: 84, height: 12, cornerRadius: 6)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 13)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+#Preview {
+    NavigationStack {
+        HomeLeaderboard(user: CFQNUser())
+            .padding()
+            .background(Color(.systemGroupedBackground))
     }
 }

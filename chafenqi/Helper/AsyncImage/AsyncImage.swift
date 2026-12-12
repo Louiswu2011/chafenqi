@@ -13,14 +13,16 @@ struct AsyncImage<Placeholder: View>: View {
         private let placeholder: Placeholder
         private let image: (UIImage) -> Image
         
+        /// `maxPixelSize` downsamples list thumbnails; leave nil for full-size images.
         init(
             url: URL,
+            maxPixelSize: Int? = nil,
             @ViewBuilder placeholder: () -> Placeholder,
             @ViewBuilder image: @escaping (UIImage) -> Image = Image.init(uiImage:)
         ) {
             self.placeholder = placeholder()
             self.image = image
-            _loader = StateObject(wrappedValue: ImageLoader(url: url))
+            _loader = StateObject(wrappedValue: ImageLoader(url: url, maxPixelSize: maxPixelSize))
         }
         
         var body: some View {
@@ -30,12 +32,28 @@ struct AsyncImage<Placeholder: View>: View {
         
         private var content: some View {
             Group {
-                if loader.image != nil {
-                    image(loader.image!)
+                if let loaded = loader.image {
+                    image(loaded)
+                } else if loader.failed {
+                    ImageFailurePlaceholder()
                 } else {
                     placeholder
                         .padding()
                 }
             }
         }
+}
+
+/// Static placeholder shown when an image could not be loaded.
+struct ImageFailurePlaceholder: View {
+    var body: some View {
+        Rectangle()
+            .fill(Color(.tertiarySystemFill))
+            .overlay {
+                Image(systemName: "photo")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+            .accessibilityHidden(true)
+    }
 }

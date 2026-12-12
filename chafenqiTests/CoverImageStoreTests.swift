@@ -170,3 +170,77 @@ struct CoverImageStoreTests {
         #expect(try Data(contentsOf: cache.fileURL(for: url, category: .covers)) == newPNG)
     }
 }
+
+// MARK: - Batch 7 (X1 / RP6)
+
+struct CoverThumbnailTests {
+    private let url = URL(string: "https://example.com/cover/thumb.png")!
+
+    private func pixelSize(_ image: UIImage) -> CGSize {
+        CGSize(width: image.size.width * image.scale, height: image.size.height * image.scale)
+    }
+
+    @Test func downsampleNeverExceedsTargetPixels() throws {
+        let png = ImageCacheFixture.png(width: 600, height: 400)
+        let thumb = try #require(CoverImageStore.downsample(data: png, maxPixelSize: 80))
+        let size = pixelSize(thumb)
+        #expect(max(size.width, size.height) <= 80)
+        #expect(max(size.width, size.height) > 40)
+        #expect(CoverImageStore.downsample(data: Data([1, 2, 3]), maxPixelSize: 80) == nil)
+    }
+
+    @Test func thumbnailIsDownsampledCachedAndKeepsDiskCopyIntact() async throws {
+        let fixture = try ImageCacheFixture()
+        let cache = BinaryImageCache(directory: fixture.cacheDirectory)
+        let counter = ImageDownloadCounter()
+        let png = ImageCacheFixture.png(width: 500, height: 500)
+        let store = CoverImageStore(cache: cache) { _ in
+            _ = await counter.record()
+            return png
+        }
+        #expect(store.cachedThumbnail(for: url, maxPixelSize: 90) == nil)
+        let thumb = try #require(await store.thumbnail(for: url, maxPixelSize: 90))
+        #expect(max(pixelSize(thumb).width, pixelSize(thumb).height) <= 90)
+        #expect(store.cachedThumbnail(for: url, maxPixelSize: 90) != nil)
+        // The full image on disk is unchanged, and a second size reuses it without downloading.
+        #expect(try Data(contentsOf: cache.fileURL(for: url, category: .covers)) == png)
+        let bigger = try #require(await store.thumbnail(for: url, maxPixelSize: 200))
+        #expect(max(pixelSize(bigger).width, pixelSize(bigger).height) <= 200)
+        #expect(await counter.count == 1)
+    }
+
+    @Test func thumbnailOfFailedDownloadIsNil() async throws {
+        let fixture = try ImageCacheFixture()
+        let store = CoverImageStore(cache: BinaryImageCache(directory: fixture.cacheDirectory)) { _ in
+            throw URLError(.notConnectedToInternet)
+        }
+        #expect(await store.thumbnail(for: url, maxPixelSize: 80) == nil)
+    }
+
+    @MainActor
+    @Test func loaderEntersFailedStateWhenDownloadFails() async throws {
+        let fixture = try ImageCacheFixture()
+        let store = CoverImageStore(cache: BinaryImageCache(directory: fixture.cacheDirectory)) { _ in
+            throw URLError(.fileDoesNotExist)
+        }
+        let loader = ImageLoader(url: url, store: store)
+        #expect(loader.failed == false)
+        loader.load()
+        for _ in 0..<200 where !loader.failed { try await Task.sleep(nanoseconds: 10_000_000) }
+        #expect(loader.failed)
+        #expect(loader.image == nil)
+    }
+
+    @MainActor
+    @Test func loaderLoadsThumbnailWhenTargetGiven() async throws {
+        let fixture = try ImageCacheFixture()
+        let png = ImageCacheFixture.png(width: 400, height: 400)
+        let store = CoverImageStore(cache: BinaryImageCache(directory: fixture.cacheDirectory)) { _ in png }
+        let loader = ImageLoader(url: url, store: store, maxPixelSize: 100)
+        loader.load()
+        for _ in 0..<200 where loader.image == nil { try await Task.sleep(nanoseconds: 10_000_000) }
+        let image = try #require(loader.image)
+        #expect(max(image.size.width * image.scale, image.size.height * image.scale) <= 100)
+        #expect(loader.failed == false)
+    }
+}

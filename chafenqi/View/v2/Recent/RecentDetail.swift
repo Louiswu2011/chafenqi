@@ -1,550 +1,651 @@
 //
-//  RecentDetailView.swift
+//  RecentDetail.swift
 //  chafenqi
 //
-//  Created by 刘易斯 on 2023/5/7.
+//  Created for chafenqi iOS 17 recent play redesign.
 //
 
 import SwiftUI
 import AlertToast
 
+private struct RecentShareItem: Identifiable {
+    let id = UUID()
+    let image: UIImage
+    let summaryText: String
+}
+
 struct RecentDetail: View {
-    @Environment(\.colorScheme) var colorScheme
-    
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.openURL) private var openURL
+
     @ObservedObject var user: CFQNUser
-    @ObservedObject var alertToast = AlertToastModel.shared
-    
-    var chuEntry: UserChunithmRecentScoreEntry?
-    var maiEntry: UserMaimaiRecentScoreEntry?
-    
-    @State var hideSongInfo = false
-    
-    @State var coverUrl = URL(string: "http://127.0.0.1")!
-    @State var title = ""
-    @State var artist = ""
-    @State var playTime = ""
-    @State var difficulty = ""
-    @State var diffColor = Color.black
-    @State var score = ""
-    
-    @State var chuniJudgeWidth = CGFloat(160)
-    @State var chuniMaxCombo = 0
-    @State var chuniWidthArray: Array<CGFloat> = []
-    
-    @State var maiTapArray: Array<String> = []
-    @State var maiHoldArray: Array<String> = []
-    @State var maiSlideArray: Array<String> = []
-    @State var maiTouchArray: Array<String> = []
-    @State var maiBreakArray: Array<String> = []
-    @State var isDX = false
-    
-    @State var isLoaded = false
-    
-    @State var takingScreenshot = false
-    @State var screenshotMaker: ScreenshotMaker?
-    @State var screenshotImage = UIImage()
-    @State var isShareSheetShowing = false
-    
+    var chuEntry: UserChunithmRecentScoreEntry? = nil
+    var maiEntry: UserMaimaiRecentScoreEntry? = nil
+    var hideSongInfo: Bool = false
+
+    @ObservedObject private var alertToast = AlertToastModel.shared
+    @StateObject private var coverLoader: CoverArtworkLoader
+
+    @ScaledMetric(relativeTo: .largeTitle) private var heroScoreSize: CGFloat = 40
+
+    /// Built when the view appears, not in `init`: the list creates one `RecentDetail`
+    /// per row, so `init` must stay free of song lookups and formatting.
+    @State private var model: RecentDetailModel?
+
+    @State private var showLoss = false
+    @State private var previewAvailability: RecentPlayLogic.MaimaiPreviewAvailability = .loading
+    @State private var availabilityRetryToken = 0
+    @State private var chartTask: Task<Void, Never>?
+    @State private var shareTask: Task<Void, Never>?
+    @State private var coverSaveTask: Task<Void, Never>?
+    @State private var coverSaver: ImageSaver?
+    @State private var isSavingCover = false
+    @State private var showingMaimaiPreview = false
+    @State private var showingUnavailablePreviewAlert = false
+    @State private var isLoadingChuChart = false
+    @State private var chuChartViewerItem: ChuniChartViewerItem?
+    @State private var isPreparingShare = false
+    @State private var shareItem: RecentShareItem?
+
+    private static let previewResourceStore = MaimaiPreviewResourceStore()
+    private let grabber = ChartImageGrabber()
+
+    init(
+        user: CFQNUser,
+        chuEntry: UserChunithmRecentScoreEntry? = nil,
+        maiEntry: UserMaimaiRecentScoreEntry? = nil,
+        hideSongInfo: Bool = false
+    ) {
+        self.user = user
+        self.chuEntry = chuEntry
+        self.maiEntry = maiEntry
+        self.hideSongInfo = hideSongInfo
+        _coverLoader = StateObject(wrappedValue: CoverArtworkLoader(initialURL: nil))
+    }
+
+    private func buildModelIfNeeded() {
+        guard model == nil else { return }
+        let built: RecentDetailModel
+        if let maiEntry {
+            built = RecentDetailModel.make(maiEntry: maiEntry, songList: user.data.maimai.songlist)
+        } else if let chuEntry {
+            built = RecentDetailModel.make(chuEntry: chuEntry, musics: user.data.chunithm.musics)
+        } else {
+            built = .empty
+        }
+        if let url = built.coverURL {
+            coverLoader.seedSynchronouslyIfCached(for: url)
+        }
+        model = built
+    }
+
+    private var detail: RecentDetailModel { model ?? .empty }
+    private var resolvedMaiSong: MaimaiSongData? { detail.resolvedMaiSong }
+    private var resolvedChuSong: ChunithmMusicData? { detail.resolvedChuSong }
+    private var coverURL: URL? { detail.coverURL }
+    private var songTaskIdentity: String { detail.songTaskIdentity }
+    private var title: String { detail.title }
+    private var artist: String { detail.artist }
+    private var difficultyOption: SongDifficultyOption? { detail.difficultyOption }
+    private var chartTypeTag: (text: String, isDX: Bool)? { detail.chartTypeTag }
+    private var playTimeText: String { detail.playTimeText }
+    private var scoreText: String { detail.scoreText }
+    private var isNewRecord: Bool { detail.isNewRecord }
+    private var gradeText: String { detail.gradeText }
+    private var judgeBadgeText: String? { detail.judgeBadgeText }
+    private var syncBadgeText: String? { detail.syncBadgeText }
+    private var clearBadgeText: String? { detail.clearBadgeText }
+    private var maimaiJudgeSummary: MaimaiRecentJudgeSummary? { detail.maimaiJudgeSummary }
+    private var maimaiSyncSummary: MaimaiSyncCompanionSummary? { detail.maimaiSyncSummary }
+    private var chunithmJudgeSummary: ChunithmRecentJudgeSummary? { detail.chunithmJudgeSummary }
+
+    /// Cheap title for analytics; does not require the model to be built.
+    private var analyticsTitle: String {
+        if let maiEntry { return maiEntry.associatedSong?.title ?? "曲目 #\(maiEntry.musicId)" }
+        if let chuEntry { return chuEntry.associatedSong?.title ?? "曲目 #\(chuEntry.musicId)" }
+        return ""
+    }
+
+    // MARK: - Derived Properties
+
+    private var hasEntry: Bool {
+        maiEntry != nil || chuEntry != nil
+    }
+
+    private var isMaimai: Bool {
+        maiEntry != nil
+    }
+
+    private var theme: SongGameTheme {
+        SongGameTheme(isMaimai: isMaimai)
+    }
+
+    private var hasAssociatedSong: Bool {
+        resolvedMaiSong != nil || resolvedChuSong != nil
+    }
+
+    private var shadowColor: Color {
+        coverLoader.palette?.shadowColor(for: colorScheme) ?? theme.primaryColor(for: colorScheme)
+    }
+
+    private var isDebugBuild: Bool {
+        #if DEBUG
+        true
+        #else
+        false
+        #endif
+    }
+
+    private var isWaitingForMaimaiAvailability: Bool {
+        isMaimai && resolvedMaiSong != nil && previewAvailability == .loading
+    }
+
+    private var shareFooterText: String {
+        let nickname = isMaimai ? user.maimai.nickname : user.chunithm.nickname
+        return RecentPlayLogic.shareFooterText(nickname: nickname, username: user.username)
+    }
+
+    // MARK: - Body
+
     var body: some View {
-        ScrollView {
-            if (isLoaded) {
-                VStack {
-                    RecentBaseDetail(coverUrl: coverUrl, title: title, score: score, artist: artist, diffColor: diffColor, playTime: playTime, chuEntry: chuEntry, maiEntry: maiEntry, chuniJudgeWidth: chuniJudgeWidth, maiTapArray: maiTapArray, maiHoldArray: maiHoldArray, maiSlideArray: maiSlideArray, maiTouchArray: maiTouchArray, maiBreakArray: maiBreakArray, isDX: isDX)
-                }
-                .padding()
-                .screenshotView { maker in
-                    self.screenshotMaker = maker
-                }
-                
-                if let entry = chuEntry {
-                    if !hideSongInfo {
-                        NavigationLink {
-                            SongDetailView(user: user, chuSong: entry.associatedSong!)
-                        } label: {
-                            Image(systemName: "arrowshape.turn.up.right")
-                            Text("前往歌曲详情")
+        ZStack(alignment: .top) {
+            Color(.systemGroupedBackground)
+                .ignoresSafeArea()
+
+            if hasEntry && model == nil {
+                ProgressView()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if hasEntry {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 16) {
+                        compactHeroHeader
+                        heroScoreBlock
+
+                        if let maimaiJudgeSummary {
+                            MaimaiRecentJudgeCard(
+                                summary: maimaiJudgeSummary,
+                                showLossToggle: true,
+                                showLoss: $showLoss
+                            )
                         }
-                        .padding()
-                        .opacity(takingScreenshot ? 0 : 1)
-                    }
-                } else if let entry = maiEntry {
-                    if !hideSongInfo {
-                        NavigationLink {
-                            SongDetailView(user: user, maiSong: entry.associatedSong!)
-                        } label: {
-                            Image(systemName: "arrowshape.turn.up.right")
-                            Text("前往歌曲详情")
+
+                        if let maimaiSyncSummary {
+                            MaimaiSyncCompanionCard(summary: maimaiSyncSummary)
                         }
-                        .padding()
-                        .opacity(takingScreenshot ? 0 : 1)
+
+                        if let chunithmJudgeSummary {
+                            ChunithmRecentJudgeCard(summary: chunithmJudgeSummary)
+                        }
+
+                        if hasAssociatedSong {
+                            quickActionsCard
+                        }
                     }
+                    .padding(.horizontal, 16)
+                    .padding(.top, 8)
+                    .padding(.bottom, 32)
+                    .frame(maxWidth: 680)
+                    .frame(maxWidth: .infinity)
+                    .ambientHeaderFollowingScroll(height: 290) { headerHeight in
+                        CoverAmbientHeaderBackground(
+                            ambientImage: coverLoader.ambientImage,
+                            palette: coverLoader.palette,
+                            theme: theme,
+                            height: headerHeight
+                        )
+                    }
+                }
+            } else {
+                ContentUnavailableView(
+                    "暂无游玩详情",
+                    systemImage: "music.note",
+                    description: Text("请从最近动态列表中选择一条游玩记录查看详情")
+                )
+            }
+        }
+        .navigationTitle("")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if hasEntry {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button(action: shareScoreCard) {
+                        if isPreparingShare {
+                            ProgressView()
+                        } else {
+                            Image(systemName: "square.and.arrow.up")
+                        }
+                    }
+                    .accessibilityLabel(Text("分享成绩图"))
+                    .disabled(isPreparingShare)
                 }
             }
+        }
+        .sheet(item: $shareItem) { item in
+            ActivityViewController(activityItems: [item.summaryText, item.image])
+        }
+        .fullScreenCover(item: $chuChartViewerItem) { item in
+            ChuniChartViewer(item: item)
+        }
+        .fullScreenCover(isPresented: $showingMaimaiPreview) {
+            if let song = resolvedMaiSong, let entry = maiEntry {
+                MaimaiChartPreviewView(
+                    params: MaimaiChartPreviewParams(
+                        musicId: song.musicId,
+                        type: song.type,
+                        levelIndex: entry.levelIndex,
+                        debug: isDebugBuild,
+                        remote: true,
+                        title: song.title
+                    )
+                )
+            }
+        }
+        .alert("该难度暂无动态预览", isPresented: $showingUnavailablePreviewAlert) {
+            Button("在 Bilibili 搜索谱面确认") {
+                openBilibiliSearch()
+            }
+            Button("取消", role: .cancel) {}
+        } message: {
+            Text("服务器确认暂未收录该难度的动态谱面，是否前往 Bilibili 搜索谱面确认？")
         }
         .onAppear {
-            isLoaded = false
-            loadVar()
-            isLoaded = true
+            buildModelIfNeeded()
         }
-        .toolbar {
-            ToolbarItem(placement: .navigationBarTrailing) {
-                Button {
-                    if let maker = screenshotMaker {
-                        takingScreenshot.toggle()
-                        if let image = maker.screenshot() {
-                            screenshotImage = image
-                            isShareSheetShowing.toggle()
-                        }
-                        takingScreenshot.toggle()
-                    }
-                } label: {
-                    Image(systemName: "square.and.arrow.up")
-                }
-            }
+        .task(id: coverURL) {
+            guard hasEntry, let coverURL else { return }
+            await coverLoader.load(url: coverURL)
         }
-        .navigationBarTitle("")
-        .navigationBarTitleDisplayMode(.inline)
-        .sheet(isPresented: $isShareSheetShowing) {
-            ActivityViewController(activityItems: ["\(title) \(score)", screenshotImage])
+        .task(id: "\(songTaskIdentity)#\(availabilityRetryToken)") {
+            await loadMaimaiAvailabilityIfNeeded()
+        }
+        .onDisappear {
+            chartTask?.cancel()
+            shareTask?.cancel()
+            coverSaveTask?.cancel()
+            chartTask = nil
+            shareTask = nil
+            coverSaveTask = nil
         }
         .toast(isPresenting: $alertToast.show) {
             alertToast.toast
         }
-        .analyticsScreen(name: "recent_detail_screen", extraParameters: ["musicTitle": self.title, "mode": user.currentMode])
+        .analyticsScreen(
+            name: "recent_detail_screen",
+            extraParameters: ["musicTitle": analyticsTitle, "mode": user.currentMode]
+        )
     }
-    
-    func loadVar() {
-        if let entry = chuEntry {
-            self.coverUrl = ChunithmDataGrabber.getSongCoverUrl(musicId: String(entry.associatedSong?.musicID ?? 0))
-            self.title = entry.associatedSong?.title ?? ""
-            self.artist = entry.associatedSong?.artist ?? ""
-            self.playTime = entry.timestamp.customDateString
-            self.difficulty = entry.difficulty
-            self.score = "\(entry.score)"
-            self.diffColor = maimaiLevelColor[entry.levelIndex] ?? Color.black
-            self.chuniMaxCombo = entry.judgeCritical + entry.judgeJustice + entry.judgeAttack + entry.judgeMiss
-            self.chuniWidthArray = getWidthForChuniJudge()
-        } else if let entry = maiEntry {
-            self.coverUrl = MaimaiDataGrabber.getSongCoverUrl(coverId: entry.associatedSong?.coverId ?? 0)
-            self.title = entry.associatedSong?.title ?? ""
-            self.artist = entry.associatedSong?.basicInfo.artist ?? ""
-            self.playTime = entry.timestamp.customDateString
-            self.difficulty = entry.difficulty
-            self.score = "\(entry.achievements)%"
-            self.diffColor = chunithmLevelColor[entry.levelIndex] ?? Color.black
-            self.maiTapArray = entry.noteTap
-            self.maiHoldArray = entry.noteHold
-            self.maiSlideArray = entry.noteSlide
-            self.maiTouchArray = entry.noteTouch
-            self.maiBreakArray = entry.noteBreak
-            for index in maiTouchArray.indices {
-                let element = maiTouchArray[index].trimmingCharacters(in: .whitespacesAndNewlines)
-                if (element == "") {
-                    maiTouchArray[index] = "-"
+
+    // MARK: - Sections
+
+    private var compactHeroHeader: some View {
+        HStack(alignment: .center, spacing: 14) {
+            SongArtworkView(
+                image: coverLoader.image,
+                size: 80,
+                cornerRadius: 16,
+                shadowColor: shadowColor,
+                isCompact: true
+            )
+            .contextMenu {
+                if coverURL != nil {
+                    Button(action: saveCoverToPhotos) {
+                        Label("保存到相册", systemImage: "square.and.arrow.down")
+                    }
+                    .disabled(isSavingCover)
                 }
             }
-            self.isDX = user.data.maimai.songlist.filter { $0.title == entry.associatedSong?.title ?? "" }.count > 1
-        }
-    }
-    
-    func getWidthForChuniJudge() -> Array<CGFloat> {
-        var array: Array<CGFloat> = []
-        if let entry = chuEntry {
-            array.append(CGFloat(Float(entry.judgeCritical) / Float(chuniMaxCombo) * chuniJudgeWidth.asFloat()).cap(at: chuniJudgeWidth))
-            array.append(CGFloat(Float(entry.judgeJustice) / Float(chuniMaxCombo) * chuniJudgeWidth.asFloat()).cap(at: chuniJudgeWidth))
-            array.append(CGFloat((Float(entry.judgeAttack) / Float(chuniMaxCombo) * chuniJudgeWidth.asFloat()) + 1).cap(at: chuniJudgeWidth))
-            array.append(CGFloat((Float(entry.judgeMiss) / Float(chuniMaxCombo) * chuniJudgeWidth.asFloat()) + 1).cap(at: chuniJudgeWidth))
-        }
-        return array
-    }
-}
 
-struct RecentBaseDetail: View {
-    
-    @ObservedObject var alertToast = AlertToastModel.shared
-    
-    var coverUrl: URL
-    var title: String
-    var score: String
-    var artist: String
-    var diffColor: Color
-    var playTime: String
-    
-    var chuEntry: UserChunithmRecentScoreEntry?
-    var maiEntry: UserMaimaiRecentScoreEntry?
-    
-    var chuniJudgeWidth: CGFloat
-    
-    var maiTapArray: Array<String>
-    var maiHoldArray: Array<String>
-    var maiSlideArray: Array<String>
-    var maiTouchArray: Array<String>
-    var maiBreakArray: Array<String>
-    
-    var isDX = false
-    
-    var body: some View {
-        VStack {
-            HStack(alignment: .bottom) {
-                SongCoverView(coverURL: coverUrl, size: 120, cornerRadius: 10, withShadow: false)
+            VStack(alignment: .leading, spacing: 5) {
+                Text(title)
+                    .font(.headline.bold())
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.85)
                     .contextMenu {
-                        Button {
-                            Task {
-                                if let image = await CoverImageStore.shared.storedImage(for: coverUrl) {
-                                    UIImageWriteToSavedPhotosAlbum(image, nil, nil, nil)
-                                    alertToast.toast = AlertToast(displayMode: .hud, type: .complete(.green), title: "保存成功")
-                                }
-                            }
-                        } label: {
-                            Label("保存到相册", systemImage: "square.and.arrow.down")
+                        Button(action: copyTitle) {
+                            Label("复制曲名", systemImage: "doc.on.doc")
                         }
                     }
-                VStack(alignment: .leading) {
-                    if isDX {
-                        Text("DX")
-                            .bold()
-                            .foregroundStyle(
-                                LinearGradient(
-                                    gradient: Gradient(colors: [.red, .yellow, .green, .blue, .purple, .red]),
-                                    startPoint: .leading,
-                                    endPoint: .trailing
-                                )
-                            )
-                    }
-                    Spacer()
-                    Text(title)
-                        .font(.title)
-                        .bold()
-                        .lineLimit(2)
-                        .minimumScaleFactor(0.8)
-                        .contextMenu {
-                            Button {
-                                UIPasteboard.general.string = title
-                                alertToast.toast = AlertToast(displayMode: .hud, type: .complete(.green), title: "已复制到剪贴板")
-                            } label: {
-                                Text("复制")
-                            }
-                        }
+
+                if !artist.isEmpty {
                     Text(artist)
-                        .font(.title2)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
                         .lineLimit(1)
-                        .minimumScaleFactor(0.8)
                 }
-                Spacer()
+
+                RecentFlowLayout(spacing: 6, lineSpacing: 4) {
+                    if let difficultyOption {
+                        SongDifficultyPill(
+                            option: difficultyOption,
+                            theme: theme,
+                            showConstant: difficultyOption.displayValue != "-"
+                        )
+                    }
+                    if let chartTypeTag {
+                        SongMetaCapsule(
+                            text: chartTypeTag.text,
+                            isAccent: chartTypeTag.isDX,
+                            theme: .maimai
+                        )
+                    }
+                    if !playTimeText.isEmpty {
+                        Text(playTimeText)
+                            .font(.caption.monospacedDigit())
+                            .foregroundStyle(.secondary)
+                            .padding(.vertical, 4)
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private var heroScoreBlock: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(scoreText)
+                .font(.system(size: heroScoreSize, weight: .bold, design: .rounded).monospacedDigit())
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+
+            RecentFlowLayout(spacing: 6, lineSpacing: 6) {
+                if isNewRecord {
+                    RecentNewRecordBadge()
+                }
+                if !gradeText.isEmpty {
+                    SongGradeBadge(grade: gradeText)
+                }
+                if let clearBadgeText {
+                    SongStatusBadge(text: clearBadgeText, style: .clear)
+                }
+                if let judgeBadgeText {
+                    SongStatusBadge(text: judgeBadgeText, style: .judge)
+                }
+                if let syncBadgeText {
+                    SongStatusBadge(text: syncBadgeText, style: .sync)
+                }
             }
         }
-        
-        ZStack {
-            RoundedRectangle(cornerRadius: 5)
-                .foregroundColor(diffColor.opacity(0.7))
-            
-            Text(playTime)
-                .padding(3)
+    }
+
+    private var quickActionsCard: some View {
+        let previewTitle = "预览 \(difficultyOption?.fullName ?? "") 谱面"
+            .replacingOccurrences(of: "  ", with: " ")
+
+        return VStack(spacing: 0) {
+            Button(action: handleChartPreviewTap) {
+                HStack(spacing: 12) {
+                    Image(systemName: "play.rectangle.fill")
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(theme.primaryColor(for: colorScheme))
+                        .frame(width: 24)
+
+                    Text(previewTitle)
+                        .font(.body)
+                        .foregroundStyle(.primary)
+
+                    Spacer(minLength: 8)
+
+                    if isLoadingChuChart || isWaitingForMaimaiAvailability {
+                        ProgressView()
+                            .controlSize(.small)
+                    } else {
+                        Image(systemName: "chevron.right")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.tertiary)
+                    }
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 14)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(isLoadingChuChart || isWaitingForMaimaiAvailability)
+
+            if !hideSongInfo {
+                Divider()
+                    .padding(.leading, 52)
+
+                if let maiSong = resolvedMaiSong, let entry = maiEntry {
+                    NavigationLink {
+                        SongDetailView(user: user, maiSong: maiSong, initialLevelIndex: entry.levelIndex)
+                    } label: {
+                        songDetailRowLabel
+                    }
+                    .buttonStyle(.plain)
+                } else if let chuSong = resolvedChuSong, let entry = chuEntry {
+                    NavigationLink {
+                        SongDetailView(user: user, chuSong: chuSong, initialLevelIndex: entry.levelIndex)
+                    } label: {
+                        songDetailRowLabel
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
         }
-        .padding(.bottom,5)
-        
-        if let entry = chuEntry {
-            RecentChuniDetail(chuniJudgeWidth: chuniJudgeWidth, entry: entry, score: score)
-            
-        } else if let entry = maiEntry {
-            RecentMaimaiDetail(entry: entry, maiTapArray: maiTapArray, maiHoldArray: maiHoldArray, maiSlideArray: maiSlideArray, maiTouchArray: maiTouchArray, maiBreakArray: maiBreakArray)
+        .background(
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .fill(Color(.secondarySystemGroupedBackground))
+        )
+        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+    }
+
+    private var songDetailRowLabel: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "music.note")
+                .font(.body.weight(.semibold))
+                .foregroundStyle(theme.primaryColor(for: colorScheme))
+                .frame(width: 24)
+
+            Text("前往歌曲详情")
+                .font(.body)
+                .foregroundStyle(.primary)
+
+            Spacer(minLength: 8)
+
+            Image(systemName: "chevron.right")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.tertiary)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 14)
+        .contentShape(Rectangle())
+    }
+
+    // MARK: - Actions
+
+    private func loadMaimaiAvailabilityIfNeeded() async {
+        previewAvailability = .loading
+        guard let song = resolvedMaiSong else { return }
+        do {
+            let availability = try await Self.previewResourceStore.fetchAvailability()
+            guard !Task.isCancelled else { return }
+            previewAvailability = .loaded(availability.levels(musicId: song.musicId) ?? [])
+        } catch {
+            guard !Task.isCancelled else { return }
+            previewAvailability = .failed
+        }
+    }
+
+    private func handleChartPreviewTap() {
+        if isMaimai {
+            guard resolvedMaiSong != nil, let entry = maiEntry else { return }
+            switch RecentPlayLogic.maimaiPreviewAction(availability: previewAvailability, levelIndex: entry.levelIndex) {
+            case .wait:
+                break
+            case .retry:
+                alertToast.toast = AlertToast(
+                    displayMode: .hud,
+                    type: .error(.red),
+                    title: "查询谱面可用性失败",
+                    subTitle: "请检查网络后重试"
+                )
+                availabilityRetryToken += 1
+            case .noChart:
+                showingUnavailablePreviewAlert = true
+            case .open:
+                showingMaimaiPreview = true
+            }
+            return
+        }
+
+        guard let song = resolvedChuSong, let entry = chuEntry, chartTask == nil else { return }
+        chartTask = Task {
+            defer { chartTask = nil }
+            isLoadingChuChart = true
+            defer { isLoadingChuChart = false }
+            do {
+                let image = try await grabber.downloadChartImage(
+                    musicId: String(song.musicID),
+                    diffIndex: entry.levelIndex
+                )
+                guard !Task.isCancelled else { return }
+                if let option = difficultyOption {
+                    chuChartViewerItem = ChuniChartViewerItem(image: image, title: song.title, option: option)
+                } else {
+                    chuChartViewerItem = ChuniChartViewerItem(
+                        image: image, title: song.title, difficultyText: "",
+                        difficultyColor: SongGameTheme.chunithm.difficultyColor(for: entry.levelIndex))
+                }
+            } catch {
+                guard !Task.isCancelled else { return }
+                alertToast.toast = AlertToast(
+                    displayMode: .hud,
+                    type: .error(.red),
+                    title: "暂无该难度谱面图"
+                )
+            }
+        }
+    }
+
+    private func openBilibiliSearch() {
+        let diffName = difficultyOption?.fullName
+            ?? maimaiLevelLabel[maiEntry?.levelIndex ?? 3]
+            ?? ""
+        guard let url = SongDetailLogic.bilibiliSearchURL(
+            title: title,
+            difficultyLabel: diffName,
+            isMaimai: isMaimai
+        ) else {
+            return
+        }
+        openURL(url)
+    }
+
+    private func copyTitle() {
+        guard !title.isEmpty else { return }
+        UIPasteboard.general.string = title
+        alertToast.toast = AlertToast(
+            displayMode: .hud,
+            type: .complete(.green),
+            title: "已复制到剪贴板"
+        )
+    }
+
+    private func saveCoverToPhotos() {
+        guard !isSavingCover else { return }
+        isSavingCover = true
+        coverSaveTask = Task {
+            var resolvedImage = coverLoader.image
+            if resolvedImage == nil, let coverURL {
+                resolvedImage = await CoverImageStore.shared.image(for: coverURL)
+            }
+            guard !Task.isCancelled else {
+                isSavingCover = false
+                return
+            }
+            guard let image = resolvedImage else {
+                isSavingCover = false
+                alertToast.toast = AlertToast(
+                    displayMode: .hud,
+                    type: .error(.red),
+                    title: "封面尚未加载完成"
+                )
+                return
+            }
+            // Report only what the photo library callback says.
+            let saver = ImageSaver()
+            coverSaver = saver
+            saver.successHandler = {
+                finishCoverSave(error: nil)
+            }
+            saver.errorHandler = { error in
+                finishCoverSave(error: error)
+            }
+            saver.writeToPhotoAlbum(image: image)
+        }
+    }
+
+    private func finishCoverSave(error: Error?) {
+        coverSaver = nil
+        isSavingCover = false
+        let message = RecentPlayLogic.coverSaveMessage(error: error)
+        alertToast.toast = AlertToast(
+            displayMode: .hud,
+            type: message.isSuccess ? .complete(.green) : .error(.red),
+            title: message.title
+        )
+    }
+
+    @MainActor
+    private func shareScoreCard() {
+        guard hasEntry, !isPreparingShare else { return }
+        isPreparingShare = true
+        shareTask = Task {
+            defer {
+                isPreparingShare = false
+                shareTask = nil
+            }
+            if (coverLoader.image == nil || coverLoader.palette == nil), let coverURL {
+                // Do not wait forever on a slow cover; export with the placeholder after 3 seconds.
+                let loader = coverLoader
+                _ = await RecentPlayLogic.awaitWithTimeout(seconds: 3) {
+                    await loader.load(url: coverURL)
+                    return true
+                }
+            }
+            guard !Task.isCancelled else { return }
+            let card = RecentShareCardView(
+                title: title,
+                artist: artist,
+                theme: theme,
+                difficultyOption: difficultyOption,
+                chartTypeTag: chartTypeTag,
+                playTimeText: playTimeText,
+                scoreText: scoreText,
+                isNewRecord: isNewRecord,
+                gradeText: gradeText,
+                judgeBadgeText: judgeBadgeText,
+                syncBadgeText: syncBadgeText,
+                clearBadgeText: clearBadgeText,
+                coverImage: coverLoader.image,
+                ambientImage: coverLoader.ambientImage,
+                palette: coverLoader.palette,
+                maimaiJudge: maimaiJudgeSummary,
+                maimaiSync: maimaiSyncSummary,
+                chunithmJudge: chunithmJudgeSummary,
+                showLoss: showLoss,
+                footerText: shareFooterText
+            )
+            .environment(\.colorScheme, colorScheme)
+
+            guard let image = RecentShareCardView.renderImage(card) else {
+                alertToast.toast = AlertToast(
+                    displayMode: .hud,
+                    type: .error(.red),
+                    title: "生成分享图失败"
+                )
+                return
+            }
+            shareItem = RecentShareItem(
+                image: image,
+                summaryText: "\(title) \(scoreText)"
+            )
         }
     }
 }
 
-struct RecentMaimaiDetail: View {
-    var entry: UserMaimaiRecentScoreEntry
-    
-    var maiTapArray: [String]
-    var maiHoldArray: [String]
-    var maiSlideArray: [String]
-    var maiTouchArray: [String]
-    var maiBreakArray: [String]
-    
-    var body: some View {
-        HStack(alignment: .bottom) {
-            Text("\(entry.achievements, specifier: "%.4f")%")
-                .font(.system(size: 30))
-                .bold()
-            
-            Spacer()
-            
-            GradeBadgeView(grade: entry.rateString)
-            
-            Text(entry.status)
-                .font(.system(size: 20))
-        }
-        .padding()
-        
-        ZStack {
-            RoundedRectangle(cornerRadius: 5)
-                .foregroundColor(maimaiLevelColor[entry.levelIndex]?.opacity(0.4))
-            VStack {
-                HStack(alignment: .bottom) {
-                    VStack(alignment: .leading) {
-                        Text(" ")
-                        Text("Tap")
-                            .bold()
-                        //                                        Text(" ")
-                        //                                            .font(.system(size: 10))
-                        Text("Hold")
-                            .bold()
-                        //                                        Text(" ")
-                        //                                            .font(.system(size: 10))
-                        Text("Slide")
-                            .bold()
-                        //                                        Text(" ")
-                        //                                            .font(.system(size: 10))
-                        if entry.type == "DX" {
-                            Text("Touch")
-                                .bold()
-                            //                                            Text(" ")
-                            //                                                .font(.system(size: 10))
-                        }
-                        Text("Break")
-                            .bold()
-                    }
-                    Spacer()
-                    VStack {
-                        HStack {
-                            let judgeTypes = ["Critical", "Perfect", "Great", "Good", "Miss"]
-                            ForEach(maiTapArray.indices) { index in
-                                VStack(alignment: .trailing) {
-                                    Text(judgeTypes[index])
-                                        .bold()
-                                        .font(.system(size: 13))
-                                    
-                                    if let tap = Int(maiTapArray[index]) {
-                                        Text("\(tap)")
-                                        //                                                        if index >= 2 && tap != 0 {
-                                        //                                                            Text("(-\(Double(tap) * normalLoss * losses[index]!, specifier: "%.2f")%)")
-                                        //                                                                .font(.system(size: 10))
-                                        //                                                        } else {
-                                        //                                                            Text(" ")
-                                        //                                                                .font(.system(size: 10))
-                                        //                                                        }
-                                    } else {
-                                        Text("-")
-                                    }
-                                    
-                                    
-                                    if let hold = Int(maiHoldArray[index]) {
-                                        Text("\(hold)")
-                                        //                                                        if index >= 2 && hold != 0 {
-                                        //                                                            Text("(-\(Double(hold) * normalLoss * 2 * losses[index]!, specifier: "%.2f")%)")
-                                        //                                                                .font(.system(size: 10))
-                                        //                                                        } else {
-                                        //                                                            Text(" ")
-                                        //                                                                .font(.system(size: 10))
-                                        //                                                        }
-                                        
-                                    } else {
-                                        Text("-")
-                                    }
-                                    
-                                    if let slide = Int(maiSlideArray[index]) {
-                                        Text("\(slide)")
-                                        //                                                        if index >= 2 && slide != 0 {
-                                        //                                                            Text("(-\(Double(slide) * normalLoss * 3 * losses[index]!, specifier: "%.2f")%)")
-                                        //                                                                .font(.system(size: 10))
-                                        //                                                        } else {
-                                        //                                                            Text(" ")
-                                        //                                                                .font(.system(size: 10))
-                                        //                                                        }
-                                    } else {
-                                        Text("-")
-                                    }
-                                    
-                                    if entry.type == "DX" {
-                                        if let touch = Int(maiTouchArray[index]) {
-                                            Text("\(touch)")
-                                            //                                                            if index >= 2 && touch != 0 {
-                                            //                                                                Text("(-\(Double(touch) * normalLoss * losses[index]!, specifier: "%.2f")%)")
-                                            //                                                                    .font(.system(size: 10))
-                                            //                                                            } else {
-                                            //                                                                Text(" ")
-                                            //                                                                    .font(.system(size: 10))
-                                            //                                                            }
-                                        } else {
-                                            Text("-")
-                                        }
-                                    }
-                                    
-                                    if let b = Int(maiBreakArray[index]) {
-                                        Text("\(b)")
-                                    } else {
-                                        Text("-")
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-                
-                HStack {
-                    Text("Combo")
-                    Text(entry.maxCombo)
-                }
-                .padding(.top, 3)
-            }
-            .padding()
-        }
-        VStack {
-            if(entry.players[0] != "―") {
-                HStack {
-                    VStack(spacing: 5) {
-                        Text("Player 2")
-                        Text(entry.players[orNil: 0] ?? "-")
-                    }
-                    Spacer()
-                    VStack(spacing: 5) {
-                        Text("Player 3")
-                        Text(entry.players[orNil: 1] ?? "-")
-                    }
-                    
-                    
-                    VStack(spacing: 5) {
-                        Text("Player 4")
-                        Text(entry.players[orNil: 2] ?? "-")
-                    }
-                }
-            }
-            
-            HStack {
-                Text("Sync")
-                Text(entry.maxSync)
-            }
-            .padding(.top, 3)
-        }
-        .padding()
-        .background(RoundedRectangle(cornerRadius: 5)
-            .foregroundColor(maimaiLevelColor[entry.levelIndex]?.opacity(0.4)))
-    }
-}
-
-struct RecentChuniDetail: View {
-    var chuniJudgeWidth: CGFloat
-    
-    var entry: UserChunithmRecentScoreEntry
-    var score: String
-    
-    var body: some View {
-        HStack(alignment: .bottom) {
-            Text(score)
-                .font(.system(size: 30))
-                .bold()
-            
-            Spacer()
-            
-            GradeBadgeView(grade: entry.grade)
-            
-            Text(entry.status)
-                .font(.system(size: 20))
-        }
-        .padding(.vertical, 5)
-        .padding(.horizontal)
-        
-        HStack {
-            VStack {
-                HStack {
-                    VStack{
-                        Text("Justice")
-                        Text("Critical")
-                            .font(.system(size: 10))
-                    }
-                    Spacer()
-                    Text("\(entry.judgeCritical)")
-                        .bold()
-                }
-                
-                HStack {
-                    Text("Justice")
-                    Spacer()
-                    VStack(alignment: .trailing) {
-                        Text("\(entry.judgeJustice)")
-                            .bold()
-                        if entry.judgeJustice > 0 {
-                            Text("(-\(entry.losses[0] * Double(entry.judgeJustice), specifier: "%.0f"))")
-                                .font(.system(size: 12))
-                        }
-                    }
-                }
-                HStack {
-                    Text("Attack")
-                    Spacer()
-                    VStack(alignment: .trailing) {
-                        Text("\(entry.judgeAttack)")
-                            .bold()
-                        if entry.judgeAttack > 0 {
-                            Text("(-\(entry.losses[1] * Double(entry.judgeAttack), specifier: "%.0f"))")
-                                .font(.system(size: 12))
-                        }
-                    }
-                }
-                HStack {
-                    Text("Miss")
-                    Spacer()
-                    VStack(alignment: .trailing) {
-                        Text("\(entry.judgeMiss)")
-                            .bold()
-                        if entry.judgeMiss > 0 {
-                            Text("(-\(entry.losses[2] * Double(entry.judgeMiss), specifier: "%.0f"))")
-                                .font(.system(size: 12))
-                        }
-                    }
-                }
-            }
-            .frame(width: chuniJudgeWidth)
-            .padding(.trailing)
-            
-            Spacer()
-            
-            VStack {
-                HStack {
-                    Text("Tap")
-                    Spacer()
-                    Text("\(entry.noteTap)")
-                }
-                HStack {
-                    Text("Hold")
-                    Spacer()
-                    Text("\(entry.noteHold)")
-                }
-                HStack {
-                    Text("Slide")
-                    Spacer()
-                    Text("\(entry.noteSlide)")
-                }
-                HStack {
-                    Text("Air")
-                    Spacer()
-                    Text("\(entry.noteAir)")
-                }
-                HStack {
-                    Text("Flick")
-                    Spacer()
-                    Text("\(entry.noteFlick)")
-                }
-            }
-        }
-        .padding()
-        .background(RoundedRectangle(cornerRadius: 5)
-            .foregroundColor(chunithmLevelColor[3]!.opacity(0.4)))
-    }
-}
-
-struct RecentDetail_Previews: PreviewProvider {
-    static var previews: some View {
+#Preview {
+    NavigationStack {
         RecentDetail(user: CFQNUser())
-    }
-}
-
-extension CGFloat {
-    func cap(at: CGFloat) -> CGFloat {
-        return self > at ? at : self
-    }
-    
-    func asFloat() -> Float {
-        return Float(self)
     }
 }

@@ -9,281 +9,184 @@ import SwiftUI
 import AlertToast
 import FirebaseAnalyticsSwift
 
-enum LoginState {
-    case loginPending
-    case registerPending
-    case loginRequesting
-    case registerRequesting
-}
-
 struct LoginView: View {
-    @AppStorage("JWT") var jwtToken = ""
-    @AppStorage("shouldForceReload") var shouldForceReload = false
-    @ObservedObject var alertToast = AlertToastModel.shared
     @ObservedObject var user: CFQNUser
-    
-    @State var task: Task<Void, any Error>? = nil
-    
-    @State private var state: LoginState = .loginPending
-    @State private var defaultAnimation: Animation = .spring()
-    
-    @State private var loginPrompt = "登录中"
-    @State private var registerPrompt = "注册中"
-    
-    @State private var assertionFailureRetried = false
-    
-    @State var account: String = ""
-    @State var password: String = ""
-    
+    /// True while the hand-off animation runs; `RootView` keeps this view on screen until it ends.
+    @Binding var isHandingOff: Bool
+    @ObservedObject private var alertToast = AlertToastModel.shared
+    @StateObject private var model: LoginFlowModel
+
+    @State private var username = ""
+    @State private var password = ""
+    @State private var isRevealed = false
+    @State private var showRegister = false
+    @State private var ambientPhase: LoginAmbientPhase = .idle
+    @State private var contentHidden = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @FocusState private var focus: LoginField?
+
+    init(user: CFQNUser, isHandingOff: Binding<Bool> = .constant(false)) {
+        _user = ObservedObject(wrappedValue: user)
+        _isHandingOff = isHandingOff
+        _model = StateObject(wrappedValue: LoginFlowModel(
+            setToken: { user.jwtToken = $0 },
+            loadAccount: { try await user.login(username: $0, forceReload: $1) },
+            discardSession: { user.logout() }))
+    }
+
+    private var theme: SongGameTheme { SongGameTheme(isMaimai: user.currentMode == 1) }
+    private var ambient: LoginAmbientState {
+        LoginAmbientState(phase: ambientPhase, contentHidden: contentHidden,
+                          isMaimai: user.currentMode == 1, useVersionTheme: user.homeUseCurrentVersionTheme)
+    }
+    private var loadFraction: Double {
+        LoginLoadProgress.fraction(for: model.stagePrompt ?? user.loadPrompt)
+    }
+    private var canSubmit: Bool { !username.isEmpty && !password.isEmpty }
+
     var body: some View {
-        ZStack {
-            if (state == .loginPending || state == .registerPending) {
-                VStack {
-                    HStack {
-                        Button {
-                            shouldForceReload = true
-                            alertToast.toast = AlertToast(displayMode: .hud, type: .complete(.green), title: "已重置持久化数据")
-                        } label: {
-                            Text("重置")
-                        }
-                        .foregroundColor(.red)
-                        Spacer()
-                    }
-                    Spacer()
-                }
-                .padding()
+        NavigationStack {
+            LoginPageScaffold(isLoading: model.isBusy, focusedField: focus, ambient: ambient) {
+                LoginPageContent(user: user, model: model, title: "查分器 NEW", theme: theme, contentHidden: contentHidden) { form }
             }
-            
-            VStack {
-                Image("Icon")
-                    .resizable()
-                    .aspectRatio(1, contentMode: .fit)
-                    .frame(width: 100)
-                    .mask(RoundedRectangle(cornerRadius: 10))
-                    .overlay(RoundedRectangle(cornerRadius: 10).stroke(AngularGradient(gradient: Gradient(colors: [.red, .yellow, .green, .blue, .purple, .red]), center: .center), lineWidth: 3))
-                    .padding(.bottom)
-                
-                HStack {
-                    Spacer()
-                    Text(getTitleText(state: state))
-                        .font(.title)
-                        .bold()
-                        .frame(alignment: .center)
-                        .padding(.bottom, 20)
-                    Spacer()
-                }
-                
-                switch (state) {
-                case .loginPending, .registerPending:
-                    VStack(spacing: 15) {
-                        HStack {
-                            TextField("用户名", text: $account)
-                                .autocorrectionDisabled(true)
-                                .autocapitalization(.none)
-                                #if DEBUG
-                                .accessibilityIdentifier("login.username")
-                                #endif
-                        }
-                        HStack {
-                            SecureField("密码", text: $password)
-                                #if DEBUG
-                                .accessibilityIdentifier("login.password")
-                                #endif
-                        }
-                    }
-                    .padding(.horizontal, 30)
-                    .padding(.bottom, 20)
-                case .loginRequesting, .registerRequesting:
+            .navigationTitle("登录")
+            .navigationDestination(isPresented: $showRegister) {
+                LoginRegisterPage(user: user, model: model, username: $username, theme: theme, ambient: ambient)
+            }
+        }
+        .animation(.easeInOut(duration: 0.25), value: model.isBusy)
+        .animation(.easeInOut(duration: 0.2), value: model.inlineError)
+        .onChange(of: username) {
+            model.clearInlineError()
+            model.usernameDidChange()
+        }
+        .onChange(of: password) { model.clearInlineError() }
+        .onChange(of: model.inlineError) { _, error in
+            if error == .credentialsMismatch { loginAnnounce(error?.message) }
+        }
+        .onChange(of: showRegister) {
+            // The model is shared with the register page: don't leak its error / availability across pages.
+            model.clearInlineError()
+            model.usernameDidChange()
+        }
+        .onChange(of: model.notice) { _, notice in present(notice) }
+        .onChange(of: model.phase) { _, phase in
+            switch phase {
+            case .editing: setAmbient(.idle)
+            case .loading: setAmbient(.loading(progress: loadFraction))
+            case .finished: beginHandoff()
+            }
+        }
+        .onChange(of: loadFraction) { _, fraction in
+            guard model.phase == .loading else { return }
+            setAmbient(.loading(progress: fraction))
+        }
+        .toast(isPresenting: $alertToast.show, duration: 1, tapToDismiss: true) {
+            alertToast.toast
+        }
+        .alert(isPresented: $alertToast.alertShow) {
+            alertToast.alert
+        }
+        .analyticsScreen(name: "login_screen")
+    }
+
+    private var form: some View {
+        VStack(spacing: 0) {
+            LoginFieldCard {
+                LoginFieldRow(
+                    icon: "person", theme: theme, isFocused: focus == .username,
+                    isError: model.inlineError == .credentialsMismatch, hasTrailing: false) {
+                    TextField("用户名", text: $username)
+                        .textContentType(.username)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .focused($focus, equals: .username)
+                        .submitLabel(.next)
+                        .onSubmit { focus = .password }
+                        #if DEBUG
+                        .accessibilityIdentifier("login.username")
+                        #endif
+                } trailing: {
                     EmptyView()
                 }
-                
-                switch(state) {
-                case .loginPending:
-                    Button {
-                        // Login Action
-                        guard (!account.isEmpty && !password.isEmpty) else {
-                            alertToast.toast = AlertToast(displayMode: .hud, type: .error(.red), title: "用户名或密码不能为空")
-                            alertToast.show = true
-                            return
-                        }
-                        withAnimation(defaultAnimation) {
-                            loginPrompt = "登录中"
-                            state = .loginRequesting
-                            self.task = Task {
-                                await attemptLogin()
-                            }
-                        }
-                    } label: {
-                        Text("登录")
-                            .font(.system(size: 20))
-                    }
-                    #if DEBUG
-                    .accessibilityIdentifier("login.submit")
-                    #endif
-                    .padding(.bottom)
-                    Button {
-                        state = .registerPending
-                    } label: {
-                        Text("注册新账号")
-                            .font(.system(size: 15))
-                    }
-                case .registerPending:
-                    Button {
-                        // Register Action
-                        guard (!account.isEmpty && !password.isEmpty) else {
-                            alertToast.toast = AlertToast(displayMode: .hud, type: .error(.red), title: "用户名或密码不能为空")
-                            alertToast.show = true
-                            return
-                        }
-                        guard checkPasswordValidity(password: password) else {
-                            alertToast.toast = AlertToast(displayMode: .hud, type: .error(.red), title: "密码长度必须为8位以上", subTitle: "且包含字母和数字")
-                            alertToast.show = true
-                            return
-                        }
-                        withAnimation(defaultAnimation) {
-                            registerPrompt = "注册中"
-                            state = .registerRequesting
-                            self.task = Task {
-                                do {
-                                    let success = await register(username: account, password: password)
-                                    alertToast.show = true
-                                    if (success) {
-                                        // Auto login
-                                        state = .loginPending
-                                    } else {
-                                        // Fallback to register state
-                                        state = .registerPending
-                                    }
-                                }
-                            }
-                        }
-                    } label: {
-                        Text("注册")
-                            .font(.system(size: 20))
-                    }
-                    .padding(.bottom)
-                    Button {
-                        state = .loginPending
-                    } label: {
-                        Text("返回")
-                            .font(.system(size: 15))
-                    }
-                case .loginRequesting, .registerRequesting:
-                    ProgressView(user.loadPrompt)
-                        .padding(.bottom)
-                    Button {
-                        withAnimation(defaultAnimation) {
-                            state = .loginPending
-                            self.task?.cancel()
-                        }
-                    } label: {
-                        Text("取消")
-                    }
+                LoginRowSeparator()
+                LoginFieldRow(
+                    icon: "lock", theme: theme, isFocused: focus == .password,
+                    isError: model.inlineError == .credentialsMismatch, hasTrailing: true) {
+                    LoginPasswordField(placeholder: "密码", text: $password, isRevealed: isRevealed,
+                                       contentType: .password, field: .password, focus: $focus,
+                                       accessibilityID: "login.password")
+                        .submitLabel(.go)
+                        .onSubmit { if canSubmit { submit() } }
+                } trailing: {
+                    LoginRevealButton(isRevealed: $isRevealed) { Task { focus = .password } }
                 }
-                
-                
             }
-            .padding()
-            .toast(isPresenting: $alertToast.show, duration: 1, tapToDismiss: true) {
-                alertToast.toast
-            }
-            .alert(isPresented: $alertToast.alertShow) {
-                alertToast.alert
-            }
-            .analyticsScreen(name: "login_screen")
-        }
-        
-    }
-    
-    func attemptLogin() async {
-        do {
-            let token = await login(username: account, password: password)
-            if (!token.isEmpty) {
-                user.jwtToken = token
-                print("[Login] Should force reload? \(shouldForceReload)")
-                try await user.login(username: account, forceReload: shouldForceReload)
-                shouldForceReload = false
-                print("[Login] Successfully logged in.")
-                withAnimation(defaultAnimation) {
-                    user.didLogin = true
-                }
-                user.username = account
-            } else {
-                state = .loginPending
-            }
-        } catch {
-            switch error {
-            case CFQNUserError.StaleRequest:
-                // Superseded by a logout or newer login; nothing to report.
-                state = .loginPending
-                return
-            case CFQNUserError.LoadingError(cause: let cause, _):
-                alertToast.toast = AlertToast(displayMode: .hud, type: .error(.red), title: "网络连接错误", subTitle: cause)
-            case CFQNUserError.AssociationError(in: let list):
-                if assertionFailureRetried {
-                    alertToast.alert = Alert(title: Text("关联歌曲出错"), message: Text("未在歌曲列表中找到以下歌曲：\n" + list.unique.joined(separator: "\n")))
-                    assertionFailureRetried = false
-                } else {
-                    assertionFailureRetried = true
-                    alertToast.toast = AlertToast(displayMode: .hud, type: .error(.red), title: "关联歌曲出错", subTitle: "尝试修复中...")
-                    loginPrompt = "重试中"
-                    shouldForceReload = true
-                    await attemptLogin()
-                }
+            .padding(.top, 30)
 
-            default:
-                alertToast.toast = AlertToast(displayMode: .hud, type: .error(.red), title: "加载错误", subTitle: String(describing: error))
+            if let error = model.inlineError, error == .credentialsMismatch {
+                LoginInlineMessage(text: error.message)
             }
-            print(error)
-            state = .loginPending
+
+            Button("登录", action: submit)
+                .buttonStyle(SettingsPrimaryButtonStyle(theme: theme))
+                .disabled(!canSubmit)
+                .padding(.top, 20)
+                .id(loginSubmitScrollID)
+                #if DEBUG
+                .accessibilityIdentifier("login.submit")
+                #endif
+            LoginSwitchRow(prompt: "还没有账号？", actionTitle: "注册", theme: theme) { showRegister = true }
         }
     }
-    
-    func login(username: String, password: String) async -> String {
-        do {
-            loginPrompt = "检查用户名和密码"
-            return try await CFQUserServer.auth(username: username, password: password)
-        } catch let err as CFQServerError {
-            alertToast.toast = err.alertToast()
-            return ""
-        } catch {
-            alertToast.toast = AlertToast(displayMode: .hud, type: .error(.red), title: "发生未知错误")
-            return ""
-        }
+
+    private func setAmbient(_ phase: LoginAmbientPhase) {
+        withAnimation(.easeInOut(duration: 0.45)) { ambientPhase = phase }
     }
-    
-    func register(username: String, password: String) async -> Bool {
-        do {
-            registerPrompt = "检查用户名是否可用"
-            do {
-                try await CFQUserServer.register(username: username, password: password)
-            } catch CFQServerError.UsernameOccupiedError {
-                // Username not unique
-                alertToast.toast = AlertToast(displayMode: .hud, type: .error(.red), title: "发生错误", subTitle: "用户名已被占用")
-                return false
+
+    /// Spreads the ambient header into the home header, fades the content out, then flips `didLogin`
+    /// part-way through so the home screen fades in over the spreading glow.
+    private func beginHandoff() {
+        guard !isHandingOff else { return }
+        isHandingOff = true
+        let reduce = reduceMotion
+        let animation: Animation = reduce ? .easeInOut(duration: 0.35) : .timingCurve(0.22, 1, 0.36, 1, duration: 1.2)
+        withAnimation(animation, completionCriteria: .logicallyComplete) {
+            ambientPhase = .spread
+            contentHidden = true
+        } completion: {
+            isHandingOff = false
+        }
+        let account = username
+        let user = user
+        // Unstructured on purpose: it must outlive this view being pushed off-screen.
+        Task { @MainActor in
+            if !reduce { try? await Task.sleep(for: .milliseconds(550)) }
+            withAnimation(.easeOut(duration: 0.5)) {
+                user.username = account
+                user.didLogin = true
             }
-            alertToast.toast = AlertToast(displayMode: .hud, type: .complete(.green), title: "注册成功")
-            return true
-        } catch let err as CFQServerError {
-            alertToast.toast = err.alertToast()
-            return false
-        } catch {
-            alertToast.toast = AlertToast(displayMode: .hud, type: .error(.red), title: "发生未知错误")
-            return false
+            // Fallback in case the animation completion above was lost; idempotent with it.
+            try? await Task.sleep(for: .milliseconds(1500))
+            isHandingOff = false
         }
     }
-    
-    func getTitleText(state: LoginState) -> String {
-        switch(state) {
-        case .loginPending, .loginRequesting:
-            return "登录到查分器"
-        case .registerPending, .registerRequesting:
-            return "注册查分器账号"
-        }
+
+    private func submit() {
+        focus = nil
+        model.submitLogin(username: username, password: password)
     }
-    
-    func checkPasswordValidity(password: String) -> Bool {
-        return password.count >= 8 && password.isAlphanumeric()
+
+    private func present(_ notice: LoginNotice?) {
+        guard let notice else { return }
+        switch notice {
+        case .toast(let title, let subtitle):
+            alertToast.toast = AlertToast(displayMode: .hud, type: .error(.red), title: title, subTitle: subtitle)
+            alertToast.show = true
+        case .associationFailed(let list):
+            alertToast.alert = Alert(title: Text("关联歌曲出错"), message: Text("未在歌曲列表中找到以下歌曲：\n" + list.joined(separator: "\n")))
+        }
+        model.notice = nil
     }
 }
 

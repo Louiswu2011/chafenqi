@@ -2,50 +2,112 @@
 //  HomeDelta.swift
 //  chafenqi
 //
-//  Created by xinyue on 2023/6/1.
+//  Attendance and delta summary section (H6).
 //
 
 import SwiftUI
 
 struct HomeDelta: View {
     @ObservedObject var user: CFQNUser
-    
+    var onSwitchTab: ((RootTab) -> Void)? = nil
+
+    private var isMaimai: Bool {
+        user.currentMode == 1
+    }
+
+    private var items: [HomeDeltaDayItem] {
+        if isMaimai {
+            return HomeDeltaCardLogic.maimaiItems(
+                from: user.maimai.custom.dayRecords,
+                pricePerTrack: user.maiPricePerTrack
+            )
+        } else {
+            return HomeDeltaCardLogic.chunithmItems(
+                from: user.chunithm.custom.dayRecords,
+                pricePerTrack: user.chuPricePerTrack
+            )
+        }
+    }
+
+    private var allSessions: [DeltaSessionItem] {
+        if isMaimai {
+            return DeltaRedesignLogic.maimaiSessions(
+                from: user.maimai.custom.dayRecords,
+                pricePerTrack: user.maiPricePerTrack
+            )
+        } else {
+            return DeltaRedesignLogic.chunithmSessions(
+                from: user.chunithm.custom.dayRecords,
+                pricePerTrack: user.chuPricePerTrack
+            )
+        }
+    }
+
     var body: some View {
-        VStack {
-            HStack {
-                Text("出勤记录")
-                    .font(.system(size: 20))
-                    .bold()
-                Spacer()
-                
-                NavigationLink {
-                    if user.isPremium {
-                        DeltaListView(user: user)
-                    } else {
-                        NotPremiumView()
-                    }
-                } label: {
-                    Text("显示全部")
-                        .font(.system(size: 18))
+        let currentItems = items
+        let currentSessions = allSessions
+
+        VStack(alignment: .leading, spacing: 0) {
+            if !user.isPremium {
+                HomeSectionHeader(
+                    title: "出勤记录",
+                    isMaimai: isMaimai
+                )
+                HomeProLockCard(
+                    title: "出勤与趋势追踪",
+                    subtitle: "会员可查看单日出勤、消费与 Rating 趋势",
+                    isMaimai: isMaimai
+                ) {
+                    NotPremiumView(user: user)
                 }
-            }
-            
-            if user.isPremium {
-                if user.currentMode == 0 {
-                    DeltaShortLook(user: user)
-                        .padding(.top, 5)
-                } else if user.currentMode == 1 {
-                    DeltaShortLook(user: user)
-                        .padding(.top, 5)
+            } else if currentItems.isEmpty {
+                HomeSectionHeader(title: "出勤记录", isMaimai: isMaimai)
+                HomeDeltaEmptyCard()
+            } else {
+                HomeSectionHeader(title: "出勤记录", isMaimai: isMaimai) {
+                    DeltaListView(user: user, onSwitchTab: onSwitchTab)
                 }
+                DeltaShortLook(
+                    user: user,
+                    items: currentItems,
+                    isMaimai: isMaimai,
+                    allSessions: currentSessions
+                )
             }
         }
-        .padding()
     }
 }
 
-struct HomeDelta_Previews: PreviewProvider {
-    static var previews: some View {
+private struct HomeDeltaEmptyCard: View {
+    var body: some View {
+        VStack(spacing: 8) {
+            Image(systemName: "calendar.badge.clock")
+                .font(.system(size: 26, weight: .medium))
+                .foregroundStyle(.secondary)
+
+            Text("暂无出勤趋势记录")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.primary)
+
+            Text("完成传分后即可查看单日出勤时长、花销与 Rating 变化")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.horizontal, 18)
+        .padding(.vertical, 22)
+        .background(
+            Color(.secondarySystemGroupedBackground),
+            in: .rect(cornerRadius: 20, style: .continuous)
+        )
+    }
+}
+
+#Preview {
+    NavigationStack {
         HomeDelta(user: CFQNUser())
+            .padding()
+            .background(Color(.systemGroupedBackground))
     }
 }

@@ -7,6 +7,7 @@
 
 import SwiftUI
 import WidgetKit
+import AlertToast
 
 enum WidgetBackgroundOption: String, CaseIterable, Identifiable, Hashable {
     var id: Self {
@@ -58,133 +59,161 @@ enum WidgetPreviewSizeOption: CaseIterable, Identifiable, Hashable {
 
 struct SettingsWidgetConfig: View {
     @ObservedObject var user: CFQNUser
-    
+    @ObservedObject private var toastModel = AlertToastModel.shared
+
     @State private var didLoad = false
     @State private var customization = true
-    @State private var didChange = false
-    
+    /// The last applied state; "dirty" means the current state differs from it.
+    @State private var baseline = WidgetData.Customization()
+    @State private var baselineEnabled = true
+    @State private var isApplying = false
+
     @State private var maiBackground: WidgetBackgroundOption = .defaultBg
     @State private var chuBackground: WidgetBackgroundOption = .defaultBg
     @State private var maiMediumBackground: WidgetMediumBackgroundOption = .defaultBg
     @State private var chuMediumBackground: WidgetMediumBackgroundOption = .defaultBg
-    
-    @State private var maiBgGradient: LinearGradient = LinearGradient(colors: [], startPoint: .top, endPoint: .bottom)
-    
-    @State private var chuBgGradient: LinearGradient = LinearGradient(colors: [], startPoint: .top, endPoint: .bottom)
-    
+
     @State private var maiChar: WidgetCharacterOption = .defaultChar
     @State private var chuChar: WidgetCharacterOption = .defaultChar
-    
+
     @State private var selectedChuBg: UserChunithmNameplateEntry?
     @State private var selectedMaiBg: UserMaimaiFrameEntry?
-    
+
     @State private var selectedMaiChar: UserMaimaiCharacterEntry?
     @State private var selectedChuChar: UserChunithmCharacterEntry?
-    
+
     @State private var currentPreviewType: WidgetPreviewTypeOption = .maimai
     @State private var currentPreviewSize: WidgetPreviewSizeOption = .medium
-    
+
     @Binding var currentWidgetSettings: WidgetData.Customization
-    
+
+    private var isDirty: Bool {
+        didLoad && (currentWidgetSettings != baseline || customization != baselineEnabled)
+    }
+
+    /// Index into `darkModes`: chu big, chu small, mai big, mai small.
+    private var lightTextIndex: Int {
+        switch (currentPreviewType, currentPreviewSize) {
+        case (.chunithm, .large): 0
+        case (.chunithm, .medium): 1
+        case (.maimai, .large): 2
+        case (.maimai, .medium): 3
+        }
+    }
+
     var body: some View {
-        Form {
+        List {
             Section {
-                Toggle(isOn: $customization.animation()) {
-                    Text("自定义小组件")
+                Toggle(isOn: $customization.animation(.snappy)) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("启用自定义样式")
+                        Text(customization ? "按下方设置显示小组件" : "关闭后小组件使用默认配色")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
                 }
             }
-            
+
             if customization && didLoad {
                 Section {
-                    Picker("预览类型", selection: $currentPreviewType) {
-                        ForEach(WidgetPreviewTypeOption.allCases) { value in
-                            Text(value.rawValue)
-                                .tag(value)
+                    VStack(spacing: 14) {
+                        HStack(spacing: 8) {
+                            Picker("游戏", selection: $currentPreviewType) {
+                                Text("舞萌DX").tag(WidgetPreviewTypeOption.maimai)
+                                Text("中二节奏").tag(WidgetPreviewTypeOption.chunithm)
+                            }
+                            Picker("尺寸", selection: $currentPreviewSize) {
+                                Text("2×2").tag(WidgetPreviewSizeOption.medium)
+                                Text("2×4").tag(WidgetPreviewSizeOption.large)
+                            }
                         }
+                        .pickerStyle(.segmented)
+
+                        preview
+                            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+                            .frame(maxWidth: .infinity)
                     }
-                    .pickerStyle(.segmented)
-                    
-                    VStack(alignment: .center) {
-                        // Preview
-                        TabView(selection: $currentPreviewSize) {
-                            WidgetMediumPreview(previewType: currentPreviewType, config: $currentWidgetSettings, user: user)
-                                .tag(WidgetPreviewSizeOption.medium)
-                            
-                            WidgetLargePreview(previewType: currentPreviewType, config: $currentWidgetSettings, user: user)
-                                .tag(WidgetPreviewSizeOption.large)
-                        }
-                        .tabViewStyle(.page(indexDisplayMode: .automatic))
-                    }
-                    .frame(height: 190)
-                    
+                    .padding(.vertical, 4)
+                }
+
+                Section("样式") {
                     if currentPreviewSize == .large {
                         WidgetLargeBgPicker(user: user, currentPreviewType: $currentPreviewType, maiBackground: $maiBackground, chuBackground: $chuBackground, selectedChuBg: $selectedChuBg, selectedMaiBg: $selectedMaiBg, currentWidgetSettings: $currentWidgetSettings)
                     } else {
                         WidgetMediumBgPicker(currentPreviewType: $currentPreviewType, maiMediumBackground: $maiMediumBackground, chuMediumBackground: $chuMediumBackground, currentWidgetSettings: $currentWidgetSettings)
                     }
-                    
+
                     WidgetCharPicker(user: user, currentPreviewType: $currentPreviewType, maiChar: $maiChar, chuChar: $chuChar, selectedMaiChar: $selectedMaiChar, selectedChuChar: $selectedChuChar, currentWidgetSettings: $currentWidgetSettings)
-                    
-                    
-                    Toggle("深色背景", isOn: currentPreviewType == .chunithm ? (currentPreviewSize == .large ? $currentWidgetSettings.darkModes[0] : $currentWidgetSettings.darkModes[1]) : (currentPreviewSize == .large ? $currentWidgetSettings.darkModes[2] : $currentWidgetSettings.darkModes[3]))
-                }
-                .onChange(of: currentWidgetSettings) { newValue in
-                    guard !didChange else { return }
-                    didChange = true
-                }
-                
-                Section {
-                    NavigationLink {
-                        
-                    } label: {
-                        Text("排序")
+
+                    Toggle(isOn: $currentWidgetSettings.darkModes[lightTextIndex]) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("使用浅色文字")
+                            Text("搭配深色背景板时开启，以保证清晰可读")
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                        }
                     }
-                } header: {
-                    Text("2x2")
-                }
-                
-                Section {
-                    NavigationLink {
-                        
-                    } label: {
-                        Text("排序")
-                    }
-                } header: {
-                    Text("2x4")
                 }
             }
         }
         .onAppear {
             guard !didLoad else { return }
             loadSettings()
+            customization = currentWidgetSettings != WidgetData.Customization()
+            baseline = currentWidgetSettings
+            baselineEnabled = customization
             didLoad = true
         }
         .toolbar {
-            ToolbarItem(placement: .navigationBarTrailing) {
-                Button {
-                    saveSettings()
-                    Task {
-                        do {
-                            try user.widgetCustom = JSONEncoder().encode(currentWidgetSettings)
-                            try await user.syncWidget()
-                        } catch {
-                            print(error)
-                        }
-                        WidgetCenter.shared.reloadAllTimelines()
-                        print("[WidgetSettings] Committed changes to widget center.")
-                    }
-                    didChange = false
-                } label: {
-                    Text("应用")
+            ToolbarItem(placement: .topBarTrailing) {
+                Button("应用") {
+                    Task { await apply() }
                 }
-                .disabled(!didChange)
+                .disabled(!isDirty || isApplying)
             }
         }
+        .settingsListStyle()
         .navigationTitle("小组件")
         .navigationBarTitleDisplayMode(.inline)
+        .toast(isPresenting: $toastModel.show, duration: 1, tapToDismiss: true) {
+            toastModel.toast
+        }
     }
 
-    
+    @ViewBuilder
+    private var preview: some View {
+        switch currentPreviewSize {
+        case .medium:
+            WidgetMediumPreview(previewType: currentPreviewType, config: $currentWidgetSettings, user: user)
+        case .large:
+            WidgetLargePreview(previewType: currentPreviewType, config: $currentWidgetSettings, user: user)
+        }
+    }
+
+    private func apply() async {
+        isApplying = true
+        defer { isApplying = false }
+        if !customization {
+            currentWidgetSettings = WidgetData.Customization()
+            loadSettings()
+        }
+        do {
+            user.widgetCustom = try JSONEncoder().encode(currentWidgetSettings)
+        } catch {
+            toastModel.toast = AlertToast(displayMode: .hud, type: .error(.red), title: "保存失败")
+            return
+        }
+        baseline = currentWidgetSettings
+        baselineEnabled = customization
+        do {
+            try await user.syncWidget()
+            toastModel.toast = AlertToast(displayMode: .hud, type: .complete(.green), title: "小组件样式已应用")
+        } catch {
+            toastModel.toast = AlertToast(displayMode: .hud, type: .error(.red), title: "同步小组件数据失败")
+        }
+        WidgetCenter.shared.reloadAllTimelines()
+    }
+
     func makeSettings() {
         var config = WidgetData.Customization()
         if user.maimai.isNotEmpty {
@@ -267,14 +296,4 @@ struct SettingsWidgetConfig: View {
         default: chuMediumBackground = .gradient
         }
     }
-    
-    func saveSettings() {
-        do {
-            print("[WidgetSettings] Saved settings.")
-            user.widgetCustom = try JSONEncoder().encode(currentWidgetSettings)
-        } catch {
-            // TODO: Add error toast
-        }
-    }
 }
-

@@ -69,13 +69,21 @@ struct CFQData: Codable {
             return b
         }
         
+        /// World's End charts only match song ids from 8000; below that the record must stay unassociated.
+        static func isWorldsEnd(difficulty: String) -> Bool {
+            difficulty.lowercased() == "worldsend"
+        }
+
+        static func shouldSkipAssociation(difficulty: String, musicId: Int) -> Bool {
+            isWorldsEnd(difficulty: difficulty) && musicId < 8000
+        }
+
         static func assignAssociated(songs: [ChunithmMusicData], recents: UserChunithmRecentScores) -> UserChunithmRecentScores {
             let lookup = index(songs)
             var r = recents
             for i in r.indices {
                 let id = r[i].musicId
-                // World's End charts only match song ids from 8000.
-                if r[i].difficulty == "worldsend" && id < 8000 { continue }
+                if shouldSkipAssociation(difficulty: r[i].difficulty, musicId: id) { continue }
                 if let song = lookup[id] {
                     r[i].associatedSong = song
                 }

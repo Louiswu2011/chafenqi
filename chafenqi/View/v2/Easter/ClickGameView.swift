@@ -6,118 +6,106 @@
 //
 
 import SwiftUI
+import QuartzCore
 
 struct ClickGameView: View {
+    @State private var tracker = ClickTapTracker()
+    /// True while a finger is down; `GestureState` resets itself even if the system cancels the touch.
     @GestureState private var isTouching = false
-    
-    @State private var clickCount = 0
-    @State private var size: CGFloat = 40
-    
-    @State private var durations: [TimeInterval] = []
-    @State private var duration: TimeInterval = .infinity
-    @State private var minimumDuration: TimeInterval = .infinity
-    @State private var maximumSpeed: TimeInterval = 0
-    @State private var avgDuration: TimeInterval = .infinity
-    @State private var previousInstant: TimeInterval = 0
-    
-    var minimumClickToActivate = 16
-    
+    /// Whether the current touch has already been counted.
+    @State private var touchCounted = false
+
     var body: some View {
-        ZStack {
-            Color.orange
-            
-            VStack {
-                HStack(alignment: .lastTextBaseline) {
-                    Text("打了")
-                    Text("\(clickCount)")
-                        .bold()
-                        .font(.system(size: size))
-                        .padding(.bottom, 30)
-                    Text("次交")
-                }
-                HStack(spacing: 80) {
-                    VStack(spacing: 10) {
-                        Text("当前")
-                        Text("\(getCurrentSpeed(), specifier: "%.0f")")
-                            .bold()
-                        Text("BPM下的16分交")
-                            .font(.system(size: 12))
-                    }
-                    VStack(spacing: 10) {
-                        Text("最高")
-                        Text("\(maximumSpeed, specifier: "%.0f")")
-                            .bold()
-                        Text("BPM下的16分交")
-                            .font(.system(size: 12))
-                    }
-                }
-                .padding(.horizontal, 30)
-                Button {
-                    fatalError("Crashed by design.")
-                } label: {
-                    Text("别按我")
-                }
-                .padding(.top)
+        VStack(spacing: 24) {
+            Spacer(minLength: 0)
+            Text("隐藏彩蛋 · 连续点击下方圆形按钮，测试 16 分交互手速")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+
+            tapPad
+
+            HStack(spacing: 12) {
+                BPMCard(value: tracker.currentBPM, title: "当前 BPM", tint: .primary)
+                BPMCard(value: tracker.maxBPM, title: "本次最高 BPM", tint: .orange)
+            }
+
+            Text("连续点击满 \(ClickGameLogic.window + 1) 次开始估算 BPM，停顿超过 \(Int(ClickTapTracker.resetGap)) 秒自动重置")
+                .font(.caption)
+                .foregroundStyle(.tertiary)
+                .multilineTextAlignment(.center)
+            Spacer(minLength: 0)
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color(.systemGroupedBackground))
+        .navigationTitle("16 分交互测速")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button("归零") { tracker.reset() }
             }
         }
-        .simultaneousGesture(
-            LongPressGesture(minimumDuration: .leastNonzeroMagnitude)
-            .updating($isTouching) { current, state, transaction in
-                onTouchDown()
-            }
-        )
-        .edgesIgnoringSafeArea(.all)
-        .navigationTitle("现在开始打交")
-        .navigationBarTitleDisplayMode(.inline)
         .analyticsScreen(name: "easter_egg_screen")
     }
-    
-    func onTouchDown() {
-        DispatchQueue.main.async {
-            clickCount += 1
-            withAnimation(.interactiveSpring()) {
-                size = min(120, size * 1.01)
-            }
-            
-            let currentInstant = Date().timeIntervalSince1970
-            duration = clickCount <= 1 ? .infinity : currentInstant - previousInstant
-            previousInstant = currentInstant
-            
-            if clickCount > 1 && duration > 5 {
-                resetStats()
-            } else {
-                minimumDuration = min(duration, minimumDuration)
-                
-                if clickCount >= minimumClickToActivate {
-                    maximumSpeed = max(getCurrentSpeed(), maximumSpeed)
-                }
-                if clickCount > 1 {
-                    durations.append(duration)
-                    avgDuration = durations.reduce(0) { $0 + $1 } / Double(durations.count)
-                }
-            }
+
+    private var tapPad: some View {
+        VStack(spacing: 4) {
+            Text("\(tracker.count)")
+                .font(.system(size: 64, weight: .bold, design: .rounded))
+                .monospacedDigit()
+                .contentTransition(.numericText())
+            Text("连续敲击")
+                .font(.subheadline)
         }
-    }
-    
-    func getCurrentSpeed() -> Double {
-        let slice = durations.suffix(minimumClickToActivate)
-        return slice.count < minimumClickToActivate ? 0 : 15 / (slice.reduce(0) { $0 + $1 } / Double(slice.count))
-    }
-    
-    func resetStats() {
-        size = 40
-        durations = []
-        clickCount = 0
-        duration = .infinity
-        minimumDuration = .infinity
-        maximumSpeed = 0
-        avgDuration = .infinity
-        previousInstant = 0
+        .foregroundStyle(.white)
+        .frame(width: 220, height: 220)
+        .background(Color.orange.gradient, in: Circle())
+        .contentShape(Circle())
+        // Zero-distance drag fires on touch down; one touch counts once.
+        .gesture(
+            DragGesture(minimumDistance: 0)
+                .updating($isTouching) { _, state, _ in state = true }
+                .onChanged { _ in
+                    guard !touchCounted else { return }
+                    touchCounted = true
+                    tracker.registerTap(at: CACurrentMediaTime())
+                }
+                .onEnded { _ in touchCounted = false }
+        )
+        .onChange(of: isTouching) { _, touching in
+            if !touching { touchCounted = false }
+        }
+        .sensoryFeedback(.impact(weight: .light), trigger: tracker.count)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("敲击区域，已敲击 \(tracker.count) 次")
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction { tracker.registerTap(at: CACurrentMediaTime()) }
     }
 }
 
-struct ClickGameView_Previews: PreviewProvider {
-    static var previews: some View {
-        ClickGameView()
+private struct BPMCard: View {
+    let value: Double
+    let title: LocalizedStringKey
+    let tint: Color
+
+    var body: some View {
+        VStack(spacing: 4) {
+            Text(value, format: .number.precision(.fractionLength(0)))
+                .font(.system(size: 34, weight: .bold, design: .rounded))
+                .monospacedDigit()
+                .foregroundStyle(tint)
+                .contentTransition(.numericText())
+            Text(title)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 16)
+        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
+}
+
+#Preview {
+    NavigationStack { ClickGameView() }
 }

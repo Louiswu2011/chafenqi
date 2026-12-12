@@ -33,7 +33,7 @@ final class chafenqiUITests: XCTestCase {
         XCTAssertTrue(app.secureTextFields["login.password"].exists)
         XCTAssertTrue(app.buttons["login.submit"].exists)
         #else
-        XCTAssertTrue(app.staticTexts["登录到查分器"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["查分器 NEW"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.textFields.firstMatch.exists)
         XCTAssertTrue(app.secureTextFields.firstMatch.exists)
         XCTAssertTrue(app.buttons["登录"].exists)

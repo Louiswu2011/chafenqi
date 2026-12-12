@@ -9,9 +9,9 @@ import SwiftUI
 import AlertToast
 
 struct TokenUploderView: View {
-    @Environment(\.presentationMode) var presentationMode
+    @Environment(\.dismiss) private var dismiss
     @ObservedObject var user: CFQNUser
-    @ObservedObject var alertToast = AlertToastModel.shared
+    @ObservedObject private var alertToast = AlertToastModel.shared
     
     @State var fetching = false
     @State var testing = false
@@ -19,77 +19,66 @@ struct TokenUploderView: View {
     @State var username: String = ""
     @State var password: String = ""
     
+    private var theme: SongGameTheme { SongGameTheme(currentMode: user.currentMode) }
+    private var hasToken: Bool { !user.remoteOptions.fishToken.isEmpty }
+    
     var body: some View {
-        Form {
+        List {
             Section {
-                HStack {
-                    Text("当前状态")
-                    Spacer()
-                    Text(user.remoteOptions.fishToken.isEmpty ? "未绑定" : "已绑定")
-                        .foregroundColor(.gray)
-                }
+                FishStatusRow(hasToken: hasToken)
             }
             
             Section {
-                HStack {
-                    Text("用户名")
-                    Spacer()
-                    TextField("", text: $username)
+                FishCredentialRow(title: "用户名") {
+                    TextField("水鱼网用户名", text: $username)
                         .autocorrectionDisabled(true)
-                        .autocapitalization(.none)
-                        .multilineTextAlignment(.trailing)
+                        .textInputAutocapitalization(.never)
+                        .textContentType(.username)
                 }
-                
-                HStack {
-                    Text("密码")
-                    Spacer()
-                    SecureField("", text: $password)
-                        .multilineTextAlignment(.trailing)
+                FishCredentialRow(title: "密码") {
+                    SecureField("水鱼网密码", text: $password)
+                        .textContentType(.password)
                 }
+            } header: {
+                Text("登录水鱼网")
             }
             
-            Section {
-                Button {
-                    guard !username.isEmpty && !password.isEmpty else {
-                        let emptyToast = AlertToast(displayMode: .hud, type: .error(.red), title: "用户名或密码不能为空")
-                        alertToast.toast = emptyToast
-                        return
-                    }
-                    Task {
-                        await fetchToken()
-                    }
-                } label: {
-                    HStack {
-                        Text("获取Token")
-                        Spacer()
-                        if (fetching) {
-                            ProgressView()
-                        }
-                    }
+            SettingsPrimaryButtonSection(theme: theme, isLoading: fetching, action: {
+                guard !username.isEmpty && !password.isEmpty else {
+                    let emptyToast = AlertToast(displayMode: .hud, type: .error(.red), title: "用户名或密码不能为空")
+                    alertToast.toast = emptyToast
+                    return
                 }
-                .disabled(fetching)
-                
+                Task {
+                    await fetchToken()
+                }
+            }) {
+                Text("获取 Token")
+            }
+
+            Section {
                 Button {
                     testing = true
                     Task {
                         let result = await user.testFishToken()
-                        if result {
+                        switch result {
+                        case .valid:
                             alertToast.toast = AlertToast(displayMode: .hud, type: .complete(.green), title: "Token有效")
-                        } else {
+                        case .expired:
                             alertToast.toast = AlertToast(displayMode: .hud, type: .error(.red), title: "Token已失效", subTitle: "请重新获取水鱼Token")
+                        case .unknown:
+                            alertToast.toast = AlertToast(displayMode: .hud, type: .error(.yellow), title: "无法检查Token", subTitle: "请检查网络后重试")
                         }
                         testing = false
                     }
                 } label: {
                     HStack {
-                        Text("验证Token")
-                        Spacer()
-                        if testing {
-                            ProgressView()
-                        }
+                        Text("验证 Token")
+                        if testing { ProgressView() }
                     }
+                    .frame(maxWidth: .infinity)
                 }
-                .disabled(user.remoteOptions.fishToken.isEmpty || testing)
+                .disabled(!hasToken || testing)
             } footer: {
                 Text("""
                 查分器NEW不会存储您的用户名和密码，仅保留Token作上传用。
@@ -99,7 +88,8 @@ struct TokenUploderView: View {
                 """)
             }
         }
-        .navigationTitle("更新水鱼Token")
+        .settingsListStyle()
+        .navigationTitle("水鱼网账号")
         .navigationBarTitleDisplayMode(.inline)
         .toast(isPresenting: $alertToast.show, duration: 1, tapToDismiss: true) {
             alertToast.toast
@@ -166,13 +156,41 @@ struct TokenUploderView: View {
                 alertToast.toast = AlertToast(displayMode: .hud, type: .error(.red), title: "上传失败", subTitle: "请联系开发者")
             }
             
-            presentationMode.wrappedValue.dismiss()
+            dismiss()
         } catch CFQServerError.CredentialsMismatchError {
             let mismatchToast = AlertToast(displayMode: .hud, type: .error(.red), title: "用户名或密码错误")
             alertToast.toast = mismatchToast
         } catch {
             let unknownToast = AlertToast(displayMode: .hud, type: .error(.red), title: "未知错误", subTitle: error.localizedDescription)
             alertToast.toast = unknownToast
+        }
+    }
+}
+
+private struct FishStatusRow: View {
+    let hasToken: Bool
+    
+    var body: some View {
+        HStack(spacing: 12) {
+            SettingsIconBadge(systemName: "cloud.fill", color: SettingsBadgeColor.teal)
+            Text("当前状态")
+            Spacer(minLength: 8)
+            SettingsStatusDot(
+                text: hasToken ? "已绑定" : "未绑定",
+                color: hasToken ? SettingsBadgeColor.green : Color(.systemGray3))
+        }
+    }
+}
+
+private struct FishCredentialRow<Field: View>: View {
+    let title: LocalizedStringKey
+    @ViewBuilder let field: Field
+    
+    var body: some View {
+        HStack {
+            Text(title)
+            Spacer(minLength: 8)
+            field.multilineTextAlignment(.trailing)
         }
     }
 }

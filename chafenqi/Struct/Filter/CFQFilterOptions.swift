@@ -8,17 +8,19 @@
 import Foundation
 import SwiftUI
 
-enum CFQSortKey: String, CaseIterable, Identifiable, Hashable {
+enum CFQSortKey: String, CaseIterable, Identifiable, Hashable, Sendable {
     var id: Self {
         return self
     }
     
     case level = "等级"
     case constant = "定数"
+    case score = "成绩"
     case bpm = "BPM"
+    case release = "发布时间"
 }
 
-enum CFQMaimaiSortDifficulty: String, CaseIterable, Identifiable, Hashable {
+enum CFQMaimaiSortDifficulty: String, CaseIterable, Identifiable, Hashable, Sendable {
     var id: Self {
         return self
     }
@@ -30,7 +32,7 @@ enum CFQMaimaiSortDifficulty: String, CaseIterable, Identifiable, Hashable {
     case remaster = "Re:Master"
 }
 
-enum CFQChunithmSortDifficulty: String, CaseIterable, Identifiable, Hashable {
+enum CFQChunithmSortDifficulty: String, CaseIterable, Identifiable, Hashable, Sendable {
     var id: Self {
         return self
     }
@@ -42,7 +44,7 @@ enum CFQChunithmSortDifficulty: String, CaseIterable, Identifiable, Hashable {
     case ultima = "Ultima"
 }
 
-enum CFQSortMethod: String, CaseIterable, Identifiable, Hashable {
+enum CFQSortMethod: String, CaseIterable, Identifiable, Hashable, Sendable {
     var id: Self {
         return self
     }
@@ -52,15 +54,15 @@ enum CFQSortMethod: String, CaseIterable, Identifiable, Hashable {
     case random = "乱序"
 }
 
-struct SongListFilterOptions: Equatable {
+struct SongListFilterOptions: Equatable, Hashable, Sendable {
     var versionSelection: [String] = []
     var levelSelection: [String] = []
     var genreSelection: [String] = []
     
-    var sortEnabled: Bool = false
+    var sortEnabled: Bool = true
     var sortOrientation: CFQSortMethod = .descent
-    var sortBy: CFQSortKey = .level
-    var sortDifficulty: Int = 0
+    var sortBy: CFQSortKey = .release
+    var sortDifficulty: Int = 3
     
     var hideNotPlayed: Bool = false
     var hideUtage: Bool = true

@@ -8,7 +8,7 @@ struct MiscAuditTests {
         let nickname = "[点我](https://example.com)"
         let activity = "**第一名**"
         let expected = Text(verbatim: nickname).bold() + Text(verbatim: " " + activity)
-        #expect(TeamActivityEntryView.activityText(nickname: nickname, activity: activity) == expected)
+        #expect(TeamActivityRow.activityText(nickname: nickname, activity: activity) == expected)
     }
 
     @Test func cacheSizeAndClearCoverBothCategoriesAndMemory() async throws {

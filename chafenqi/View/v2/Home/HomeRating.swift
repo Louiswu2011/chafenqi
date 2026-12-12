@@ -2,47 +2,88 @@
 //  HomeRating.swift
 //  chafenqi
 //
-//  Created by 刘易斯 on 2023/5/9.
+//  Rating spectrum preview section (H5).
 //
 
 import SwiftUI
 
 struct HomeRating: View {
     @ObservedObject var user: CFQNUser
-    
+
+    private var isMaimai: Bool {
+        user.currentMode == 1
+    }
+
+    private var items: [HomeRatingSpectrumItem] {
+        if isMaimai {
+            return HomeRatingSpectrumLogic.maimaiItems(
+                pastSlice: user.maimai.custom.pastSlice,
+                currentSlice: user.maimai.custom.currentSlice,
+                songList: user.data.maimai.songlist
+            )
+        } else {
+            return HomeRatingSpectrumLogic.chunithmItems(
+                best: user.chunithm.rating.best,
+                new: user.chunithm.rating.new
+            )
+        }
+    }
+
     var body: some View {
-        VStack {
-            HStack {
-                Text("Rating分析")
-                    .font(.system(size: 20))
-                    .bold()
-                Spacer()
-                
-                NavigationLink {
+        let currentItems = items
+
+        VStack(alignment: .leading, spacing: 0) {
+            if currentItems.isEmpty {
+                HomeSectionHeader(title: "Rating 分析", isMaimai: isMaimai)
+                HomeRatingEmptyCard()
+            } else {
+                HomeSectionHeader(title: "Rating 分析", isMaimai: isMaimai) {
                     RatingListView(user: user)
-                } label: {
-                    Text("显示全部")
-                        .font(.system(size: 18))
                 }
-                #if DEBUG
-                .accessibilityIdentifier("home.rating")
-                #endif
-            }
-            
-            if user.currentMode == 0 && user.chunithm.rating.best.count > 0 {
-                RatingShortLook(user: user, length: min(50, user.chunithm.rating.best.count + user.chunithm.rating.new.count), coverUrl: ChunithmDataGrabber.getSongCoverUrl(musicId: String(user.chunithm.rating.best.first?.musicId ?? 0)), gradient: user.homeUseCurrentVersionTheme ? [nameplateThemedChuniColors.first!, nameplateThemedChuniColors.last!] : [nameplateDefaultChuniColorBottom, nameplateDefaultChuniColorTop])
-                    .frame(width: UIScreen.main.bounds.size.width - 30)
-            } else if user.currentMode == 1 && user.maimai.custom.pastSlice.count > 0 {
-                RatingShortLook(user: user, length: min(50, user.maimai.custom.pastSlice.count + user.maimai.custom.currentSlice.count), coverUrl: MaimaiDataGrabber.getSongCoverUrl(coverId: user.maimai.custom.pastSlice.first?.associatedSong?.musicId ?? 0), gradient: user.homeUseCurrentVersionTheme ? [nameplateThemedMaiColors.first!, nameplateThemedMaiColors.last!] : [nameplateDefaultMaiColorBottom, nameplateDefaultMaiColorTop])
-                    .frame(width: UIScreen.main.bounds.size.width - 30)
+
+                RatingShortLook(
+                    user: user,
+                    items: currentItems,
+                    isMaimai: isMaimai
+                )
             }
         }
-        .padding()
+        #if DEBUG
+        .accessibilityIdentifier("home.rating")
+        #endif
     }
 }
 
-struct HomeRating_Previews: PreviewProvider {
-    static var previews: some View {
+private struct HomeRatingEmptyCard: View {
+    var body: some View {
+        VStack(spacing: 8) {
+            Image(systemName: "chart.bar.xaxis")
+                .font(.system(size: 26, weight: .medium))
+                .foregroundStyle(.secondary)
+
+            Text("暂无 Rating 构成数据")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.primary)
+
+            Text("完成传分后即可查看 B50 / B30+N20 分布频谱")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.horizontal, 18)
+        .padding(.vertical, 22)
+        .background(
+            Color(.secondarySystemGroupedBackground),
+            in: .rect(cornerRadius: 20, style: .continuous)
+        )
+    }
+}
+
+#Preview {
+    NavigationStack {
         HomeRating(user: CFQNUser())
+            .padding()
+            .background(Color(.systemGroupedBackground))
     }
 }

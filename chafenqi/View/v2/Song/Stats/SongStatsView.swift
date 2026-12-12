@@ -2,310 +2,539 @@
 //  SongStatsView.swift
 //  chafenqi
 //
-//  Created by 刘易斯 on 2024/06/17.
-//
 
-import Foundation
 import SwiftUI
-import SwiftUICharts
-import Inject
+import Charts
 
 struct SongStatView: View {
-    @Binding var doneLoading: Bool
-    
+    var presentation: SongStatsLoadPresentation
+
     var maiStat: CFQMusicStat?
     var chuStat: CFQMusicStat?
-    
-    var maiEntry: UserMaimaiBestScoreEntry?
-    var chuEntry: UserChunithmRecentScoreEntry?
-    
+
+    var maiEntry: UserMaimaiBestScoreEntry? = nil
+    var chuEntry: UserChunithmRecentScoreEntry? = nil
+    var chuBestEntry: UserChunithmBestScoreEntry? = nil
+
     var chuSong: ChunithmMusicData?
     var maiSong: MaimaiSongData?
     var diff: Int
-    
+    var onRetry: () -> Void = {}
+
     var body: some View {
-        if doneLoading {
-            if let entry = chuStat, let song = chuSong {
-                ChunithmSongStatView(song: song, stat: entry, scoreEntry: chuEntry, diff: diff)
-            } else if let entry = maiStat, let song = maiSong {
-                MaimaiSongStatView(song: song, stat: entry, diff: diff)
+        Group {
+            if presentation == .failed {
+                SongStatsLoadFailedView(onRetry: onRetry)
+            } else if presentation == .fullPageLoading {
+                VStack(spacing: 12) {
+                    ProgressView()
+                    Text("加载谱面分析中…")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if let stat = chuStat, let song = chuSong {
+                ChunithmSongStatView(
+                    song: song,
+                    stat: stat,
+                    scoreEntry: chuEntry,
+                    bestEntry: chuBestEntry,
+                    diff: diff
+                )
+            } else if let stat = maiStat, let song = maiSong {
+                MaimaiSongStatView(
+                    song: song,
+                    stat: stat,
+                    bestEntry: maiEntry,
+                    diff: diff
+                )
             } else {
-                Text("哎呀，还没有人游玩过该难度！")
+                ContentUnavailableView(
+                    "暂无谱面统计",
+                    systemImage: "chart.pie",
+                    description: Text("还没有人游玩过该难度，暂时无法生成全服统计数据。")
+                )
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-        } else {
-            ProgressView()
         }
+        .songStatsRefreshing(presentation == .refreshing)
     }
 }
 
+/// Dims stale content and shows a small spinner while the next difficulty loads.
+private struct SongStatsRefreshingModifier: ViewModifier {
+    let isRefreshing: Bool
 
+    func body(content: Content) -> some View {
+        content
+            .opacity(isRefreshing ? 0.45 : 1)
+            .allowsHitTesting(!isRefreshing)
+            .overlay(alignment: .top) {
+                if isRefreshing {
+                    ProgressView()
+                        .padding(.top, 48)
+                }
+            }
+            .animation(.easeInOut(duration: 0.15), value: isRefreshing)
+    }
+}
+
+extension View {
+    func songStatsRefreshing(_ isRefreshing: Bool) -> some View {
+        modifier(SongStatsRefreshingModifier(isRefreshing: isRefreshing))
+    }
+}
+
+/// Shared failure state for stats sub-pages (network errors, as opposed to empty data).
+struct SongStatsLoadFailedView: View {
+    var onRetry: () -> Void
+
+    var body: some View {
+        ContentUnavailableView {
+            Label("加载失败", systemImage: "wifi.exclamationmark")
+        } description: {
+            Text("请检查网络后重试")
+        } actions: {
+            Button("重试", action: onRetry)
+                .buttonStyle(.bordered)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+// MARK: - Shared Distribution Card
+
+private struct SongRankDistributionCard: View {
+    @Environment(\.colorScheme) private var colorScheme
+
+    let summary: SongStatsSummary
+    let isMaimai: Bool
+    let userBestScore: Double?
+    let theme: SongGameTheme
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("全服评级分布")
+                .font(.headline)
+
+            if summary.totalPlayed == 0 || summary.nonZeroRankSlices.isEmpty {
+                ContentUnavailableView(
+                    "暂无全服统计数据",
+                    systemImage: "chart.pie",
+                    description: Text("该难度暂无玩家传分统计记录")
+                )
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 12)
+            } else {
+                HStack(alignment: .center, spacing: 16) {
+                    ZStack {
+                        Chart(summary.nonZeroRankSlices) { slice in
+                            SectorMark(
+                                angle: .value("人数", slice.count),
+                                innerRadius: .ratio(0.62),
+                                angularInset: 1.5
+                            )
+                            .cornerRadius(3)
+                            .foregroundStyle(rankColor(for: slice.colorIndex))
+                        }
+                        .chartLegend(.hidden)
+                        .frame(width: 144, height: 144)
+
+                        VStack(spacing: 1) {
+                            Text("\(summary.totalPlayed)")
+                                .font(.title3.weight(.bold).monospacedDigit())
+                            Text("总游玩")
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+
+                    VStack(alignment: .leading, spacing: 5) {
+                        ForEach(summary.rankSlices) { slice in
+                            HStack(spacing: 6) {
+                                Circle()
+                                    .fill(rankColor(for: slice.colorIndex))
+                                    .frame(width: 8, height: 8)
+                                Text(slice.rank)
+                                    .font(.caption.weight(.semibold))
+                                    .fixedSize()
+                                Spacer(minLength: 4)
+                                Text("\(slice.count)")
+                                    .font(.caption.monospacedDigit())
+                                    .foregroundStyle(.secondary)
+                                Text(String(format: "%.1f%%", slice.ratio * 100))
+                                    .font(.caption.monospacedDigit())
+                                    .foregroundStyle(.secondary)
+                                    .frame(minWidth: 44, alignment: .trailing)
+                            }
+                        }
+                    }
+                    .frame(maxWidth: .infinity)
+                }
+
+                Divider()
+
+                HStack(alignment: .top, spacing: 16) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack(spacing: 6) {
+                            Text("平均成绩")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(.secondary)
+                            if let avg = summary.averageScore, let userBestScore {
+                                let delta = userBestScore - avg
+                                let deltaText = isMaimai
+                                    ? String(format: "%@%.2f%%", delta >= 0 ? "+" : "", delta)
+                                    : String(format: "%@%.0f", delta >= 0 ? "+" : "", delta)
+                                Text(deltaText)
+                                    .font(.caption2.weight(.bold).monospacedDigit())
+                                    .foregroundStyle(
+                                        delta >= 0
+                                            ? (colorScheme == .dark
+                                                ? SongRGBColor(hex: 0x4CD98A).swiftUIColor
+                                                : SongRGBColor(hex: 0x1E9E5A).swiftUIColor)
+                                            : Color.secondary
+                                    )
+                                    .padding(.horizontal, 6)
+                                    .padding(.vertical, 2)
+                                    .background(
+                                        Capsule().fill(
+                                            delta >= 0
+                                                ? SongRGBColor(hex: 0x1E9E5A).swiftUIColor
+                                                    .opacity(colorScheme == .dark ? 0.22 : 0.14)
+                                                : Color(.tertiarySystemFill)
+                                        )
+                                    )
+                            }
+                        }
+                        Text(formattedScore(summary.averageScore))
+                            .font(.headline.weight(.bold).monospacedDigit())
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+
+                    VStack(alignment: .trailing, spacing: 4) {
+                        HStack(spacing: 6) {
+                            if !summary.highestPlayerDisplay.isEmpty {
+                                Text(summary.highestPlayerDisplay.transformingHalfwidthFullwidth())
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                            }
+                            Text("全服最高分")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(.secondary)
+                        }
+                        Text(summary.highestScore > 0 ? formattedScore(summary.highestScore) : "-")
+                            .font(.headline.weight(.bold).monospacedDigit())
+                    }
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+                }
+            }
+        }
+        .padding(16)
+        .background(
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .fill(Color(.secondarySystemGroupedBackground))
+        )
+    }
+
+    private func rankColor(for index: Int) -> Color {
+        guard index < 6 else { return Color(.systemGray3) }
+        return SongRankDistributionPalette.rgb(index: index, theme: theme, colorScheme: colorScheme).swiftUIColor
+    }
+
+    private func formattedScore(_ value: Double?) -> String {
+        guard let value, value.isFinite else { return "-" }
+        if isMaimai {
+            return String(format: "%.4f%%", value)
+        }
+        return SongDetailLogic.formatChunithmScore(Int(value.rounded()))
+    }
+}
+
+// MARK: - Maimai Stat View
+
+struct MaimaiSongStatView: View {
+    var song: MaimaiSongData
+    var stat: CFQMusicStat
+    var bestEntry: UserMaimaiBestScoreEntry? = nil
+    var diff: Int
+
+    private var summary: SongStatsSummary {
+        SongStatsSummary(stat: stat)
+    }
+
+    private var chartInfo: (constant: Double, level: String, charter: String, notes: [Int]) {
+        SongDifficultyOption.maimaiChartInfo(for: song, levelIndex: diff)
+    }
+
+    private var toleranceSummary: MaimaiChartToleranceSummary? {
+        guard let chart = song.charts[orNil: diff] else { return nil }
+        return MaimaiChartToleranceSummary(chart: chart, isDX: song.type == "DX")
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 16) {
+                SongRankDistributionCard(
+                    summary: summary,
+                    isMaimai: true,
+                    userBestScore: bestEntry?.achievements,
+                    theme: .maimai
+                )
+
+                toleranceCard
+            }
+            .padding(.horizontal, 16)
+            .padding(.top, 8)
+            .padding(.bottom, 24)
+            .frame(maxWidth: 680)
+            .frame(maxWidth: .infinity)
+        }
+        .analyticsScreen(name: "maimai_music_stat_screen")
+    }
+
+    @ViewBuilder
+    private var toleranceCard: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                Text("失分与容错参考")
+                    .font(.headline)
+                Spacer()
+                if !chartInfo.charter.isEmpty {
+                    Text("谱师 \(chartInfo.charter)")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+            }
+
+            if let tolerance = toleranceSummary {
+                Grid(alignment: .trailing, horizontalSpacing: 10, verticalSpacing: 9) {
+                    GridRow {
+                        Text("音符")
+                            .gridColumnAlignment(.leading)
+                        Text("Great")
+                        Text("Good")
+                        Text("Miss")
+                    }
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(.secondary)
+
+                    Divider()
+
+                    ForEach(tolerance.normalRows) { row in
+                        GridRow {
+                            Text(row.noteType)
+                                .font(.subheadline.weight(.semibold))
+                                .gridColumnAlignment(.leading)
+                            Text(row.greatText)
+                            Text(row.goodText)
+                            Text(row.missText)
+                        }
+                        .font(.caption.monospacedDigit())
+                    }
+
+                    GridRow {
+                        Text("Break")
+                            .font(.subheadline.weight(.semibold))
+                            .gridColumnAlignment(.leading)
+                        Text(tolerance.breakGreatRangeText)
+                            .multilineTextAlignment(.trailing)
+                            .lineLimit(2)
+                            .minimumScaleFactor(0.8)
+                        Text(tolerance.breakGoodText)
+                        Text(tolerance.breakMissText)
+                    }
+                    .font(.caption.monospacedDigit())
+                }
+
+                Divider()
+
+                HStack(alignment: .top, spacing: 12) {
+                    toleranceKPI(
+                        title: "50 / 100 落",
+                        value: "\(tolerance.break50LossText) / \(tolerance.break100LossText)"
+                    )
+                    toleranceKPI(
+                        title: "SSS / SSS+ 容错",
+                        subtitle: "按 Tap Great 计",
+                        value: String(format: "%.1f / %.1f 个", tolerance.lossUntilSSS, tolerance.lossUntilSSSPlus)
+                    )
+                    toleranceKPI(
+                        title: "50落 / Great 比",
+                        value: tolerance.breakToGreatRatio.map { String(format: "%.1f", $0) } ?? "-"
+                    )
+                }
+            } else {
+                Text("暂无该难度物量数据，无法计算单键失分参考。")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .padding(.vertical, 8)
+            }
+        }
+        .padding(16)
+        .background(
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .fill(Color(.secondarySystemGroupedBackground))
+        )
+    }
+
+    @ViewBuilder
+    private func toleranceKPI(title: String, subtitle: String? = nil, value: String) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(title)
+                .font(.caption2.weight(.semibold))
+                .foregroundStyle(.secondary)
+            if let subtitle {
+                Text(subtitle)
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            }
+            Text(value)
+                .font(.caption.weight(.bold).monospacedDigit())
+                .lineLimit(2)
+                .minimumScaleFactor(0.8)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+// MARK: - Chunithm Stat View
 
 struct ChunithmSongStatView: View {
-    @ObserveInjection var inject
     var song: ChunithmMusicData
     var stat: CFQMusicStat
     var scoreEntry: UserChunithmRecentScoreEntry?
+    var bestEntry: UserChunithmBestScoreEntry? = nil
     var diff: Int
-    
-    let ranks = ["SSS+", "SSS", "SS+", "SS", "S+", "S", "其他"]
-    
+
+    private var summary: SongStatsSummary {
+        SongStatsSummary(stat: stat)
+    }
+
+    private var chartInfo: (constant: Double, level: String, charter: String, enabled: Bool) {
+        SongDifficultyOption.chunithmChartInfo(for: song, levelIndex: diff)
+    }
+
+    private var toleranceSummary: ChunithmChartToleranceSummary? {
+        guard let scoreEntry else { return nil }
+        return ChunithmChartToleranceSummary(entry: scoreEntry)
+    }
+
     var body: some View {
         ScrollView {
-            VStack {
-                HStack {
-                    Text("定数：\(song.charts.getChartFromIndex(diff).constant, specifier: "%.1f")")
-                    Spacer()
-                    Text("谱师:\(song.charts.getChartFromIndex(diff).charter ?? "-")")
-                        .lineLimit(1)
-                }
-                .padding(.bottom)
-                
-                HStack {
-                    let data = makeData()
-                    
-                    VStack {
-                        Text("游玩人数：\(stat.totalPlayed)")
-                            .font(.caption)
-                        
-                        DoughnutChart(chartData: data)
-                            .touchOverlay(chartData: data, specifier: "%.0f")
-                            .headerBox(chartData: data)
-                            .id(data.id)
-                            .padding(.bottom)
-                    }
-                    
-                    HStack {
-                        VStack(alignment: .leading) {
-                            let splits = [stat.ssspSplit, stat.sssSplit, stat.sspSplit, stat.ssSplit, stat.spSplit, stat.sSplit, stat.otherSplit]
-                            ForEach(ranks, id: \.self) { rank in
-                                let index = ranks.firstIndex(of: rank) ?? 0
-                                Text("\(rank)")
-                                    .foregroundColor(chunithmRankColor[index] ?? Color.primary) +
-                                Text("：") +
-                                Text("\(splits[index])")
-                            }
-                        }
-                        VStack(alignment: .trailing) {
-                            Text("平均分数")
-                            Text("\(stat.totalScore / Double(stat.totalPlayed), specifier: "%.0f")")
-                                .fontWeight(.bold)
-                                .padding(.bottom)
-                            
-                            Text("最高分")
-                            Text("\(stat.highestScore, specifier: "%.0f")")
-                                .fontWeight(.bold)
-                        }
-                    }
-                }
-                .padding(.bottom)
-                
-                if let entry = scoreEntry {
-                    HStack {
-                        let judges = ["justice", "attack", "miss"]
-                        VStack(alignment: .leading) {
-                            
-                            ForEach(Array(judges.enumerated()), id: \.offset) { index, type in
-                                HStack {
-                                    Text(type.firstUppercased)
-                                        .bold()
-                                    Text("-\(entry.losses[index], specifier: "%.0f")")
-                                }
-                            }
-                            
-                            
-                        }
-                        Spacer()
-                        VStack(alignment: .leading) {
-                            HStack {
-                                Text("SSS/+容错")
-                                    .bold()
-                                Text("\(2500 / entry.losses[1], specifier: "%.1f") / \(1000 / entry.losses[1], specifier: "%.0f")")
-                            }
-                        }
-                    }
-                }
+            VStack(spacing: 16) {
+                SongRankDistributionCard(
+                    summary: summary,
+                    isMaimai: false,
+                    userBestScore: bestEntry.map { Double($0.score) },
+                    theme: .chunithm
+                )
+
+                toleranceCard
             }
-            .padding()
+            .padding(.horizontal, 16)
+            .padding(.top, 8)
+            .padding(.bottom, 24)
+            .frame(maxWidth: 680)
+            .frame(maxWidth: .infinity)
         }
         .analyticsScreen(name: "chunithm_music_stat_screen")
-        .enableInjection()
     }
-    
-    func makeData() -> DoughnutChartData {
-        let data = PieDataSet(dataPoints: [
-            PieChartDataPoint(value: Double(stat.ssspSplit), description: "SSS+", colour: chunithmRankColor[0] ?? Color.accentColor),
-            PieChartDataPoint(value: Double(stat.sssSplit), description: "SSS", colour: chunithmRankColor[1] ?? Color.accentColor),
-            PieChartDataPoint(value: Double(stat.sspSplit), description: "SS+", colour: chunithmRankColor[2] ?? Color.accentColor),
-            PieChartDataPoint(value: Double(stat.ssSplit), description: "SS", colour: chunithmRankColor[3] ?? Color.accentColor),
-            PieChartDataPoint(value: Double(stat.spSplit), description: "S+", colour: chunithmRankColor[4] ?? Color.accentColor),
-            PieChartDataPoint(value: Double(stat.sSplit), description: "S", colour: chunithmRankColor[5] ?? Color.accentColor),
-            PieChartDataPoint(value: Double(stat.otherSplit), description: "其他", colour: chunithmRankColor[6] ?? Color.accentColor)
-        ], legendTitle: "")
-        
-        return DoughnutChartData(
-            dataSets: data,
-            metadata: ChartMetadata(),
-            noDataText: Text("暂无数据"))
-    }
-}
 
-struct MaimaiSongStatView: View {
-    @ObserveInjection var inject
-    var song: MaimaiSongData
-    var stat: CFQMusicStat
-    var diff: Int
-    
-    let ranks = ["SSS+", "SSS", "SS+", "SS", "S+", "S", "其他"]
-    let standardNoteTypes = ["Tap", "Hold", "Slide"]
-    let deluxeNoteTypes = ["Tap", "Hold", "Slide", "Touch"]
-    let judgeTypes = ["Great", "Good", "Miss"]
-    
-    var body: some View {
-        ScrollView {
-            LazyVStack {
-                HStack {
-                    Text("定数：\(song.constants[diff], specifier: "%.1f")")
-                    Spacer()
-                    Text("谱师:\(song.charts[diff].charter)")
+    @ViewBuilder
+    private var toleranceCard: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                Text("失分与容错参考")
+                    .font(.headline)
+                Spacer()
+                if !chartInfo.charter.isEmpty {
+                    Text("谱师 \(chartInfo.charter)")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                         .lineLimit(1)
                 }
-                .padding(.bottom)
-                
-                HStack {
-                    let data = makeData()
-                    VStack {
-                        Text("总游玩人数：\(stat.totalPlayed)")
-                            .font(.caption)
-                        
-                        DoughnutChart(chartData: data)
-                            .touchOverlay(chartData: data, specifier: "%.4f")
-                            .headerBox(chartData: data)
-                            .id(data.id)
-                    }
-                    .padding(.bottom)
-                    
-                    HStack {
-                        VStack(alignment: .leading) {
-                            let splits = [stat.ssspSplit, stat.sssSplit, stat.sspSplit, stat.ssSplit, stat.spSplit, stat.sSplit, stat.otherSplit]
-                            ForEach(ranks, id: \.self) { rank in
-                                let index = ranks.firstIndex(of: rank) ?? 0
-                                Text("\(rank)")
-                                    .foregroundColor(chunithmRankColor[index] ?? Color.primary) +
-                                Text("：") +
-                                Text("\(splits[index])")
-                            }
-                        }
-                        VStack(alignment: .trailing) {
-                            Text("平均分数")
-                            Text("\(stat.totalScore / Double(stat.totalPlayed), specifier: "%.4f")%")
-                                .fontWeight(.bold)
-                                .padding(.bottom)
-                            
-                            Text("最高分")
-                            Text("\(stat.highestScore, specifier: "%.4f")%")
-                                .fontWeight(.bold)
-                        }
-                    }
-                    .font(.callout)
-                }
-                .padding(.bottom)
-                
-                let data = song.charts[diff]
-                let noteTypes = song.type == "DX" ? deluxeNoteTypes : standardNoteTypes
-                VStack {
-                    HStack {
-                        VStack(alignment: .leading, spacing: 5) {
-                            Text(" ")
-                            ForEach(Array(noteTypes.enumerated()), id: \.offset) { index, noteType in
-                                if index == 3 && !data.possibleNormalLosses[3].isEmpty {
-                                    Text(noteType)
-                                        .bold()
-                                } else if index != 3 {
-                                    Text(noteType)
-                                        .bold()
-                                }
-                            }
-                        }
-                        Spacer()
-                        
-                        ForEach(Array(judgeTypes.enumerated()), id: \.offset) { index, judgeType in
-                            VStack(alignment: .trailing, spacing: 5) {
-                                Text(judgeType)
-                                    .bold()
-                                ForEach(data.possibleNormalLosses.indices, id: \.self) { innerIndex in
-                                    if song.type == "DX" || (song.type == "SD" && innerIndex < data.possibleNormalLosses.count - 1) {
-                                        Text(data.possibleNormalLosses[innerIndex][index])
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    
-                    HStack {
-                        Text("Break")
-                            .bold()
-                        Spacer()
-                        VStack {
-                            Text("\(data.possibleBreakLosses[2]) ~")
-                                .font(.system(size: 15))
-                            Text("\(data.possibleBreakLosses[4])")
-                                .font(.system(size: 15))
-                        }
-                        VStack {
-                            Text("\(data.possibleBreakLosses[5])")
-                        }
-                        VStack {
-                            Text("\(data.possibleBreakLosses[6])")
-                        }
-                    }
-                    .padding(.bottom ,5)
-                    
-                    HStack {
-                        VStack {
-                            Text("50/100落")
-                                .bold()
-                            Text("\(data.possibleBreakLosses[0]) /")
-                                .font(.system(size: 15))
-                            Text("\(data.possibleBreakLosses[1])")
-                                .font(.system(size: 15))
-                        }
-                        Spacer()
-                        VStack {
-                            Text("SSS/+容错")
-                                .bold()
-                            Text("-\(data.lossUntilSSS, specifier: "%.1f") / -\(data.lossUntilSSSPlus, specifier: "%.1f")")
-                        }
-                        Spacer()
-                        VStack {
-                            Text("50落/Great比")
-                                .bold()
-                            Text("\(data.breakToGreatRatio, specifier: "%.1f")")
-                        }
-                    }
-                }
-                
-                Spacer()
             }
-            .padding()
+
+            if let tolerance = toleranceSummary {
+                Grid(alignment: .trailing, horizontalSpacing: 14, verticalSpacing: 9) {
+                    GridRow {
+                        Text("判定")
+                            .gridColumnAlignment(.leading)
+                        Text("单键扣分")
+                    }
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(.secondary)
+
+                    Divider()
+
+                    GridRow {
+                        Text("Justice")
+                            .font(.subheadline.weight(.semibold))
+                            .gridColumnAlignment(.leading)
+                        Text("-\(Int(tolerance.justiceLoss.rounded()))")
+                            .font(.subheadline.weight(.semibold).monospacedDigit())
+                    }
+
+                    GridRow {
+                        Text("Attack")
+                            .font(.subheadline.weight(.semibold))
+                            .gridColumnAlignment(.leading)
+                        Text("-\(Int(tolerance.attackLoss.rounded()))")
+                            .font(.subheadline.weight(.semibold).monospacedDigit())
+                    }
+
+                    GridRow {
+                        Text("Miss")
+                            .font(.subheadline.weight(.semibold))
+                            .gridColumnAlignment(.leading)
+                        Text("-\(Int(tolerance.missLoss.rounded()))")
+                            .font(.subheadline.weight(.semibold).monospacedDigit())
+                    }
+                }
+
+                Divider()
+
+                HStack(alignment: .top, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("总物量")
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                        Text("\(tolerance.totalCombo)")
+                            .font(.subheadline.weight(.bold).monospacedDigit())
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("SSS 容错 (Attack)")
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                        Text(String(format: "%.1f", tolerance.sssToleranceAttacks))
+                            .font(.subheadline.weight(.bold).monospacedDigit())
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("SSS+ 容错 (Attack)")
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                        Text(String(format: "%.1f", tolerance.sssPlusToleranceAttacks))
+                            .font(.subheadline.weight(.bold).monospacedDigit())
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            } else {
+                Text("完成一次该难度的游玩并传分后，即可查看基于总物量的单键扣分与 SSS/SSS+ 容错参考。")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .padding(.vertical, 6)
+            }
         }
-        .analyticsScreen(name: "maimai_music_stat_screen")
-        .enableInjection()
-    }
-    
-    func makeData() -> DoughnutChartData {
-        let data = PieDataSet(dataPoints: [
-            PieChartDataPoint(value: Double(stat.ssspSplit), description: "SSS+", colour: chunithmRankColor[0] ?? Color.accentColor),
-            PieChartDataPoint(value: Double(stat.sssSplit), description: "SSS", colour: chunithmRankColor[1] ?? Color.accentColor),
-            PieChartDataPoint(value: Double(stat.sspSplit), description: "SS+", colour: chunithmRankColor[2] ?? Color.accentColor),
-            PieChartDataPoint(value: Double(stat.ssSplit), description: "SS", colour: chunithmRankColor[3] ?? Color.accentColor),
-            PieChartDataPoint(value: Double(stat.spSplit), description: "S+", colour: chunithmRankColor[4] ?? Color.accentColor),
-            PieChartDataPoint(value: Double(stat.sSplit), description: "S", colour: chunithmRankColor[5] ?? Color.accentColor),
-            PieChartDataPoint(value: Double(stat.otherSplit), description: "其他", colour: chunithmRankColor[6] ?? Color.accentColor)
-        ], legendTitle: "")
-        
-        return DoughnutChartData(
-            dataSets: data,
-            metadata: ChartMetadata(),
-            noDataText: Text("暂无数据"))
+        .padding(16)
+        .background(
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .fill(Color(.secondarySystemGroupedBackground))
+        )
     }
 }
