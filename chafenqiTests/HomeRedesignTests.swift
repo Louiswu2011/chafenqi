@@ -1087,24 +1087,35 @@ struct HomeRedesignTests {
 
     // MARK: - Ambient header follows scroll (G1)
 
-    @Test func ambientHeaderOverscrollIgnoresScrollUpAndInvalidValues() {
-        // Scroll view top at 100 with a 60pt top inset: content rests at 160.
-        #expect(AmbientHeaderScroll.overscroll(contentMinY: 120, scrollMinY: 100, topInset: 60) == 0)
-        #expect(AmbientHeaderScroll.overscroll(contentMinY: 160, scrollMinY: 100, topInset: 60) == 0)
-        #expect(AmbientHeaderScroll.overscroll(contentMinY: 190, scrollMinY: 100, topInset: 60) == 30)
-        #expect(AmbientHeaderScroll.overscroll(contentMinY: .nan, scrollMinY: 100, topInset: 60) == 0)
-        #expect(AmbientHeaderScroll.overscroll(contentMinY: .infinity, scrollMinY: 100, topInset: 60) == 0)
-        #expect(AmbientHeaderScroll.overscroll(contentMinY: 10, scrollMinY: .nan, topInset: 60) == 0)
+    @Test func ambientHeaderIsPinnedToScreenTopAtRest() {
+        // iPhone 17 Pro, home page at rest: content top 168 on screen, scroll-space minY 0.
+        let layout = AmbientHeaderScroll.layout(baseHeight: 300, contentGlobalMinY: 168, contentScrollMinY: 0)
+        #expect(layout.height == 300)
+        #expect(168 + layout.offsetY == 0)
     }
 
-    @Test func ambientHeaderOverscrollIsZeroAtRestWithoutInset() {
-        #expect(AmbientHeaderScroll.overscroll(contentMinY: 0, scrollMinY: 0, topInset: 0) == 0)
-        #expect(AmbientHeaderScroll.overscroll(contentMinY: 30, scrollMinY: 0, topInset: 0) == 30)
+    @Test func ambientHeaderStretchesAndStaysPinnedWhenPulledDown() {
+        // Measured: pulled 150pt past rest, content top at 318 on screen.
+        let pulled = AmbientHeaderScroll.layout(baseHeight: 300, contentGlobalMinY: 318, contentScrollMinY: 150)
+        #expect(pulled.height == 450)
+        #expect(318 + pulled.offsetY == 0)
+
+        // Measured while refreshing on iOS 26: the large title grew, content top 288, scroll-space minY 60.
+        let refreshing = AmbientHeaderScroll.layout(baseHeight: 300, contentGlobalMinY: 288, contentScrollMinY: 60)
+        #expect(refreshing.height == 360)
+        #expect(288 + refreshing.offsetY == 0)
     }
 
-    @Test func ambientHeaderStretchCoversPullDownGap() {
-        #expect(AmbientHeaderScroll.stretchScale(height: 300, overscroll: 0) == 1)
-        #expect(AmbientHeaderScroll.stretchScale(height: 300, overscroll: 150) == 1.5)
-        #expect(AmbientHeaderScroll.stretchScale(height: 0, overscroll: 50) == 1)
+    @Test func ambientHeaderMovesWithContentWhenScrolledUp() {
+        let layout = AmbientHeaderScroll.layout(baseHeight: 300, contentGlobalMinY: 128, contentScrollMinY: -40)
+        #expect(layout.height == 300)
+        #expect(128 + layout.offsetY == -40)
+    }
+
+    @Test func ambientHeaderLayoutIgnoresInvalidValues() {
+        #expect(AmbientHeaderScroll.layout(baseHeight: 300, contentGlobalMinY: .nan, contentScrollMinY: 20)
+            == AmbientHeaderScroll.Layout(height: 300, offsetY: 0))
+        #expect(AmbientHeaderScroll.layout(baseHeight: 300, contentGlobalMinY: 100, contentScrollMinY: .infinity)
+            == AmbientHeaderScroll.Layout(height: 300, offsetY: 0))
     }
 }

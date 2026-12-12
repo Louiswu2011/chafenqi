@@ -241,7 +241,7 @@ struct CoverAmbientHeaderBackground: View {
                             .resizable()
                             .interpolation(.high)
                             .scaledToFill()
-                            .frame(height: 440)
+                            .frame(height: max(440, height))
                             .opacity(colorScheme == .dark ? 0.72 : 0.68)
                     } else {
                         LinearGradient(
@@ -252,7 +252,7 @@ struct CoverAmbientHeaderBackground: View {
                             startPoint: .top,
                             endPoint: .bottom
                         )
-                        .frame(height: 440)
+                        .frame(height: max(440, height))
                     }
 
                     LinearGradient(

@@ -325,16 +325,15 @@ private struct SongDetailScreen: View {
                                 .accessibilityAction(.escape) { returnToOverview() }
                             }
                         }
-                        .ambientHeaderFollowingScroll(height: displayMode.isStats ? 230 : 420) {
+                        .ambientHeaderFollowingScroll(height: displayMode.isStats ? 230 : 420) { headerHeight in
                             CoverAmbientHeaderBackground(
                                 ambientImage: coverLoader.ambientImage,
                                 palette: coverLoader.palette,
                                 theme: theme,
-                                height: displayMode.isStats ? 230 : 420
+                                height: headerHeight
                             )
                         }
                     }
-                    .ambientHeaderScrollHost()
                     .scrollDisabled(displayMode.isStats)
                     .coordinateSpace(name: "songDetailScroll")
                 }

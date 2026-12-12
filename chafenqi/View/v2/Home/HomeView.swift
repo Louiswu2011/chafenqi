@@ -138,14 +138,14 @@ struct HomeView: View {
                     .padding(.horizontal, 16)
                     .padding(.top, 6)
                     .padding(.bottom, 24)
-                    .ambientHeaderFollowingScroll(height: 300) {
+                    .ambientHeaderFollowingScroll(height: 300) { headerHeight in
                         HomeAmbientHeaderBackground(
                             isMaimai: isMaimai,
-                            useVersionTheme: user.homeUseCurrentVersionTheme
+                            useVersionTheme: user.homeUseCurrentVersionTheme,
+                            height: headerHeight
                         )
                     }
                 }
-                .ambientHeaderScrollHost()
                 .scrollIndicators(.hidden)
                 .refreshable {
                     await refresh(showsProgress: false)

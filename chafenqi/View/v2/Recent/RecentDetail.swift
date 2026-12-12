@@ -186,16 +186,15 @@ struct RecentDetail: View {
                     .padding(.bottom, 32)
                     .frame(maxWidth: 680)
                     .frame(maxWidth: .infinity)
-                    .ambientHeaderFollowingScroll(height: 290) {
+                    .ambientHeaderFollowingScroll(height: 290) { headerHeight in
                         CoverAmbientHeaderBackground(
                             ambientImage: coverLoader.ambientImage,
                             palette: coverLoader.palette,
                             theme: theme,
-                            height: 290
+                            height: headerHeight
                         )
                     }
                 }
-                .ambientHeaderScrollHost()
             } else {
                 ContentUnavailableView(
                     "暂无游玩详情",
